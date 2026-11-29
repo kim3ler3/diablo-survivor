@@ -599,6 +599,50 @@ export const STAGES = [
   },
 ];
 
+// ---------- 난이도 ----------
+// 배율은 모두 "쉬움 = 현재 밸런스 1.0" 기준. 스폰 밀도는 스폰 간격을 spawnMul 로 나눈다.
+export const DIFFICULTIES = [
+  {
+    id: 'easy',
+    name: '쉬움',
+    sub: '지옥의 문턱',
+    desc: '지금까지의 밸런스 그대로. 처음 떠나는 자에게.',
+    color: '#7ad48c',
+    hpMul: 1.0,
+    dmgMul: 1.0,
+    spawnMul: 1.0,
+    speedMul: 1.0,
+    goldMul: 1.0,
+  },
+  {
+    id: 'normal',
+    name: '보통',
+    sub: '핏빛 행군',
+    desc: '적이 더 단단하고 자주 몰려온다 — 금화도 그만큼 더 준다.',
+    color: '#e8b45a',
+    hpMul: 1.5,
+    dmgMul: 1.3,
+    spawnMul: 1.25,
+    speedMul: 1.0,
+    goldMul: 1.2,
+  },
+  {
+    id: 'hard',
+    name: '어려움',
+    sub: '지옥의 심장',
+    desc: '두 배 넘게 단단하고 사나운 무리. 살아남는 자에게 금화 1.5배.',
+    color: '#ff6b5c',
+    hpMul: 2.4,
+    dmgMul: 1.7,
+    spawnMul: 1.5,
+    speedMul: 1.15,
+    goldMul: 1.5,
+  },
+];
+
+export const DEFAULT_DIFFICULTY = 'easy';
+export const difficultyById = (id) => DIFFICULTIES.find((d) => d.id === id) || DIFFICULTIES[0];
+
 export const WORLD = { w: 2800, h: 2200 };
 
 export const xpNeeded = (level) => Math.round(6 + (level - 1) * 4 + Math.floor(level / 4) * 3);

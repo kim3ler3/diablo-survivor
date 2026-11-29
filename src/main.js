@@ -1,6 +1,6 @@
 // 디아블로 서바이버 — 부트스트랩 · 화면 UI · 입력
 import './style.css';
-import { HEROES, STAGES, WEAPONS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor } from './data.js';
+import { HEROES, STAGES, WEAPONS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById } from './data.js';
 import { Renderer } from './render.js';
 import { Game } from './game.js';
 import { Audio } from './audio.js';
@@ -16,6 +16,7 @@ const asset = (p) => BASE + p;
 const renderer = new Renderer(canvas);
 let game = new Game(renderer, {});
 let selectedHero = HEROES[0].id;
+let selectedDifficulty = DEFAULT_DIFFICULTY;
 let lastPhase = 'menu';
 let hudSign = '';
 let slotSig = '';
@@ -88,7 +89,30 @@ function renderHeroes() {
   });
   renderHeroDetail();
   renderArsenal();
+  renderDifficulty();
   renderRecord();
+}
+
+// ---------- 홈: 난이도 선택 (쉬움 · 보통 · 어려움) ----------
+function renderDifficulty() {
+  const box = $('#diff-btns');
+  if (!box) return;
+  box.innerHTML = DIFFICULTIES.map(
+    (d) => `
+    <button class="diff-btn ${d.id === selectedDifficulty ? 'sel' : ''}" data-diff="${d.id}" style="--c:${d.color}" title="${d.desc}">
+      <b>${d.name}</b>
+      <small>${d.sub}</small>
+    </button>`
+  ).join('');
+  box.querySelectorAll('.diff-btn').forEach((el) => {
+    el.addEventListener('click', () => {
+      if (selectedDifficulty === el.dataset.diff) return;
+      selectedDifficulty = el.dataset.diff;
+      Audio.play('click');
+      renderDifficulty();
+      renderStages();
+    });
+  });
 }
 
 function renderArsenal() {
@@ -165,7 +189,8 @@ function renderHeroDetail() {
 // ---------- 스테이지 선택 ----------
 function renderStages() {
   const h = HEROES.find((x) => x.id === selectedHero);
-  $('#stage-hero-line').innerHTML = `<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 전장을 고르면 3분간의 지옥이 시작된다`;
+  const d = difficultyById(selectedDifficulty);
+  $('#stage-hero-line').innerHTML = `<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 전장을 고르면 3분간의 지옥이 시작된다 · 난이도 <b style="color:${d.color}">${d.name}</b>`;
   $('#stage-list').innerHTML = STAGES.map(
     (s) => `
     <button class="stage-card" data-stage="${s.id}">
@@ -210,7 +235,7 @@ function show(name) {
 function startGame(stageId) {
   Audio.init();
   Audio.resume();
-  game.start(selectedHero, stageId);
+  game.start(selectedHero, stageId, selectedDifficulty);
   game.phase = 'playing';
   lastPhase = 'playing';
   hideModal('#modal-levelup');
@@ -220,6 +245,7 @@ function startGame(stageId) {
   hudSign = '';
   slotSig = '';
   $('#hud-stage-name').textContent = game.stage.name;
+  syncDifficultyBadge();
   syncMuteBtn();
   buildSlots();
   updateHud(true);
@@ -234,6 +260,16 @@ function toHome() {
   hideModal('#modal-over');
   hideModal('#modal-pause');
   Audio.setMusicMode(null);
+}
+
+// HUD 난이도 배지 — 스테이지 이름 옆에 현재 난이도
+function syncDifficultyBadge() {
+  const el = $('#hud-diff-badge');
+  if (!el) return;
+  const d = game.difficulty || difficultyById(selectedDifficulty);
+  el.textContent = d.name;
+  el.dataset.diff = d.id;
+  el.title = `난이도 ${d.name} — 체력 ×${d.hpMul} · 공격력 ×${d.dmgMul} · 스폰 ×${d.spawnMul} · 금화 ×${d.goldMul}`;
 }
 
 // ---------- HUD ----------
@@ -683,12 +719,20 @@ async function boot() {
         }
         return selectedHero;
       },
-      playHero: (heroId, stageId) => {
+      playHero: (heroId, stageId, difficulty) => {
         if (HEROES.some((h) => h.id === heroId)) selectedHero = heroId;
+        if (DIFFICULTIES.some((d) => d.id === difficulty)) selectedDifficulty = difficulty;
         startGame(stageId);
-        return { hero: selectedHero, stage: stageId };
+        return { hero: selectedHero, stage: stageId, difficulty: game.difficulty?.id };
       },
+      setDifficulty: (id) => {
+        if (DIFFICULTIES.some((d) => d.id === id)) selectedDifficulty = id;
+        renderDifficulty();
+        return selectedDifficulty;
+      },
+      difficulty: () => selectedDifficulty,
     },
+    difficulties: DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, hp: d.hpMul, dmg: d.dmgMul, spawn: d.spawnMul, speed: d.speedMul, gold: d.goldMul })),
     assets: total,
     walkSheets: renderer.walkSheets,
     walkFrames: 4,

@@ -403,6 +403,8 @@ const liveWalk = await page.evaluate(() => {
   const idle = Object.assign(g.getSnapshot().player, { phase: g.phase });
   r.draw(g, 1 / 60);
   const idleMode = r.lastPlayerMode;
+  const idleFrame = r.lastWalkFrame;
+  const idleSheet = r.lastIdleSheet;
   g.player.moveX = 1;
   g.debug.step(0.2);
   r.draw(g, 1 / 60);
@@ -425,11 +427,11 @@ const liveWalk = await page.evaluate(() => {
   g.effects.length = 0;
   g.spawnBoss('andariel');
   const alert = { life: g.bossAlert?.life, name: g.bossAlert?.name, rings: g.effects.filter((x) => x.type === 'shockRing').length };
-  return { walkSheets: window.__ds.walkSheets, sheets, st, dust, frames, idle, idleMode, walkMode, hit, shake: { s0, s1 }, alert };
+  return { walkSheets: window.__ds.walkSheets, sheets, st, dust, frames, idle, idleMode, idleFrame, idleSheet, walkMode, hit, shake: { s0, s1 }, alert };
 });
 check('v2.1 걷기 시트 5종(1024×256)', liveWalk.walkSheets === 5 && liveWalk.sheets.every((x) => x.w === 1024 && x.hh === 256), JSON.stringify(liveWalk.sheets));
 check('v2.1 이동 시 걷기·먼지·4프레임', liveWalk.st.moving === true && liveWalk.dust > 0 && JSON.stringify(liveWalk.frames) === '[0,1,2,3]', JSON.stringify({ dust: liveWalk.dust, frames: liveWalk.frames }));
-check('v2.1 정지 시 포트레이트 대기', liveWalk.idle.moving === false && liveWalk.idle.idleTime > 0 && liveWalk.idleMode === 'idle', JSON.stringify({ mode: liveWalk.idleMode, idle: liveWalk.idle, phase: liveWalk.idle.phase }));
+check('v2.1 정지 시 전신 차렷 프레임 대기', liveWalk.idle.moving === false && liveWalk.idle.idleTime > 0 && liveWalk.idleMode === 'idle-walk' && liveWalk.idleFrame === 1 && !!liveWalk.idleSheet && liveWalk.idleSheet.h > 120, JSON.stringify({ mode: liveWalk.idleMode, frame: liveWalk.idleFrame, sheet: liveWalk.idleSheet, idle: liveWalk.idle, phase: liveWalk.idle.phase }));
 check('v2.1 걷기 스프라이트 렌더', liveWalk.walkMode.mode === 'walk' && liveWalk.walkMode.frame >= 0, JSON.stringify(liveWalk.walkMode));
 check('v2.1 피격 섬광·파편·크리티컬', liveWalk.hit.hitFlash > 0 && liveWalk.hit.shards >= 4 && liveWalk.hit.crit >= 1, JSON.stringify(liveWalk.hit));
 check('v2.1 화면 흔들림 감쇠', liveWalk.shake.s0 > 15 && liveWalk.shake.s1 < liveWalk.shake.s0, JSON.stringify(liveWalk.shake));
@@ -501,6 +503,77 @@ await sleep(340);
 await shot('v21-boss-alert');
 await sleep(1700);
 await shot('v21-boss-fight');
+
+// 라이브 정지 상태 — 걷다 멈췄을 때 다리가 사라지지 않고 전신 차렷 프레임으로 서는지
+await page.evaluate(() => {
+  window.__ds.ui.playHero('amazon', 'forest');
+  const g = window.__ds.game;
+  g.debug.god();
+  g.player.xpNext = 1e9;
+  g.enemies.length = 0;
+  g.effects.length = 0;
+  for (let t = 0; t < 1.2; t += 1 / 60) {
+    g.player.moveX = 0.8;
+    g.player.moveY = 0.25;
+    g.update(1 / 60);
+  }
+  g.player.moveX = 0;
+  g.player.moveY = 0;
+  for (let t = 0; t < 0.7; t += 1 / 60) g.update(1 / 60);
+});
+await sleep(450);
+const idleShot = await page.evaluate(() => {
+  const r = window.__ds.renderer;
+  const g = window.__ds.game;
+  return { mode: r.lastPlayerMode, frame: r.lastWalkFrame, sheet: r.lastIdleSheet, moving: g.getSnapshot().player.moving };
+});
+await page.screenshot({ path: `${OUT}/live-idle-fullbody.png` });
+console.log('SHOT', `${OUT}/live-idle-fullbody.png`, JSON.stringify(idleShot));
+check('라이브 정지 스크린샷 — 전신 차렷 대기', idleShot.moving === false && idleShot.mode === 'idle-walk' && idleShot.frame === 1 && !!idleShot.sheet && idleShot.sheet.h > 120, JSON.stringify(idleShot));
+
+// ---------- 난이도 3단계 (라이브) ----------
+await page.evaluate(() => window.__ds.ui.toHome());
+await sleep(350);
+const liveDiffUi = await page.evaluate(() => ({
+  btns: [...document.querySelectorAll('#diff-btns .diff-btn')].map((el) => ({ id: el.dataset.diff, name: el.querySelector('b')?.textContent, sel: el.classList.contains('sel') })),
+  homeShown: !document.querySelector('#screen-home').classList.contains('hidden'),
+}));
+check('라이브 난이도 버튼 3종·기본 쉬움', liveDiffUi.homeShown && liveDiffUi.btns.length === 3 && liveDiffUi.btns[0].sel && JSON.stringify(liveDiffUi.btns.map((b) => b.id)) === '["easy","normal","hard"]', JSON.stringify(liveDiffUi.btns));
+await page.evaluate(() => document.querySelector('#diff-btns .diff-btn[data-diff="normal"]').click());
+await sleep(250);
+await page.screenshot({ path: `${OUT}/live-difficulty.png` });
+console.log('SHOT', `${OUT}/live-difficulty.png`);
+const liveDiffMul = await page.evaluate(() => {
+  const g = window.__ds.game;
+  const out = {};
+  for (const id of ['easy', 'normal', 'hard']) {
+    g.phase = 'menu';
+    g.start('amazon', 'forest', id);
+    g.debug.god();
+    g.enemies.length = 0;
+    const mob = g.spawnMob('fallen', { x: g.player.x + 180, y: g.player.y });
+    g.bossIndex = 0;
+    const boss = g.spawnBoss('andariel');
+    out[id] = { mobHp: mob.hp, mobDmg: mob.dmg, bossHp: boss.hp, bossDmg: boss.dmg, interval: g.mobSpawnInterval(30) };
+    g.enemies.length = 0;
+    g.boss = null;
+  }
+  return out;
+});
+const lnear = (a, b, tol = 0.02) => Math.abs(a / b - 1) <= tol;
+check('라이브 보통/어려움 체력·공격력 배율', lnear(liveDiffMul.normal.mobHp, liveDiffMul.easy.mobHp * 1.5) && lnear(liveDiffMul.normal.mobDmg, liveDiffMul.easy.mobDmg * 1.3) && lnear(liveDiffMul.hard.mobHp, liveDiffMul.easy.mobHp * 2.4) && lnear(liveDiffMul.hard.mobDmg, liveDiffMul.easy.mobDmg * 1.7) && lnear(liveDiffMul.hard.bossHp, liveDiffMul.easy.bossHp * 2.4), JSON.stringify(liveDiffMul));
+check('라이브 난이도 스폰 밀도 배율', lnear(liveDiffMul.easy.interval / liveDiffMul.normal.interval, 1.25, 0.01) && lnear(liveDiffMul.easy.interval / liveDiffMul.hard.interval, 1.5, 0.01), JSON.stringify({ easy: liveDiffMul.easy.interval, normal: liveDiffMul.normal.interval, hard: liveDiffMul.hard.interval }));
+const liveHudBadge = await page.evaluate(() => {
+  window.__ds.ui.playHero('barbarian', 'cow', 'hard');
+  const g = window.__ds.game;
+  g.debug.god();
+  g.player.xpNext = 1e9;
+  return { text: document.querySelector('#hud-diff-badge')?.textContent, data: document.querySelector('#hud-diff-badge')?.dataset.diff, snapshot: g.getSnapshot().difficulty, visible: (() => { const b = document.querySelector('#hud-diff-badge')?.getBoundingClientRect(); return !!b && b.width > 10; })() };
+});
+check('라이브 HUD 난이도 배지(어려움)', liveHudBadge.text === '어려움' && liveHudBadge.data === 'hard' && liveHudBadge.snapshot === 'hard' && liveHudBadge.visible, JSON.stringify(liveHudBadge));
+await sleep(350);
+await page.screenshot({ path: `${OUT}/live-hud-difficulty.png` });
+console.log('SHOT', `${OUT}/live-hud-difficulty.png`);
 
 // ---------- 9. 레이아웃 ----------
 await page.evaluate(() => window.__ds.ui.toHome());

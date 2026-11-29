@@ -1,5 +1,5 @@
 // 디아블로 서바이버 — 게임 코어 (상태 · 스폰 · 전투 · 픽업 · 레벨업)
-import { HEROES, WEAPONS, PASSIVES, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor } from './data.js';
+import { HEROES, WEAPONS, PASSIVES, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById } from './data.js';
 import { Audio } from './audio.js';
 import { createWeapon, updateWeapon, weaponStats, maxWeaponSlots } from './weapons.js';
 
@@ -30,6 +30,8 @@ export class Game {
     this.viewH = 844;
     this.time = 0;
     this.gemCombo = 0;
+    // 난이도 — 쉬움/보통/어려움 (적 체력·공격력·스폰 밀도·이속·금화 배율)
+    this.difficulty = difficultyById(DEFAULT_DIFFICULTY);
     this.reset();
   }
 
@@ -95,8 +97,9 @@ export class Game {
     return { x: this.cam.x + this.viewW / 2, y: this.cam.y + this.viewH / 2 };
   }
 
-  start(heroId, stageId) {
+  start(heroId, stageId, difficultyId) {
     this.reset();
+    this.difficulty = difficultyById(difficultyId);
     this.hero = HEROES.find((h) => h.id === heroId) || HEROES[0];
     this.stage = STAGES.find((s) => s.id === stageId) || STAGES[0];
     this.barriers = this.buildBarriers(this.stage);
@@ -449,9 +452,7 @@ export class Game {
     // 일반 몹 — 화면이 넓어졌으니(줌아웃) 스폰 간격을 시야 면적에 연동해 밀도를 맞춘다
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      const areaMul = clamp(((this.viewW || this.w) * (this.viewH || this.h)) / (390 * 844), 1, 3.5);
-      const interval = Math.max(0.16, (0.8 - t * 0.0032) / Math.sqrt(areaMul));
-      this.spawnTimer = interval;
+      this.spawnTimer = this.mobSpawnInterval(t);
       const batch = 1 + Math.floor(t / 40);
       for (let i = 0; i < batch; i++) this.spawnMob();
     }
@@ -470,6 +471,13 @@ export class Game {
     if (!this.finalPhase && this.time >= stage.duration && this.bossIndex >= stage.bossAt.length) {
       this.finalPhase = true;
     }
+  }
+
+  // 난이도별 일반 몹 스폰 간격 — 보통 1.25배, 어려움 1.5배 밀도
+  mobSpawnInterval(t = this.time) {
+    const D = this.difficulty || DIFFICULTIES[0];
+    const areaMul = clamp(((this.viewW || this.w) * (this.viewH || this.h)) / (390 * 844), 1, 3.5);
+    return Math.max(0.1, (0.8 - t * 0.0032) / Math.sqrt(areaMul) / D.spawnMul);
   }
 
   // 줌아웃한 만큼 더 먼 곳에서 스폰한다 — 화면 사각형 테두리 바깥에서 등장해
@@ -510,6 +518,7 @@ export class Game {
   spawnMob(typeId, opts = {}) {
     if (this.enemies.length > 240) return null;
     const def = MOBS[typeId] || MOBS.fallen;
+    const D = this.difficulty || DIFFICULTIES[0];
     const pos = opts.x !== undefined ? { x: opts.x, y: opts.y } : this.spawnPosition(opts.elite ? 120 : 70);
     const tMul = 1 + this.time / 95;
     const elite = !!opts.elite;
@@ -521,11 +530,11 @@ export class Game {
       y: pos.y,
       r: (def.size / 2) * (elite ? 1.55 : 1) * 0.72,
       size: def.size * (elite ? 1.55 : 1),
-      hp: def.hp * tMul * (elite ? 5.5 : 1),
-      speed: def.speed * (elite ? 0.92 : 1) * rand(0.92, 1.06),
-      dmg: def.dmg * (elite ? 1.6 : 1) * (1 + this.time / 320),
+      hp: def.hp * tMul * (elite ? 5.5 : 1) * D.hpMul,
+      speed: def.speed * (elite ? 0.92 : 1) * rand(0.92, 1.06) * D.speedMul,
+      dmg: def.dmg * (elite ? 1.6 : 1) * (1 + this.time / 320) * D.dmgMul,
       xp: def.xp * (elite ? 8 : 1),
-      gold: def.gold * (elite ? 8 : 1),
+      gold: def.gold * (elite ? 8 : 1) * D.goldMul,
       elite,
       boss: false,
       flash: 0,
@@ -547,6 +556,7 @@ export class Game {
 
   spawnBoss(typeId) {
     const def = BOSSES[typeId] || BOSSES.andariel;
+    const D = this.difficulty || DIFFICULTIES[0];
     const pos = this.spawnPosition(160);
     const hpMul = 1 + this.bossIndex * 0.06;
     const e = {
@@ -557,12 +567,12 @@ export class Game {
       y: pos.y,
       r: def.size * 0.34,
       size: def.size,
-      hp: def.hp * hpMul,
-      maxHp: def.hp * hpMul,
-      speed: def.speed,
-      dmg: def.dmg,
+      hp: def.hp * hpMul * D.hpMul,
+      maxHp: def.hp * hpMul * D.hpMul,
+      speed: def.speed * D.speedMul,
+      dmg: def.dmg * D.dmgMul,
       xp: def.xp,
-      gold: def.gold,
+      gold: def.gold * D.goldMul,
       elite: false,
       boss: true,
       flash: 0,
@@ -852,7 +862,7 @@ export class Game {
     e.dead = true;
     this.kills++;
     this.stats.killed++;
-    this.gold += e.gold;
+    this.gold += Math.round(e.gold);
     Audio.play('kill');
     this.effects.push({
       type: 'death',
@@ -1298,7 +1308,7 @@ export class Game {
       this.toast('심판의 폭탄', '화면의 적을 쓸어버린다', '#ffcf6b');
     } else if (g.type === 'chest') {
       Audio.play('chest');
-      this.gold += 25;
+      this.gold += Math.round(25 * (this.difficulty?.goldMul || 1));
       this.effects.push({ type: 'chestBurst', x: g.x, y: g.y, t: 0, life: 0.9, color: '#ffd26b' });
       this.openChest();
     }
@@ -1496,7 +1506,7 @@ export class Game {
       p.healFlash = 1;
       Audio.play('heal');
     } else if (card.kind === 'gold') {
-      this.gold += 40;
+      this.gold += Math.round(40 * (this.difficulty?.goldMul || 1));
       Audio.play('gem');
     }
     this.levelQueue = Math.max(0, this.levelQueue - 1);
@@ -1585,6 +1595,9 @@ export class Game {
       xpNext: p.xpNext,
       kills: this.kills,
       gold: this.gold,
+      difficulty: (this.difficulty || DIFFICULTIES[0]).id,
+      difficultyName: (this.difficulty || DIFFICULTIES[0]).name,
+      difficultyMul: this.difficulty ? { hp: this.difficulty.hpMul, dmg: this.difficulty.dmgMul, spawn: this.difficulty.spawnMul, speed: this.difficulty.speedMul, gold: this.difficulty.goldMul } : null,
       enemies: this.enemies.length,
       gems: this.pickups.filter((x) => x.type === 'gem').length,
       chests: this.pickups.filter((x) => x.type === 'chest').length,

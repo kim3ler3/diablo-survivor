@@ -13,6 +13,8 @@ const GLOWS = new Map();
 // 걷기 시트 프레임 규격(assets/hero-{id}-walk.png = 1024×256, 256×256 4칸)
 const WALK_FRAME = 256;
 const WALK_FRAMES = 4;
+// 정지(대기) 자세로 쓰는 칸 — 두 발을 모으고 선 전신 프레임(0부터 세어 2번째 칸)
+const WALK_IDLE_FRAME = 1;
 // 시트 안 캐릭터의 세로 점유 범위(위 20 ~ 아래 244) — 발높이를 맞추는 데 쓴다
 const WALK_BODY_TOP = 20;
 const WALK_BODY_BOTTOM = 244;
@@ -1927,7 +1929,23 @@ export class Renderer {
         ctx.drawImage(sprite.c, -sprite.cx, -sprite.footY, sprite.w, sprite.h);
         ctx.restore();
       }
+    } else if (walkImg && !blink) {
+      // 걷다 멈춰도 전신 비율과 다리가 그대로 이어지도록 차렷 프레임으로 대기한다
+      this.lastPlayerMode = 'idle-walk';
+      this.lastWalkFrame = WALK_IDLE_FRAME;
+      this.lastBreath = breathe;
+      const sprite = this.getWalkSprite(this.walkSrc(hero), WALK_IDLE_FRAME, walkBodyH);
+      if (sprite) {
+        this.lastIdleSheet = { src: this.walkSrc(hero), frame: WALK_IDLE_FRAME, w: sprite.w, h: sprite.h, footY: sprite.footY };
+        ctx.save();
+        ctx.translate(p.x, p.y + 8 + bob);
+        // 숨쉬기 — 정지 중 아주 미세하게 부푼다(좌우 반전은 이동 때와 동일)
+        ctx.scale(p.facing < 0 ? -1 : 1, 1 + breathe * 0.014);
+        ctx.drawImage(sprite.c, -sprite.cx, -sprite.footY, sprite.w, sprite.h);
+        ctx.restore();
+      }
     } else if (img && !blink) {
+      // 걷기 시트가 아직 로드되지 않았을 때만 기존 상반신 포트레이트로 폴백
       this.lastPlayerMode = 'idle';
       this.lastBreath = breathe;
       const sprite = this.getSprite(hero.img, size);

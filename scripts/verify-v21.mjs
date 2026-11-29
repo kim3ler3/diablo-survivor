@@ -600,7 +600,7 @@ for (const h of HERO_IDS) {
   check(`${h} 4프레임 순환(0→1→2→3)`, JSON.stringify(r.frames) === '[0,1,2,3]', JSON.stringify(r.frames));
   check(`${h} 정지 시 대기 전환`, r.idle.moving === false && r.idle.idleTime > 0 && r.idle2.idleTime > r.idle.idleTime, `idle ${r.idle.idleTime} → ${r.idle2.idleTime}`);
 }
-// 실제 렌더 경로 — 이동 중엔 걷기 프레임, 멈추면 포트레이트 대기
+// 실제 렌더 경로 — 이동 중엔 걷기 프레임, 멈추면 걷기 시트의 차렷 전신 프레임
 const modeReport = await page.evaluate(() => {
   const g = window.__ds.game;
   const r = window.__ds.renderer;
@@ -619,11 +619,37 @@ const modeReport = await page.evaluate(() => {
   g.player.moveY = 0;
   g.debug.step(0.3);
   g.renderer.draw(g, 1 / 60);
-  const idle = { mode: r.lastPlayerMode, breath: r.lastBreath, idleTime: g.getSnapshot().player.idleTime };
-  return { walking, idle };
+  const idle = {
+    mode: r.lastPlayerMode,
+    frame: r.lastWalkFrame,
+    sheet: r.lastIdleSheet,
+    breath: r.lastBreath,
+    idleTime: g.getSnapshot().player.idleTime,
+  };
+  // 시트 차렷 프레임(1번째 칸) 아래쪽에 다리 픽셀이 실제로 있는지 — 포트레이트 대체 없이 전신이 그려지는 근거
+  const img = r.getImg(r.walkSrc(g.hero));
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const gx = c.getContext('2d');
+  gx.drawImage(img, 1 * 256, 0, 256, 256, 0, 0, 256, 256);
+  const px = gx.getImageData(90, 196, 76, 46).data;
+  let legPx = 0;
+  for (let i = 3; i < px.length; i += 4) if (px[i] > 40) legPx++;
+  // 걷기 시트 미로드 상황을 흉내내 포트레이트 폴백이 살아 있는지
+  const saved = r.imgMap[r.walkSrc(g.hero)];
+  delete r.imgMap[r.walkSrc(g.hero)];
+  g.renderer.draw(g, 1 / 60);
+  const fallback = { mode: r.lastPlayerMode };
+  r.imgMap[r.walkSrc(g.hero)] = saved;
+  g.renderer.draw(g, 1 / 60);
+  return { walking, idle, legPx, fallback };
 });
 check('이동 중 걷기 스프라이트 렌더', modeReport.walking.mode === 'walk' && modeReport.walking.frame >= 0 && modeReport.walking.frame <= 3, JSON.stringify(modeReport.walking));
-check('정지 중 포트레이트 대기 렌더(숨쉬기)', modeReport.idle.mode === 'idle' && typeof modeReport.idle.breath === 'number' && modeReport.idle.idleTime > 0, JSON.stringify(modeReport.idle));
+check('정지 중 전신 차렷 프레임 대기 렌더(숨쉬기)', modeReport.idle.mode === 'idle-walk' && modeReport.idle.frame === 1 && typeof modeReport.idle.breath === 'number' && modeReport.idle.idleTime > 0, JSON.stringify(modeReport.idle));
+check('정지 대기 스프라이트가 전신 높이(포트레이트 92px 아님)', !!modeReport.idle.sheet && modeReport.idle.sheet.h > 120 && modeReport.idle.sheet.footY > 120, JSON.stringify(modeReport.idle.sheet));
+check('차렷 프레임에 다리 픽셀 존재', modeReport.legPx > 200, `legPx ${modeReport.legPx}`);
+check('걷기 시트 미로드 시에만 포트레이트 폴백', modeReport.fallback.mode === 'idle', JSON.stringify(modeReport.fallback));
 
 // 좌우 반전
 const flipReport = await page.evaluate(() => {
@@ -835,6 +861,121 @@ await sleep(340);
 await shot('v21-boss-alert');
 await sleep(1800);
 await shot('v21-boss-fight');
+
+// ---------- 12b. 난이도 3단계 (쉬움 · 보통 · 어려움) ----------
+await page.evaluate(() => window.__ds.ui.toHome());
+await sleep(350);
+const diffUi = await page.evaluate(() => {
+  const box = document.querySelector('#diff-select');
+  const b = box ? box.getBoundingClientRect() : null;
+  return {
+    label: document.querySelector('.diff-label')?.textContent?.trim(),
+    visible: !!b && b.width > 100 && b.height > 30,
+    btns: [...document.querySelectorAll('#diff-btns .diff-btn')].map((el) => ({
+      id: el.dataset.diff,
+      name: el.querySelector('b')?.textContent,
+      sel: el.classList.contains('sel'),
+    })),
+    difficultyCss: window.__ds.ui.difficulty(),
+  };
+});
+check('난이도 선택 UI 홈에 표시', diffUi.visible && diffUi.label === '난이도', JSON.stringify({ visible: diffUi.visible, label: diffUi.label }));
+check('난이도 버튼 3종(쉬움·보통·어려움)', JSON.stringify(diffUi.btns.map((b) => b.id + ':' + b.name)) === JSON.stringify(['easy:쉬움', 'normal:보통', 'hard:어려움']), JSON.stringify(diffUi.btns));
+check('기본 난이도 = 쉬움', diffUi.btns.filter((b) => b.sel).length === 1 && diffUi.btns[0].sel && diffUi.difficultyCss === 'easy', JSON.stringify(diffUi.btns.map((b) => b.id + (b.sel ? '*' : ''))));
+await shot('difficulty-select-easy');
+await page.evaluate(() => document.querySelector('#diff-btns .diff-btn[data-diff="normal"]').click());
+await sleep(220);
+const diffSel = await page.evaluate(() => ({
+  sel: document.querySelector('#diff-btns .diff-btn.sel')?.dataset.diff,
+  name: document.querySelector('#diff-btns .diff-btn.sel b')?.textContent,
+  api: window.__ds.ui.difficulty(),
+  stageLine: document.querySelector('#stage-hero-line')?.textContent || '',
+}));
+check('보통 난이도 선택 반영', diffSel.sel === 'normal' && diffSel.name === '보통' && diffSel.api === 'normal', JSON.stringify(diffSel));
+check('전장 선택 화면에도 난이도 표시', diffSel.stageLine.includes('보통'), diffSel.stageLine);
+await shot('difficulty-select-normal');
+
+// 실제 배율 — 같은 몹·보스를 난이도별로 뽑아 체력·공격력·이속·금화·스폰 간격 비교
+const diffMul = await page.evaluate(() => {
+  const g = window.__ds.game;
+  const out = {};
+  for (const id of ['easy', 'normal', 'hard']) {
+    g.phase = 'menu';
+    g.start('amazon', 'forest', id);
+    g.debug.god();
+    g.player.xpNext = 1e9;
+    g.enemies.length = 0;
+    const mob = g.spawnMob('fallen', { x: g.player.x + 200, y: g.player.y });
+    g.bossIndex = 0;
+    const boss = g.spawnBoss('andariel');
+    let speedSum = 0;
+    for (let i = 0; i < 60; i++) speedSum += g.spawnMob('fallen', { x: g.player.x + 220, y: g.player.y + 120 }).speed;
+    out[id] = {
+      id: g.difficulty.id,
+      name: g.difficulty.name,
+      mob: { hp: mob.hp, dmg: mob.dmg, gold: mob.gold },
+      mobSpeedAvg: speedSum / 60,
+      boss: { hp: boss.hp, dmg: boss.dmg, gold: boss.gold },
+      interval: g.mobSpawnInterval(30),
+      snapshot: g.getSnapshot().difficulty,
+    };
+    g.enemies.length = 0;
+    g.boss = null;
+  }
+  return out;
+});
+const near = (a, b, tol = 0.02) => Math.abs(a / b - 1) <= tol;
+check('쉬움 = 기존 밸런스 1.0배', near(diffMul.easy.mob.hp, 15) && near(diffMul.easy.mob.dmg, 6) && near(diffMul.easy.boss.hp, 2200) && diffMul.easy.id === 'easy', JSON.stringify(diffMul.easy));
+check('보통 적 체력 1.5배', near(diffMul.normal.mob.hp, diffMul.easy.mob.hp * 1.5) && near(diffMul.normal.boss.hp, diffMul.easy.boss.hp * 1.5), `${diffMul.easy.mob.hp}→${diffMul.normal.mob.hp} / 보스 ${diffMul.easy.boss.hp}→${diffMul.normal.boss.hp}`);
+check('보통 적·보스 공격력 1.3배', near(diffMul.normal.mob.dmg, diffMul.easy.mob.dmg * 1.3) && near(diffMul.normal.boss.dmg, diffMul.easy.boss.dmg * 1.3), `${diffMul.easy.mob.dmg}→${diffMul.normal.mob.dmg} / 보스 ${diffMul.easy.boss.dmg}→${diffMul.normal.boss.dmg}`);
+check('어려움 적 체력 2.4배', near(diffMul.hard.mob.hp, diffMul.easy.mob.hp * 2.4) && near(diffMul.hard.boss.hp, diffMul.easy.boss.hp * 2.4), `${diffMul.easy.mob.hp}→${diffMul.hard.mob.hp} / 보스 ${diffMul.easy.boss.hp}→${diffMul.hard.boss.hp}`);
+check('어려움 적·보스 공격력 1.7배', near(diffMul.hard.mob.dmg, diffMul.easy.mob.dmg * 1.7) && near(diffMul.hard.boss.dmg, diffMul.easy.boss.dmg * 1.7), `${diffMul.easy.mob.dmg}→${diffMul.hard.mob.dmg} / 보스 ${diffMul.easy.boss.dmg}→${diffMul.hard.boss.dmg}`);
+check('어려움 적 이속 1.15배', near(diffMul.hard.mobSpeedAvg, diffMul.easy.mobSpeedAvg * 1.15, 0.03), `${diffMul.easy.mobSpeedAvg.toFixed(1)}→${diffMul.hard.mobSpeedAvg.toFixed(1)}`);
+check('보통 스폰 밀도 1.25배(간격 ÷1.25)', near(diffMul.easy.interval / diffMul.normal.interval, 1.25, 0.01), `${diffMul.easy.interval.toFixed(3)}→${diffMul.normal.interval.toFixed(3)}s`);
+check('어려움 스폰 밀도 1.5배(간격 ÷1.5)', near(diffMul.easy.interval / diffMul.hard.interval, 1.5, 0.01), `${diffMul.easy.interval.toFixed(3)}→${diffMul.hard.interval.toFixed(3)}s`);
+check('보통 금화 1.2배 · 어려움 1.5배', near(diffMul.normal.mob.gold, 1.2) && near(diffMul.hard.mob.gold, 1.5) && near(diffMul.hard.boss.gold, 60 * 1.5), `몹 ${diffMul.easy.mob.gold}/${diffMul.normal.mob.gold}/${diffMul.hard.mob.gold} · 보스 ${diffMul.easy.boss.gold}/${diffMul.hard.boss.gold}`);
+check('난이도가 스냅샷에 노출', diffMul.easy.snapshot === 'easy' && diffMul.normal.snapshot === 'normal' && diffMul.hard.snapshot === 'hard', JSON.stringify([diffMul.easy.snapshot, diffMul.normal.snapshot, diffMul.hard.snapshot]));
+
+// HUD 난이도 배지 + playHero 난이도 인자
+const hudDiff = await page.evaluate(() => {
+  const out = {};
+  for (const [d, id] of [['hard', 'hard'], ['normal', 'normal'], ['easy', 'easy']]) {
+    window.__ds.ui.playHero('sorceress', 'hell', d);
+    const g = window.__ds.game;
+    g.debug.god();
+    g.player.xpNext = 1e9;
+    out[id] = {
+      text: document.querySelector('#hud-diff-badge')?.textContent,
+      data: document.querySelector('#hud-diff-badge')?.dataset.diff,
+      inHud: !!document.querySelector('#hud .hud-top #hud-diff-badge'),
+      snapshot: g.getSnapshot().difficulty,
+      badgeVisible: (() => { const b = document.querySelector('#hud-diff-badge')?.getBoundingClientRect(); return !!b && b.width > 10 && b.height > 8; })(),
+    };
+  }
+  return out;
+});
+check('HUD 난이도 배지 표시(스테이지명 옆)', ['easy', 'normal', 'hard'].every((id) => hudDiff[id].inHud && hudDiff[id].badgeVisible && hudDiff[id].data === id && hudDiff[id].text === { easy: '쉬움', normal: '보통', hard: '어려움' }[id]), JSON.stringify(hudDiff));
+check('playHero(hero, stage, difficulty) 인자 반영', hudDiff.easy.snapshot === 'easy' && hudDiff.normal.snapshot === 'normal' && hudDiff.hard.snapshot === 'hard', JSON.stringify(hudDiff));
+await page.evaluate(() => window.__ds.ui.playHero('amazon', 'forest', 'hard'));
+await sleep(400);
+await shot('hud-difficulty-hard');
+// 금화 배율이 실제 처치 보상에 적용되는지
+const goldDiff = await page.evaluate(() => {
+  const g = window.__ds.game;
+  const out = {};
+  for (const id of ['easy', 'normal', 'hard']) {
+    g.phase = 'menu';
+    g.start('amazon', 'forest', id);
+    g.debug.god();
+    g.enemies.length = 0;
+    g.gold = 0;
+    const e = g.spawnMob('fallen', { x: g.player.x + 100, y: g.player.y });
+    g.damageEnemy(e, 99999, { color: '#fff' });
+    out[id] = { gold: g.gold, mobGold: e.gold };
+  }
+  return out;
+});
+check('처치 금화에 난이도 배율 반영(1·1.2·1.5)', goldDiff.easy.gold === 1 && goldDiff.normal.gold === 1 && goldDiff.hard.gold === 2, JSON.stringify(goldDiff));
 
 // ---------- 13. 레이아웃 390×844 ----------
 
