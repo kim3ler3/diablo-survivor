@@ -690,8 +690,10 @@ async function boot() {
       },
     },
     assets: total,
+    walkSheets: renderer.walkSheets,
+    walkFrames: 4,
     state: () => game.getSnapshot(),
-    version: '2.0.0',
+    version: '2.1.0',
     zoom: {
       get: () => game.zoom,
       target: () => game.zoomTarget,

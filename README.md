@@ -1,7 +1,16 @@
-# ⚔️ 디아블로 서바이버 (Diablo Survivor) v2.0
+# ⚔️ 디아블로 서바이버 (Diablo Survivor) v2.1
 
 탕탕특공대(뱀파이어 서바이버류) 스타일의 **다크 판타지 로그라이크 서바이버** 웹 게임.
 Vite + Vanilla JS + Canvas 2D + Web Audio API. 외부 음원·폰트 없이 합성 사운드와 기존 SD 일러스트만 사용한다.
+
+## v2.1 변경점
+
+- **5영웅 진짜 걷기 애니메이션**: `public/assets/hero-{id}-walk.png`(1024×256, 256×256 4프레임, 오른쪽 기준·투명 배경) 5종을 함께 로드. 이동하면 `walkPhase`가 진행되며 4프레임을 순환하고, 멈추면 기존 포트레이트가 `sin(idleTime*3)` 호흡으로 대기한다. 좌우 이동은 `facing`으로 반전, 그림자는 보폭에 맞춰 늘었다 줄어든다.
+- **발밑 먼지 파티클**: 달리는 동안 일정 간격으로 발밑에서 먼지가 튀어 달리는 느낌을 살린다.
+- **스테이지 배경 디테일**: 숲(석조 균열·묘비·고목·이끼 낀 석판·흐르는 안개), 지옥(맥동하는 용암 균열·악마 마법진·흑요석·열기 안개), 카우(목초지 울타리·건초 더미·핏자국·보랏빛 안개). 결정론적 그리드 해시로 시야 안쪽만 그린다.
+- **타격감 강화**: 적 피격 시 0.08초 백색 섬광 + 붉은 틴트 + 피격 방향 파편, 크리티컬 숫자는 금색~주황 그라디언트로 크게 튀어오른다.
+- **부드러운 화면 흔들림**: 강한 스킬·폭발·보스·피격 시 감쇠 카메라 셰이크(제곱 감쇠).
+- **보스 출현 경고 연출**: 보스 등장 시 1.8초 붉은 `⚠ BOSS APPEAR` 배너 + 화면 충격파 링 + 월드 충격파.
 
 ## v2.0 변경점
 
@@ -49,7 +58,7 @@ npm run preview    # http://127.0.0.1:5242/diablo-survivor/
 - **스테이지 3종 × 3분**: 어둠의 숲 / 지옥 성채 / 카우 목초지. 각 바닥 텍스처·몬스터·보스 구성이 다르다.
 - **보스**: 60초·120초에 보스, 180초에 **최종 보스**(디아블로 / 카우 킹 등)가 등장한다. 최종 보스를 잡으면 승리.
 - **드롭**: 경험치 보석 · 회복 고기 · 영혼 자석 · 심판의 폭탄 · 보스/정예의 보물상자.
-- **연출/사운드**: 피해 숫자·스파크·화면 흔들림·횃불 조명, Web Audio로 합성한 다크 BGM과 스킬 효과음.
+- **연출/사운드**: 피해 숫자·스파크·화면 흔들림·횃불 조명, Web Audio로 합성한 다크 BGM과 스킬 효과음(v2.1에서 걷기·먼지·피격 섬광·보스 경고 추가).
 
 ## 파일 구조
 
@@ -63,9 +72,11 @@ src/audio.js          Web Audio BGM·효과음 합성
 src/data.js           영웅·직업별 스킬·패시브·몬스터·보스·스테이지 데이터
 src/icons.js          인라인 SVG 아이콘(스킬 20종)
 src/style.css         다크 판타지 UI
-public/assets/        256×256 PNG 일러스트 22장
-scripts/verify-v20.mjs  v2.0 headless 검증(125개 체크 + 스크린샷)
-scripts/verify-live.mjs 라이브(GitHub Pages) 검증
+public/assets/        PNG 일러스트 22장 + 5영웅 걷기 시트 5장(1024×256)
+scripts/verify-v21.mjs  v2.1 headless 검증(165개 체크 + 스크린샷)
+scripts/verify-live-v21.mjs 라이브(GitHub Pages) 검증
+scripts/verify-v20.mjs  v2.0 회귀 검증(125개 체크)
+scripts/verify-live.mjs v2.0 라이브 검증
 scripts/balance-v20.mjs 5영웅×3스테이지 자동 플레이 밸런스
 scripts/verify.mjs      v1.0 시절 검증(기록용, v2.0에서는 실패함)
 ```
@@ -73,8 +84,10 @@ scripts/verify.mjs      v1.0 시절 검증(기록용, v2.0에서는 실패함)
 ## 검증
 
 ```bash
-node scripts/verify-v20.mjs   # 390×844 / 768×700, 줌·직업 분리·콘솔 에러 0건까지 검사
-node scripts/balance-v20.mjs  # 5영웅×3스테이지 자동 플레이 요약
+node scripts/verify-v21.mjs        # v2.1 전체(걷기·배경·타격감 포함) 390×844 / 768×700
+node scripts/verify-live-v21.mjs   # 라이브 https://kim3ler3.github.io/diablo-survivor/ 검증
+node scripts/verify-v20.mjs        # v2.0 회귀 125개 체크
+node scripts/balance-v20.mjs       # 5영웅×3스테이지 자동 플레이 요약
 ```
 
-스크린샷은 `browser/diablo-survivor-v2-2026-11-29/` 에 저장된다.
+스크린샷은 `browser/diablo-survivor-v21-2026-11-29/` 에 저장된다.

@@ -162,7 +162,7 @@ async function startHero(heroId, stage = 'forest') {
 const t0 = Date.now();
 await page.goto(`http://127.0.0.1:${PORT}/diablo-survivor/`, { waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
-check('버전 2.0.0', (await page.evaluate(() => window.__ds.version)) === '2.0.0', await page.evaluate(() => window.__ds.version));
+check('버전 2.x', /^2\.\d+\.\d+$/.test(await page.evaluate(() => window.__ds.version)), await page.evaluate(() => window.__ds.version));
 check('홈 화면 표시', await page.evaluate(() => !document.querySelector('#screen-home').classList.contains('hidden')));
 const heroCount = await page.evaluate(() => document.querySelectorAll('.hero-card').length);
 check('영웅 5종 카드', heroCount === 5, `카드 ${heroCount}개`);

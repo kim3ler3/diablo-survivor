@@ -121,7 +121,7 @@ function fireWhirlwind(game, wpn, s, def, dt) {
       const r = s.radius + 50;
       game.areaDamage(p.x, p.y, r, s.dmg * s.shockDmg, { color: def.evo.color, knock: 60, critChance: 0.15 });
       game.effects.push({ type: 'shockRing', x: p.x, y: p.y, t: 0, life: 0.5, color: def.evo.color, from: 20, to: r });
-      game.cam.shake = Math.min(18, game.cam.shake + 5);
+      game.shake?.(7, 0.28);
     }
   }
 }
@@ -515,7 +515,7 @@ export function updateWeapon(game, wpn, dt) {
         game.coneDamage(p.x, p.y, a, s.range, s.arc, s.dmg, { color: def.color, knock: s.knock, critChance: 0.16 });
         game.effects.push({ type: 'slash', x: p.x, y: p.y, angle: a, arc: s.arc, radius: s.range, t: 0, life: 0.22, color: def.color });
       }
-      game.cam.shake = Math.min(12, game.cam.shake + 2.4);
+      game.shake?.(4, 0.18);
       Audio.play('hammer');
       return;
     }
@@ -524,7 +524,7 @@ export function updateWeapon(game, wpn, dt) {
       game.areaDamage(p.x, p.y, s.radius, s.dmg, { color: def.color, knock: s.knock, stun: s.stun, critChance: 0.1 });
       game.effects.push({ type: 'shockRing', x: p.x, y: p.y, t: 0, life: 0.6, color: def.color, from: 20, to: s.radius });
       game.effects.push({ type: 'warcry', x: p.x, y: p.y, t: 0, life: 0.5, color: def.color, radius: s.radius });
-      game.cam.shake = Math.min(16, game.cam.shake + 6);
+      game.shake?.(10, 0.42);
       Audio.play('warn');
       return;
     }

@@ -41,6 +41,7 @@ export class Game {
     this.projectiles = [];
     this.pickups = [];
     this.effects = [];
+    this.particles = [];
     this.telegraphs = [];
     this.hazards = [];
     this.corpses = [];
@@ -64,7 +65,11 @@ export class Game {
     this.gemCombo = 0;
     this.comboTimer = 0;
     this.banner = null;
+    this.bossAlert = null;
     this.cam.shake = 0;
+    this.cam.shakeT = 0;
+    this.cam.shakeDur = 0;
+    this.cam.shakeAmp = 0;
     this.stats = { pickups: 0, killed: 0 };
     this.timeSlowed = 0;
   }
@@ -120,6 +125,11 @@ export class Game {
       weaponAura: this.hero.aura,
       facing: 1,
       bob: 0,
+      // 걷기 애니메이션 상태
+      moving: false,
+      walkPhase: 0,
+      idleTime: 0,
+      dustT: 0,
     };
     this.player = p;
     this.addWeapon(this.hero.weapon, true);
@@ -209,7 +219,12 @@ export class Game {
 
   updateAmbient(dt) {
     // 일시정지/카드 선택 중에도 배경 이펙트는 천천히
-    this.cam.shake = Math.max(0, this.cam.shake - dt * 30);
+    this.updateShake(dt);
+    if (this.bossAlert) {
+      this.bossAlert.t += dt;
+      if (this.bossAlert.t >= this.bossAlert.life) this.bossAlert = null;
+    }
+    this.updateParticles(dt);
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const e = this.effects[i];
       e.t += dt * 0.35;
@@ -230,10 +245,15 @@ export class Game {
     this.updateHazards(dt);
     this.updatePickups(dt);
     this.updateEffects(dt);
+    this.updateParticles(dt);
     this.updateBoss(dt);
     this.updateTexts(dt);
     this.comboTimer -= dt;
     if (this.comboTimer <= 0) this.gemCombo = 0;
+    if (this.bossAlert) {
+      this.bossAlert.t += dt;
+      if (this.bossAlert.t >= this.bossAlert.life) this.bossAlert = null;
+    }
 
     // 보스 경고 / 최종 결전
     if (this.finalPhase && !this.boss) {
@@ -260,6 +280,14 @@ export class Game {
       if (Math.abs(ix) > 0.15) p.facing = ix > 0 ? 1 : -1;
     }
     p.moving = len > 0.08;
+    // 걸음 위상 — 이동 중에만 진행(속도 버프만큼 빨라진다), 멈추면 대기 시간 누적
+    if (p.moving) {
+      p.walkPhase = (p.walkPhase || 0) + dt * 9 * (p.speedMul || 1);
+      p.idleTime = 0;
+    } else {
+      p.idleTime = (p.idleTime || 0) + dt;
+    }
+    return p.moving;
   }
 
   updatePlayer(dt) {
@@ -284,6 +312,26 @@ export class Game {
     p.hurtT = Math.max(0, p.hurtT - dt);
     p.healFlash = Math.max(0, p.healFlash - dt);
     p.bob += dt * (p.moving ? 9 : 2.4);
+    // 달리는 발밑 먼지 — 이동 중 일정 간격으로 스폰
+    if (p.moving) {
+      p.dustT = (p.dustT || 0) + dt;
+      const gap = 0.115 / (p.speedMul || 1);
+      let guard = 0;
+      while (p.dustT >= gap && guard++ < 4) {
+        p.dustT -= gap;
+        const sp = Math.hypot(p.vx, p.vy) || 1;
+        this.spawnParticle('dust', p.x - (p.vx / sp) * 9 + rand(-4, 4), p.y + 6 + rand(-2, 3), {
+          vx: -(p.vx / sp) * rand(10, 34) + rand(-8, 8),
+          vy: -rand(3, 15),
+          r: rand(2.4, 4.8),
+          life: rand(0.36, 0.62),
+          color: 'rgba(158,146,124,1)',
+          a: 0.34,
+        });
+      }
+    } else {
+      p.dustT = 0;
+    }
     if (p.regen > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.regen * dt);
   }
 
@@ -306,7 +354,67 @@ export class Game {
     this.cam.y += (ty - this.cam.y) * k;
     if (vw >= WORLD.w) this.cam.x = (WORLD.w - vw) / 2;
     if (vh >= WORLD.h) this.cam.y = (WORLD.h - vh) / 2;
-    this.cam.shake = Math.max(0, this.cam.shake - dt * 60);
+    this.updateShake(dt);
+  }
+
+  // ---------- 파티클 · 화면 흔들림 ----------
+  spawnParticle(type, x, y, opts = {}) {
+    if (this.particles.length > 320) this.particles.splice(0, this.particles.length - 320);
+    this.particles.push({
+      type,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      r: 2.5,
+      len: 6,
+      ang: 0,
+      spin: 0,
+      t: 0,
+      life: 0.4,
+      color: '#ffe9b0',
+      a: 0.9,
+      ...opts,
+    });
+  }
+
+  updateParticles(dt) {
+    const list = this.particles;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const pt = list[i];
+      pt.t += dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      if (pt.type === 'dust') {
+        pt.vx *= Math.pow(0.12, dt);
+        pt.vy = pt.vy * Math.pow(0.35, dt) - 5 * dt;
+      } else {
+        pt.vx *= Math.pow(0.05, dt);
+        pt.vy = pt.vy * Math.pow(0.05, dt) + 260 * dt;
+        pt.ang += pt.spin * dt;
+      }
+      if (pt.t >= pt.life) list.splice(i, 1);
+    }
+  }
+
+  // 부드럽게 감쇠하는 카메라 셰이크 — 같은 프레임에 여러 번 불려도 강한 쪽을 택한다
+  shake(amp, dur = 0.3) {
+    const a = Math.min(26, Math.max(this.cam.shake || 0, amp));
+    this.cam.shake = a;
+    this.cam.shakeAmp = a;
+    this.cam.shakeDur = Math.max(this.cam.shakeDur || 0, dur);
+    this.cam.shakeT = this.cam.shakeDur;
+  }
+
+  updateShake(dt) {
+    const cam = this.cam;
+    if (cam.shakeT > 0) {
+      cam.shakeT = Math.max(0, cam.shakeT - dt);
+      const k = cam.shakeDur > 0 ? cam.shakeT / cam.shakeDur : 0;
+      cam.shake = cam.shakeAmp * k * k;
+    } else {
+      cam.shake = Math.max(0, cam.shake - dt * 60);
+    }
   }
 
   // ---------- 스폰 ----------
@@ -473,10 +581,14 @@ export class Game {
     };
     this.enemies.push(e);
     this.boss = e;
-    this.cam.shake = 18;
+    this.shake(20, 0.75);
+    // 보스 출현 연출 — 1.8초 붉은 경고 배너 + 충격파 링
+    this.bossAlert = { t: 0, life: 1.8, name: def.name, title: def.title };
+    this.banner = null; // 경고 배너가 보스 이름을 대신한다(중복 표시 방지)
+    this.effects.push({ type: 'shockRing', x: e.x, y: e.y, t: 0, life: 1.15, color: '#ff4a2a', from: 24, to: 540 });
+    this.effects.push({ type: 'shockRing', x: e.x, y: e.y, t: 0, life: 0.75, color: '#ffb08a', from: 10, to: 300 });
     Audio.play('boss');
     Audio.setMusicMode('boss');
-    this.toast(def.name, def.title, '#ff6b5c');
     this.effects.push({ type: 'bossArrive', x: e.x, y: e.y, t: 0, life: 1.4, color: '#ff6b4a' });
     this.hooks.onBoss?.(def, e);
     return e;
@@ -491,6 +603,7 @@ export class Game {
       if (e.dead) continue;
       e.spawnT = Math.max(0, e.spawnT - dt);
       e.flash = Math.max(0, e.flash - dt);
+      if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       // 독 도트
       if (e.poisonT > 0) {
         e.poisonT -= dt;
@@ -683,6 +796,10 @@ export class Game {
     const dealt = Math.min(final, Math.max(0, e.hp));
     e.hp -= final;
     e.flash = 0.12;
+    e.hitFlash = 0.08;
+    // 피격 방향 — 투사체가 준 방향이 있으면 그대로, 아니면 공격자(플레이어) 반대 방향
+    const dir = opts.dir !== undefined ? opts.dir : Math.atan2(e.y - this.player.y, e.x - this.player.x);
+    e.hitDir = dir;
     this.totalDamage += dealt;
     if (opts.knock) e.knockX += Math.cos(e.angle || 0) * opts.knock;
     const color = crit ? '#ffe36b' : opts.color || '#fff1d6';
@@ -693,9 +810,27 @@ export class Game {
       color,
       crit,
       t: 0,
-      life: crit ? 0.95 : 0.72,
-      vy: crit ? -78 : -58,
+      life: crit ? 1.05 : 0.72,
+      vy: crit ? -104 : -64,
     });
+    // 피격 방향으로 튀는 파편
+    const shards = crit ? 7 : 4;
+    for (let i = 0; i < shards; i++) {
+      const a = dir + (Math.random() - 0.5) * 1.2;
+      const sp = 90 + Math.random() * (crit ? 270 : 150);
+      this.spawnParticle('shard', e.x + Math.cos(dir) * e.r * 0.55, e.y - e.size * 0.3 + Math.sin(dir) * e.r * 0.3, {
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 45,
+        r: crit ? 3.2 : 2.2,
+        len: crit ? 11 : 6,
+        ang: a,
+        spin: (Math.random() - 0.5) * 22,
+        life: 0.22 + Math.random() * 0.2,
+        color: crit ? '#ffd66a' : opts.color || '#ffe9b0',
+        a: 0.95,
+      });
+    }
+    if (crit) this.shake(2.4, 0.16);
     if (Math.random() < 0.55) Audio.play(crit ? 'crit' : 'hit');
     this.effects.push({
       type: 'spark',
@@ -729,6 +864,7 @@ export class Game {
       size: e.size,
     });
     this.cam.shake = Math.min(16, this.cam.shake + (e.boss ? 14 : e.elite ? 5 : 1.2));
+    this.shake(e.boss ? 18 : e.elite ? 7 : 1.8, e.boss ? 0.7 : 0.12);
 
     if (e.boss) {
       this.dropChest(e.x, e.y);
@@ -767,7 +903,22 @@ export class Game {
     p.hp -= dmg;
     p.invuln = 0.55;
     p.hurtT = 0.6;
-    this.cam.shake = Math.max(this.cam.shake, 9);
+    this.shake(11, 0.4);
+    // 피격 섬광 파편
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * TAU;
+      this.spawnParticle('shard', p.x + Math.cos(a) * 10, p.y - 26 + Math.sin(a) * 12, {
+        vx: Math.cos(a) * (90 + Math.random() * 130),
+        vy: Math.sin(a) * (90 + Math.random() * 110) - 60,
+        r: 2.6,
+        len: 8,
+        ang: a,
+        spin: (Math.random() - 0.5) * 16,
+        life: 0.3 + Math.random() * 0.2,
+        color: '#ff5a4a',
+        a: 0.9,
+      });
+    }
     Audio.play('hurt');
     this.hooks.onHurt?.(dmg);
     if (from) {
@@ -859,6 +1010,7 @@ export class Game {
               color: pr.color,
               critChance: pr.critChance,
               knock: pr.knock,
+              dir: Math.atan2(pr.vy, pr.vx),
             });
             if (pr.slow) {
               e.slow = Math.max(e.slow, pr.slow);
@@ -937,7 +1089,7 @@ export class Game {
       }
     }
     this.effects.push({ type: 'explosion', x, y, t: 0, life: 0.55, color, radius });
-    this.cam.shake = Math.min(20, this.cam.shake + 6);
+    this.shake(9, 0.3);
     Audio.play('meteor');
     if (opts.burn) {
       this.hazards.push({ x, y, r: radius * 0.9, t: 0, life: opts.burn, dps: dmg * 0.25, tick: 0, color });
@@ -1131,7 +1283,7 @@ export class Game {
       this.effects.push({ type: 'ring', x: p.x, y: p.y, t: 0, life: 0.8, color: '#8fd8ff', from: 20, to: 900 });
     } else if (g.type === 'bomb') {
       Audio.play('bomb');
-      this.cam.shake = 22;
+      this.shake(22, 0.75);
       this.effects.push({ type: 'explosion', x: p.x, y: p.y, t: 0, life: 0.9, color: '#ffcf6b', radius: 320 });
       const px = p.x;
       const py = p.y;
@@ -1327,7 +1479,7 @@ export class Game {
         w.lv = 5;
         w.hitTimes.clear();
         Audio.play('evolve');
-        this.cam.shake = 16;
+        this.shake(17, 0.65);
         this.toast(WEAPONS[w.id].evo.name, '무기 초월', WEAPONS[w.id].evo.color);
         this.effects.push({ type: 'evolveBurst', x: p.x, y: p.y, t: 0, life: 1.4, color: WEAPONS[w.id].evo.color });
         this.hooks.onEvolve?.({ weapon: WEAPONS[w.id], name: WEAPONS[w.id].evo.name });
@@ -1442,11 +1594,22 @@ export class Game {
       boss: this.boss ? { id: this.boss.def.id, hp: Math.round(this.boss.hp), maxHp: Math.round(this.boss.maxHp) } : null,
       bossIndex: this.bossIndex,
       finalPhase: this.finalPhase,
+      bossAlert: this.bossAlert ? +this.bossAlert.t.toFixed(2) : 0,
+      shake: +this.cam.shake.toFixed(2),
+      particles: this.particles.length,
       speed: this.speed,
       zoom: +this.zoom.toFixed(3),
       zoomTarget: +this.zoomTarget.toFixed(3),
       view: { w: Math.round(this.viewW), h: Math.round(this.viewH) },
-      player: { x: Math.round(p.x), y: Math.round(p.y) },
+      player: {
+        x: Math.round(p.x),
+        y: Math.round(p.y),
+        moving: !!p.moving,
+        facing: p.facing,
+        walkPhase: +(p.walkPhase || 0).toFixed(2),
+        walkFrame: Math.floor(((p.walkPhase || 0) % 4 + 4) % 4),
+        idleTime: +(p.idleTime || 0).toFixed(2),
+      },
       stage: this.stage?.id,
       hero: this.hero?.id,
       levelQueue: this.levelQueue,
@@ -1486,6 +1649,10 @@ export class Game {
     },
     choices: (prefer) => this.buildChoices(3, prefer),
     choose: (c) => this.applyCard(c),
+    shake: (a = 14, d = 0.4) => this.shake(a, d),
+    particles: () => this.particles.length,
+    hurtN: (n) => this.hurtPlayer(n),
+    spawnAt: (id, x, y, elite = false) => this.spawnMob(id || 'fallen', { x, y, elite }),
     setZoom: (z) => this.setZoom(z),
     zoomBy: (d) => this.zoomBy(d),
     zoom: () => this.zoom,
