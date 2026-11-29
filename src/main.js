@@ -298,7 +298,10 @@ function doLogout() {
 // ---------- 영구 강화소 ----------
 function shopEffHtml(key, lv) {
   if (key === 'atk') return `가하는 피해 <b>+${lv}%</b><br/><small>공격 배율 ×${(1 + lv * 0.01).toFixed(2)}</small>`;
-  if (key === 'def') return `받는 피해 <b>−${((1 - 1 / (1 + lv * 0.01)) * 100).toFixed(1)}%</b><br/><small>피해 배율 ×${(1 / (1 + lv * 0.01)).toFixed(3)}</small>`;
+  if (key === 'def') {
+    const red = (1 - 1 / (1 + lv * 0.01)) * 100;
+    return `받는 피해 <b>${lv === 0 ? '0%' : '−' + red.toFixed(1) + '%'}</b><br/><small>피해 배율 ×${(1 / (1 + lv * 0.01)).toFixed(3)}</small>`;
+  }
   return `최대 체력 <b>+${lv}%</b><br/><small>체력 배율 ×${(1 + lv * 0.01).toFixed(2)}</small>`;
 }
 
@@ -307,7 +310,7 @@ function renderShop() {
   const list = $('#shop-list');
   if (!list) return;
   $('#shop-gold b').textContent = fmtGold(s.gold);
-  $('#shop-sub').innerHTML = '1강당 <b>+1%</b> · 1강 <b>50금전</b> · 항목별 <b>100강</b>까지 · 한 판 진행도 1%마다 1금전을 번다';
+  $('#shop-sub').innerHTML = '1강당 <b>+1%</b> · 1강 <b>50금전</b> · 항목별 <b>100강</b> · 진행도 1% = 1금전';
   list.innerHTML = Account.STAT_ORDER.map((key) => {
     const st = Account.STATS[key];
     const lv = s.upgrades[key] || 0;
