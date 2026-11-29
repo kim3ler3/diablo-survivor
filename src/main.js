@@ -1,6 +1,6 @@
 // 디아블로 서바이버 — 부트스트랩 · 화면 UI · 입력
 import './style.css';
-import { HEROES, STAGES, WEAPONS, PASSIVES, BOSSES, MOBS, WORLD } from './data.js';
+import { HEROES, STAGES, WEAPONS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor } from './data.js';
 import { Renderer } from './render.js';
 import { Game } from './game.js';
 import { Audio } from './audio.js';
@@ -21,6 +21,8 @@ let hudSign = '';
 let slotSig = '';
 const keys = new Set();
 const joy = { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
+const pointers = new Map();
+let pinch = null;
 
 // ---------- 화면 크기 ----------
 function fit() {
@@ -28,19 +30,36 @@ function fit() {
   const h = app.clientHeight || window.innerHeight;
   renderer.resize(w, h);
   game.setViewport(w, h);
-  const darkSize = Math.round(Math.max(w, h) * 2.7);
+  updateDarkSize();
+}
+
+// 줌아웃할수록 훨팅 넓게 밝히는 어둠 범위도 넓힌다
+function updateDarkSize() {
+  const w = app.clientWidth || window.innerWidth;
+  const h = app.clientHeight || window.innerHeight;
+  const z = game.zoom || 1;
+  const darkSize = Math.round(Math.max(w, h) * 2.7 * Math.pow(1 / z, 0.45));
   document.documentElement.style.setProperty('--dark-size', darkSize + 'px');
 }
 
 // 어둠 레이어를 캐릭터 화면 위치로 이동(CSS 합성 레이어라 캔버스 재래스터 없이 움직인다)
 const darkEl = $('#fx-dark');
+let lastZoomCss = 0;
 function updateOverlay() {
   if (!game.player) return;
-  const sx = game.player.x - game.cam.x;
-  const sy = game.player.y - game.cam.y;
+  const z = game.zoom || 1;
+  const sx = (game.player.x - game.cam.x) * z;
+  const sy = (game.player.y - game.cam.y) * z;
   darkEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
+  if (Math.abs(z - lastZoomCss) > 0.02) {
+    lastZoomCss = z;
+    updateDarkSize();
+  }
 }
-window.addEventListener('resize', fit);
+window.addEventListener('resize', () => {
+  fit();
+  setTimeout(fit, 120);
+});
 window.addEventListener('orientationchange', () => setTimeout(fit, 120));
 if (typeof ResizeObserver !== 'undefined') {
   // 주소창·폴드 펼침 등으로 #app 크기가 바뀌어도 캔버스를 정확히 맞춘다
@@ -75,12 +94,14 @@ function renderHeroes() {
 function renderArsenal() {
   const box = $('#home-arsenal');
   if (!box) return;
+  const h = HEROES.find((x) => x.id === selectedHero) || HEROES[0];
   box.innerHTML =
-    '<span class="arsenal-label">무기 6종 · 패시브 6종 · 초월 진화</span>' +
-    Object.values(WEAPONS)
+    `<span class="arsenal-label">${h.name} 초월 진화 — 스킬 Lv.5 + 짝꿍 패시브 Lv.1</span>` +
+    weaponsFor(h.id)
+      .map((id) => WEAPONS[id])
       .map(
         (w) =>
-          `<span class="arsenal-chip" style="--c:${w.color}" title="${w.name} — ${w.flavor}">${iconSvg(w.icon, w.color, 16)}<b>${w.name}</b></span>`
+          `<span class="arsenal-chip" style="--c:${w.evo.color}" title="${w.name} → ${w.evo.name} — ${w.evo.flavor}">${iconSvg(w.icon, w.evo.color, 16)}<b>${w.evo.name}</b></span>`
       )
       .join('');
 }
@@ -113,7 +134,7 @@ function saveRecord(info) {
 
 function renderHeroDetail() {
   const h = HEROES.find((x) => x.id === selectedHero) || HEROES[0];
-  const w = WEAPONS[h.weapon];
+  const skills = weaponsFor(h.id).map((id) => WEAPONS[id]);
   const bars = [
     { k: '체력', v: h.hp / 150 },
     { k: '공격', v: h.dmg / 1.2 },
@@ -124,9 +145,13 @@ function renderHeroDetail() {
     <img class="hd-portrait" src="${asset(h.img)}" alt="${h.name}" draggable="false" />
     <div class="hd-name">${h.name}<span>${h.title}</span></div>
     <div class="hd-perk">${h.perk}</div>
-    <div class="hd-start">
-      <span class="hd-start-icon" style="color:${w.color}">${iconSvg(w.icon, w.color, 20)}</span>
-      <span>시작 무기</span><b>${w.name}</b>
+    <div class="hd-skills">
+      ${skills
+        .map(
+          (w, i) =>
+            `<span class="hd-skill${i === 0 ? ' start' : ''}" style="--c:${w.color}" title="${w.name} — ${w.flavor}">${iconSvg(w.icon, w.color, 15)}<b>${w.name}</b>${i === 0 ? '<i>시작</i>' : ''}</span>`
+        )
+        .join('')}
     </div>
     <div class="hd-bars">
       ${bars
@@ -177,6 +202,8 @@ function show(name) {
   $('#hud').setAttribute('aria-hidden', name !== 'game' ? 'true' : 'false');
   if (name === 'stage') renderStages();
   if (name === 'home') renderHeroes();
+  fit();
+  setTimeout(fit, 80);
 }
 
 // ---------- 게임 시작 ----------
@@ -263,7 +290,7 @@ function updateHud(force = false) {
   const p = game.player;
   if (!p) return;
   const xpPct = Math.min(100, (p.xp / p.xpNext) * 100);
-  const sig = [p.level, Math.round(xpPct), Math.ceil(game.time), game.kills, game.gold, game.speed, game.boss ? game.boss.id + Math.round(game.boss.hp) : 'n', game.finalPhase].join('|');
+  const sig = [p.level, Math.round(xpPct), Math.ceil(game.time), game.kills, game.gold, game.speed, Math.round((game.zoomTarget || game.zoom || 1) * 100), game.boss ? game.boss.id + Math.round(game.boss.hp) : 'n', game.finalPhase].join('|');
   if (sig === hudSign) {
     return;
   }
@@ -274,6 +301,8 @@ function updateHud(force = false) {
   $('#hud-gold').textContent = game.gold;
   $('#hud-speed-chip').textContent = game.speed + 'x';
   $('#btn-speed').textContent = game.speed + 'x';
+  const zoomEl = $('#hud-zoom-val');
+  if (zoomEl) zoomEl.textContent = Math.round((game.zoomTarget || game.zoom || 1) * 100) + '%';
   const remain = Math.max(0, game.stage.duration - game.time);
   $('#hud-timer').textContent = game.finalPhase ? '최종 결전' : fmtTime(remain);
   $('#hud-timer').classList.toggle('final', game.finalPhase);
@@ -407,6 +436,8 @@ window.addEventListener('keydown', (e) => {
     if (game.phase === 'playing') doPause();
     else if (game.phase === 'paused') doResume();
   }
+  if (e.code === 'Equal' || e.code === 'NumpadAdd') game.zoomBy(0.08);
+  if (e.code === 'Minus' || e.code === 'NumpadSubtract') game.zoomBy(-0.08);
   if (game.phase === 'levelup' && ['Digit1', 'Digit2', 'Digit3'].includes(e.code)) {
     const idx = Number(e.code.slice(-1)) - 1;
     const btn = document.querySelectorAll('.pick-card')[idx];
@@ -426,6 +457,14 @@ function placeJoy() {
 }
 
 app.addEventListener('pointerdown', (e) => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    // 두 손가락 → 가상 조이스틱을 멈추고 핀치 줌 시작
+    endJoy();
+    pinch = { d0: Math.max(24, pinchDist()), z0: game.zoomTarget };
+    return;
+  }
+  if (pointers.size > 2) return;
   if (game.phase !== 'playing') return;
   if (e.target.closest('button') || e.target.closest('.modal')) return;
   if (joy.active) return;
@@ -442,7 +481,20 @@ app.addEventListener('pointerdown', (e) => {
   } catch {}
 });
 
+function pinchDist() {
+  const pts = [...pointers.values()];
+  if (pts.length < 2) return 0;
+  return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+}
+
 app.addEventListener('pointermove', (e) => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  // 두 손가락 핀치 인/아웃
+  if (pinch && pointers.size >= 2) {
+    const d = Math.max(24, pinchDist());
+    game.setZoom(pinch.z0 * (d / pinch.d0));
+    return;
+  }
   if (!joy.active || e.pointerId !== joy.id) return;
   let dx = e.clientX - joy.ox;
   let dy = e.clientY - joy.oy;
@@ -466,9 +518,26 @@ function endJoy(e) {
   joy.dy = 0;
   joyEl.classList.add('hidden');
 }
-app.addEventListener('pointerup', endJoy);
-app.addEventListener('pointercancel', endJoy);
-window.addEventListener('pointerup', endJoy);
+
+function onPointerEnd(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  endJoy(e);
+}
+app.addEventListener('pointerup', onPointerEnd);
+app.addEventListener('pointercancel', onPointerEnd);
+window.addEventListener('pointerup', onPointerEnd);
+
+// PC 마우스 휠로도 줌 인/아웃
+app.addEventListener(
+  'wheel',
+  (e) => {
+    if (!game.player) return;
+    e.preventDefault();
+    game.zoomBy(e.deltaY > 0 ? -0.06 : 0.06);
+  },
+  { passive: false }
+);
 
 // ---------- 버튼 ----------
 function doPause() {
@@ -515,6 +584,16 @@ $('#btn-mute').addEventListener('click', () => {
   Audio.toggleMute();
   syncMuteBtn();
 });
+$('#btn-zoom-in').addEventListener('click', () => {
+  game.zoomBy(0.08);
+  Audio.play('click');
+  hudSign = '';
+});
+$('#btn-zoom-out').addEventListener('click', () => {
+  game.zoomBy(-0.08);
+  Audio.play('click');
+  hudSign = '';
+});
 $('#btn-retry').addEventListener('click', () => {
   hideModal('#modal-over');
   startGame(game.stage.id);
@@ -554,6 +633,13 @@ function bindGameHooks() {
   };
 }
 
+function updateZoomChip() {
+  const el = $('#hud-zoom-val');
+  if (!el) return;
+  const txt = Math.round((game.zoomTarget || game.zoom || 1) * 100) + '%';
+  if (el.textContent !== txt) el.textContent = txt;
+}
+
 // ---------- 루프 ----------
 let lastTs = 0;
 function loop(ts) {
@@ -562,6 +648,7 @@ function loop(ts) {
   applyInput();
   game.frame(dt);
   if (game.phase !== 'menu') updateHud();
+  updateZoomChip();
   updateOverlay();
   requestAnimationFrame(loop);
 }
@@ -583,10 +670,35 @@ async function boot() {
     renderer,
     keys,
     audio: Audio,
-    ui: { show, startGame, toHome, openCards, pick },                             
+    ui: {
+      show,
+      startGame,
+      toHome,
+      openCards,
+      pick,
+      selectHero: (id) => {
+        if (HEROES.some((h) => h.id === id)) {
+          selectedHero = id;
+          renderHeroes();
+        }
+        return selectedHero;
+      },
+      playHero: (heroId, stageId) => {
+        if (HEROES.some((h) => h.id === heroId)) selectedHero = heroId;
+        startGame(stageId);
+        return { hero: selectedHero, stage: stageId };
+      },
+    },
     assets: total,
     state: () => game.getSnapshot(),
-    version: '0.1.0',
+    version: '2.0.0',
+    zoom: {
+      get: () => game.zoom,
+      target: () => game.zoomTarget,
+      set: (z) => game.setZoom(z),
+      by: (d) => game.zoomBy(d),
+    },
+    heroSkills: (id) => weaponsFor(id).map((k) => ({ id: k, name: WEAPONS[k].name, evo: WEAPONS[k].evo.name })),
   };
   loadingEl.classList.add('done');
   setTimeout(() => loadingEl.remove(), 600);

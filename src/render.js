@@ -1,6 +1,6 @@
 // 디아블로 서바이버 — Canvas 2D 렌더러 (던전 바닥 · 캐릭터 스프라이트 · 이펙트 · 피해 숫자)
 import { HEROES, WEAPONS, MOBS, BOSSES, WORLD } from './data.js';
-import { weaponStats, hammerLayout } from './weapons.js';
+import { weaponStats, orbitLayout } from './weapons.js';
 
 const TAU = Math.PI * 2;
 const BASE = import.meta.env.BASE_URL || '/';
@@ -334,19 +334,24 @@ export class Renderer {
       return;
     }
     this.setStage(game.stage);
+    const zoom = game.zoom || 1;
     const shakeX = (Math.random() - 0.5) * game.cam.shake;
     const shakeY = (Math.random() - 0.5) * game.cam.shake;
     const cx = game.cam.x + shakeX;
     const cy = game.cam.y + shakeY;
-    const view = { x: cx, y: cy, w: this.w, h: this.h };
+    const viewW = game.viewW || this.w / zoom;
+    const viewH = game.viewH || this.h / zoom;
+    const view = { x: cx, y: cy, w: viewW, h: viewH };
 
     ctx.save();
+    // 카메라 줌 — 월드 좌표를 zoom 배율로 그린다(기본 0.5 = 시야 2배)
+    ctx.scale(zoom, zoom);
     ctx.translate(-cx, -cy);
 
     // 바닥
     const pat = ctx.createPattern(this.floor, 'repeat');
     ctx.fillStyle = pat;
-    ctx.fillRect(cx - 2, cy - 2, this.w + 4, this.h + 4);
+    ctx.fillRect(cx - 2, cy - 2, viewW + 4, viewH + 4);
 
     this.drawWorldDecor(ctx, game, view);
     this.drawAmbient(ctx, game, view, dt);
@@ -354,7 +359,7 @@ export class Renderer {
     this.drawTelegraphs(ctx, game, view);
     this.drawPickups(ctx, game, view);
     this.drawProjectiles(ctx, game, view);
-    this.drawOrbitHammers(ctx, game);
+    this.drawSkillOrbits(ctx, game);
     this.drawCharacters(ctx, game, view);
     this.drawEffects(ctx, game, view);
     this.drawTexts(ctx, game);
@@ -367,7 +372,8 @@ export class Renderer {
   }
 
   drawAmbient(ctx, game, view, dt) {
-    const target = 26;
+    const ratio = Math.max(1, (view.w * view.h) / Math.max(1, this.w * this.h));
+    const target = clamp(Math.round(26 * ratio * 0.7), 22, 48);
     while (this.ambient.length < target) {
       this.ambient.push({
         x: view.x + Math.random() * view.w,
@@ -603,12 +609,20 @@ export class Renderer {
   drawHazards(ctx, game, view) {
     for (const hz of game.hazards) {
       if (!this.inView(view, hz.x, hz.y, hz.r + 40)) continue;
-      const k = Math.min(1, hz.t / 0.25) * Math.min(1, (hz.life - hz.t) / 0.5);
-      const poison = hz.color.startsWith('#7b');
+      const fadeIn = Math.min(1, hz.t / 0.22);
+      const fadeOut = Math.min(1, (hz.life - hz.t) / 0.5);
+      const k = fadeIn * fadeOut;
+      const kind = hz.kind || (hz.color.startsWith('#7b') ? 'poison' : 'fire');
+      const ice = kind === 'ice';
+      const poison = kind === 'poison';
       ctx.save();
-      ctx.globalAlpha = 0.85 * Math.max(0, k);
+      ctx.globalAlpha = 0.9 * Math.max(0, k);
       const g = ctx.createRadialGradient(hz.x, hz.y, hz.r * 0.1, hz.x, hz.y, hz.r);
-      if (poison) {
+      if (ice) {
+        g.addColorStop(0, 'rgba(220,248,255,0.42)');
+        g.addColorStop(0.6, 'rgba(110,190,255,0.32)');
+        g.addColorStop(1, 'rgba(40,90,190,0.08)');
+      } else if (poison) {
         g.addColorStop(0, 'rgba(70,170,80,0.5)');
         g.addColorStop(0.65, 'rgba(36,110,48,0.42)');
         g.addColorStop(1, 'rgba(12,40,16,0.12)');
@@ -619,19 +633,41 @@ export class Renderer {
       }
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.ellipse(hz.x, hz.y, hz.r, hz.r * 0.72, 0, 0, TAU);
+      ctx.ellipse(hz.x, hz.y, hz.r, hz.r * 0.86, 0, 0, TAU);
       ctx.fill();
-      ctx.strokeStyle = poison ? 'rgba(150,255,160,0.5)' : 'rgba(255,170,90,0.5)';
+      ctx.strokeStyle = ice ? 'rgba(190,240,255,0.6)' : poison ? 'rgba(150,255,160,0.5)' : 'rgba(255,170,90,0.5)';
       ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(hz.x, hz.y, hz.r, hz.r * 0.86, 0, 0, TAU);
       ctx.stroke();
-      // 기포
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * TAU + hz.t * 1.5;
+      // 기포 / 서리 결정
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + hz.t * 1.5;
         const rr = hz.r * (0.25 + ((i * 0.17 + hz.t * 0.3) % 0.65));
-        ctx.fillStyle = poison ? 'rgba(170,255,180,0.35)' : 'rgba(255,190,110,0.3)';
+        ctx.fillStyle = ice ? 'rgba(230,250,255,0.4)' : poison ? 'rgba(170,255,180,0.35)' : 'rgba(255,190,110,0.3)';
         ctx.beginPath();
-        ctx.arc(hz.x + Math.cos(a) * rr, hz.y + Math.sin(a) * rr * 0.72, 2.5 + (i % 3), 0, TAU);
+        ctx.arc(hz.x + Math.cos(a) * rr, hz.y + Math.sin(a) * rr * 0.86, 2.5 + (i % 3), 0, TAU);
         ctx.fill();
+      }
+      // 블리자드 — 하늘에서 쏟아지는 얼음 기둥
+      if (ice) {
+        const n = hz.icicles || 8;
+        for (let i = 0; i < n; i++) {
+          const seedA = (i / n) * TAU + i * 1.7;
+          const ox = Math.cos(seedA) * hz.r * (0.2 + ((i * 0.23 + hz.t * 0.25) % 0.7));
+          const oy = Math.sin(seedA) * hz.r * 0.7 * (0.2 + ((i * 0.41 + hz.t * 0.3) % 0.7));
+          const fall = (hz.t * 2.6 + i * 0.37) % 1;
+          const len = 26 + (i % 4) * 9;
+          const yy = -70 + fall * 120;
+          ctx.globalAlpha = 0.85 * Math.max(0, k) * (1 - fall * 0.4);
+          ctx.strokeStyle = 'rgba(226,250,255,0.9)';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(hz.x + ox, hz.y + oy + yy - len);
+          ctx.lineTo(hz.x + ox + 3, hz.y + oy + yy);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 0.9 * Math.max(0, k);
       }
       ctx.restore();
     }
@@ -641,7 +677,7 @@ export class Renderer {
     for (const tg of game.telegraphs) {
       if (!this.inView(view, tg.x, tg.y, tg.radius + 40)) continue;
       const k = clamp(tg.t / tg.delay, 0, 1);
-      const col = tg.type === 'meteor' ? '255,120,50' : '120,255,140';
+      const col = tg.type === 'meteor' ? '255,120,50' : tg.type === 'fist' ? '255,240,170' : '120,255,140';
       ctx.save();
       ctx.translate(tg.x, tg.y);
       // 바깥 원
@@ -800,8 +836,8 @@ export class Renderer {
         ctx.globalCompositeOperation = 'lighter';
         for (let i = 0; i < pr.trail.length; i++) {
           const t = pr.trail[i];
-          const a = (i / pr.trail.length) * 0.4;
-          ctx.fillStyle = pr.kind === 'orb' ? `rgba(120,220,255,${a})` : `rgba(150,255,170,${a})`;
+          const a = (i / pr.trail.length) * 0.55;
+          ctx.fillStyle = hexA(pr.color || '#9ff', a);
           ctx.beginPath();
           ctx.arc(t.x, t.y, pr.r * (i / pr.trail.length) * 0.9, 0, TAU);
           ctx.fill();
@@ -834,6 +870,164 @@ export class Renderer {
         ctx.lineTo(-2, 0);
         ctx.lineTo(-4, 3.2);
         ctx.closePath();
+        ctx.fill();
+      } else if (pr.kind === 'homingArrow') {
+        ctx.rotate(pr.angle);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const gl = ctx.createLinearGradient(-36, 0, 8, 0);
+        gl.addColorStop(0, 'rgba(255,220,140,0)');
+        gl.addColorStop(1, 'rgba(255,236,170,0.85)');
+        ctx.fillStyle = gl;
+        ctx.beginPath();
+        ctx.moveTo(-36, -4.5);
+        ctx.lineTo(6, 0);
+        ctx.lineTo(-36, 4.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#ffe9a8';
+        ctx.beginPath();
+        ctx.moveTo(12, 0);
+        ctx.lineTo(-2, -4);
+        ctx.lineTo(1, 0);
+        ctx.lineTo(-2, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,240,190,0.8)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(0, 0);
+        ctx.stroke();
+      } else if (pr.kind === 'fireArrow') {
+        ctx.rotate(pr.angle);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const fg = ctx.createLinearGradient(-30, 0, 8, 0);
+        fg.addColorStop(0, 'rgba(255,80,20,0)');
+        fg.addColorStop(0.6, 'rgba(255,140,40,0.6)');
+        fg.addColorStop(1, 'rgba(255,230,160,0.9)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.moveTo(-30, -5);
+        ctx.lineTo(8, 0);
+        ctx.lineTo(-30, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#ffd9a0';
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(-4, -3.4);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(-4, 3.4);
+        ctx.closePath();
+        ctx.fill();
+      } else if (pr.kind === 'javelin') {
+        ctx.rotate(pr.angle);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.shadowColor = pr.color;
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = '#d9ecff';
+        ctx.beginPath();
+        ctx.moveTo(26, 0);
+        ctx.lineTo(2, -4);
+        ctx.lineTo(-20, -1.6);
+        ctx.lineTo(-20, 1.6);
+        ctx.lineTo(2, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(190,220,255,0.9)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-16, 0);
+        ctx.lineTo(16, 0);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(200,180,255,${0.4 + Math.sin(this.t * 40) * 0.25})`;
+        ctx.lineWidth = 1.6;
+        for (let k = 0; k < 2; k++) {
+          ctx.beginPath();
+          ctx.moveTo(-8 + k * 12, -5);
+          ctx.lineTo(-2 + k * 12, 0);
+          ctx.lineTo(-8 + k * 12, 5);
+          ctx.stroke();
+        }
+      } else if (pr.kind === 'axe') {
+        ctx.rotate(pr.angle + Math.sin(this.t * 26 + pr.x) * 0.5);
+        ctx.strokeStyle = '#5a3a1c';
+        ctx.lineWidth = 3.4;
+        ctx.beginPath();
+        ctx.moveTo(-14, 6);
+        ctx.lineTo(4, -4);
+        ctx.stroke();
+        const ag = ctx.createLinearGradient(-4, -12, 12, 6);
+        ag.addColorStop(0, '#fff0c4');
+        ag.addColorStop(0.5, '#d8a34e');
+        ag.addColorStop(1, '#7a4f1c');
+        ctx.fillStyle = ag;
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.quadraticCurveTo(12, -12, 16, -2);
+        ctx.quadraticCurveTo(8, 4, 0, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,240,200,0.55)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else if (pr.kind === 'tooth') {
+        ctx.rotate(pr.angle);
+        ctx.save();
+        ctx.shadowColor = '#fff6e0';
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = '#f4eedb';
+        ctx.beginPath();
+        ctx.moveTo(11, 0);
+        ctx.lineTo(-2, -4.4);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-2, 4.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(120,100,80,0.5)';
+        ctx.fillRect(-4, -0.9, 9, 1.8);
+        ctx.restore();
+      } else if (pr.kind === 'holyBolt') {
+        ctx.rotate(pr.angle);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const hg = ctx.createLinearGradient(-46, 0, 12, 0);
+        hg.addColorStop(0, 'rgba(255,240,180,0)');
+        hg.addColorStop(0.55, 'rgba(255,236,150,0.55)');
+        hg.addColorStop(1, 'rgba(255,255,240,0.95)');
+        ctx.fillStyle = hg;
+        ctx.beginPath();
+        ctx.moveTo(-46, -7);
+        ctx.lineTo(12, 0);
+        ctx.lineTo(-46, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.beginPath();
+        ctx.ellipse(4, 0, 9, 3.4, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      } else if (pr.kind === 'poisonBolt') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const pg = ctx.createRadialGradient(0, 0, 1, 0, 0, pr.r * 2.2);
+        pg.addColorStop(0, 'rgba(210,255,190,0.9)');
+        pg.addColorStop(0.4, 'rgba(110,220,110,0.5)');
+        pg.addColorStop(1, 'rgba(30,120,40,0)');
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.arc(0, 0, pr.r * 2.2, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#c8ffb8';
+        ctx.beginPath();
+        ctx.arc(0, 0, pr.r * 0.55, 0, TAU);
         ctx.fill();
       } else if (pr.kind === 'hammerProj') {
         ctx.rotate(pr.angle);
@@ -910,13 +1104,17 @@ export class Renderer {
     }
   }
 
-  drawOrbitHammers(ctx, game) {
+  drawSkillOrbits(ctx, game) {
     const p = game.player;
     for (const wpn of game.wpns || []) {
-      if (wpn.id !== 'hammer') continue;
-      const def = WEAPONS.hammer;
+      if (wpn.id === 'whirlwind') {
+        this.drawWhirlwind(ctx, game, wpn);
+        continue;
+      }
+      if (wpn.id !== 'blessedHammer') continue;
+      const def = WEAPONS.blessedHammer;
       const stats = weaponStats(game, wpn);
-      const layout = hammerLayout(wpn, stats);
+      const layout = orbitLayout(wpn, stats);
       for (let i = 0; i < layout.length; i++) {
         const a = layout[i].a;
         const hx = p.x + Math.cos(a) * layout[i].r;
@@ -978,6 +1176,49 @@ export class Renderer {
         ctx.restore();
       }
     }
+  }
+
+  drawWhirlwind(ctx, game, wpn) {
+    const p = game.player;
+    const def = WEAPONS.whirlwind;
+    const s = weaponStats(game, wpn);
+    const n = Math.round(s.blades);
+    const col = wpn.evo ? def.evo.color : def.color;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const gr = ctx.createRadialGradient(p.x, p.y, s.radius * 0.45, p.x, p.y, s.radius + s.band);
+    gr.addColorStop(0, 'rgba(255,160,60,0)');
+    gr.addColorStop(0.6, hexA(col, 0.1));
+    gr.addColorStop(1, 'rgba(255,90,20,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, s.radius + s.band, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < n; i++) {
+      const a = wpn.orbit + (i / n) * TAU;
+      const spread = 0.62;
+      const bg = ctx.createLinearGradient(
+        p.x + Math.cos(a - spread) * (s.radius - s.band),
+        p.y + Math.sin(a - spread) * (s.radius - s.band),
+        p.x + Math.cos(a + spread) * (s.radius + s.band),
+        p.y + Math.sin(a + spread) * (s.radius + s.band)
+      );
+      bg.addColorStop(0, 'rgba(255,200,120,0)');
+      bg.addColorStop(0.5, hexA(col, 0.7));
+      bg.addColorStop(1, 'rgba(255,255,220,0.9)');
+      ctx.strokeStyle = bg;
+      ctx.lineWidth = s.band * 0.55;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, s.radius, a - spread, a + spread);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,250,225,0.9)';
+      ctx.beginPath();
+      ctx.arc(p.x + Math.cos(a + spread) * s.radius, p.y + Math.sin(a + spread) * s.radius, 3.2, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   drawCharacters(ctx, game, view) {
@@ -1058,6 +1299,17 @@ export class Renderer {
       ctx.fillStyle = '#9fe4ff';
       ctx.beginPath();
       ctx.ellipse(e.x, e.y, size * 0.32, size * 0.46, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+    // 중독 표시
+    if (e.poisonT > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.24 + Math.sin(this.t * 8) * 0.06;
+      ctx.fillStyle = '#7dff8a';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y - size * 0.15, size * 0.3, size * 0.42, 0, 0, TAU);
       ctx.fill();
       ctx.restore();
     }
@@ -1172,7 +1424,7 @@ export class Renderer {
           ctx.fill();
         }
         ctx.restore();
-      } else if (e.type === 'ring' || e.type === 'holyRing') {
+      } else if (e.type === 'ring' || e.type === 'holyRing' || e.type === 'shockRing') {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const from = e.from || 10;
@@ -1182,6 +1434,101 @@ export class Renderer {
         ctx.beginPath();
         ctx.ellipse(e.x, e.y, lerp(from, to, k), lerp(from, to, k) * 0.62, 0, 0, TAU);
         ctx.stroke();
+        ctx.restore();
+      } else if (e.type === 'slash') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const r0 = (e.radius || 100) * (0.35 + k * 0.75);
+        const a0 = e.angle - e.arc / 2;
+        const a1 = e.angle + e.arc / 2;
+        const sg = ctx.createRadialGradient(e.x, e.y, r0 * 0.15, e.x, e.y, r0);
+        sg.addColorStop(0, hexA(e.color, 0.05 * fade));
+        sg.addColorStop(0.7, hexA(e.color, 0.5 * fade));
+        sg.addColorStop(1, `rgba(255,255,240,${0.85 * fade})`);
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.arc(e.x, e.y, r0, a0, a1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = hexA(e.color, 0.9 * fade);
+        ctx.lineWidth = 3 * fade + 1;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, r0, a0, a1);
+        ctx.stroke();
+        ctx.restore();
+      } else if (e.type === 'warcry') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 3; i++) {
+          const rr = (e.radius || 160) * (0.35 + k * 0.75 + i * 0.12);
+          ctx.strokeStyle = hexA(e.color, (0.5 - i * 0.13) * fade);
+          ctx.lineWidth = (5 - i) * fade + 1;
+          ctx.beginPath();
+          ctx.ellipse(e.x, e.y, rr, rr * 0.7, 0, 0, TAU);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = hexA(e.color, 0.4 * fade);
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * TAU;
+          const r1 = e.radius * (0.4 + k * 0.4);
+          const r2 = e.radius * (0.55 + k * 0.45);
+          ctx.beginPath();
+          ctx.moveTo(e.x + Math.cos(a) * r1, e.y + Math.sin(a) * r1 * 0.7);
+          ctx.lineTo(e.x + Math.cos(a) * r2, e.y + Math.sin(a) * r2 * 0.7);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (e.type === 'pillar') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const pw = (e.radius || 60) * (0.75 + Math.sin(e.t * 30) * 0.12);
+        const pg2 = ctx.createLinearGradient(e.x, e.y - 520, e.x, e.y + 20);
+        pg2.addColorStop(0, hexA(e.color, 0));
+        pg2.addColorStop(0.45, hexA(e.color, 0.55 * fade));
+        pg2.addColorStop(1, `rgba(255,255,250,${0.9 * fade})`);
+        ctx.fillStyle = pg2;
+        ctx.fillRect(e.x - pw * 0.42, e.y - 520, pw * 0.84, 540);
+        ctx.fillStyle = hexA(e.color, 0.25 * fade);
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, pw, pw * 0.4, 0, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255,255,240,${0.85 * fade})`;
+        ctx.lineWidth = 3 * fade + 1;
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, pw * (0.6 + k * 0.5), pw * (0.24 + k * 0.2), 0, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      } else if (e.type === 'corpseBurst') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const cr = (e.radius || 90) * (0.3 + k * 0.85);
+        const cg = ctx.createRadialGradient(e.x, e.y, 2, e.x, e.y, cr);
+        cg.addColorStop(0, `rgba(255,220,220,${0.55 * fade})`);
+        cg.addColorStop(0.5, hexA(e.color, 0.45 * fade));
+        cg.addColorStop(1, 'rgba(90,0,0,0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, cr, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = `rgba(240,230,210,${0.75 * fade})`;
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * TAU + 0.6;
+          const rr2 = cr * (0.5 + (i % 3) * 0.2);
+          ctx.fillRect(e.x + Math.cos(a) * rr2, e.y + Math.sin(a) * rr2 * 0.8, 3.4, 3.4);
+        }
+        ctx.restore();
+      } else if (e.type === 'frostField') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = hexA(e.color, 0.3 * fade);
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, (e.radius || 120) * (0.98 + Math.sin(e.t * 3) * 0.02), (e.radius || 120) * 0.86, 0, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
         ctx.restore();
       } else if (e.type === 'bolt') {
         ctx.save();
@@ -1273,16 +1620,22 @@ export class Renderer {
   }
 
   drawTexts(ctx, game) {
+    const zoom = game.zoom || 1;
+    const inv = Math.min(2.4, Math.max(1, 1 / zoom));
+    const camX = game.cam.x;
+    const camY = game.cam.y;
+    const vw = game.viewW || this.w;
+    const vh = game.viewH || this.h;
     ctx.save();
     ctx.textAlign = 'center';
     for (const t of game.texts) {
-      if (t.x < game.cam.x - 60 || t.x > game.cam.x + this.w + 60 || t.y < game.cam.y - 60 || t.y > game.cam.y + this.h + 60) continue;
+      if (t.x < camX - 60 || t.x > camX + vw + 60 || t.y < camY - 60 || t.y > camY + vh + 60) continue;
       const k = t.t / t.life;
       const a = k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25;
-      const size = t.crit ? 24 : 17;
+      const size = (t.crit ? 24 : 17) * inv;
       ctx.globalAlpha = clamp(a, 0, 1);
       ctx.font = `800 ${size}px "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif`;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4 * Math.min(1.6, inv);
       ctx.strokeStyle = 'rgba(0,0,0,0.85)';
       ctx.strokeText(t.v, t.x, t.y);
       ctx.fillStyle = t.color;
@@ -1396,9 +1749,9 @@ export class Renderer {
   }
 
   drawOffscreenMarkers(ctx, game) {
-    const p = game.player;
     const camX = game.cam.x;
     const camY = game.cam.y;
+    const zoom = game.zoom || 1;
     const list = [];
     if (game.boss && !game.boss.dead) list.push(game.boss);
     for (const e of game.enemies) {
@@ -1406,8 +1759,8 @@ export class Renderer {
       if (list.length > 8) break;
     }
     for (const e of list) {
-      const sx = e.x - camX;
-      const sy = e.y - camY;
+      const sx = (e.x - camX) * zoom;
+      const sy = (e.y - camY) * zoom;
       const pad = 30;
       if (sx > -40 && sx < this.w + 40 && sy > -40 && sy < this.h + 40) continue;
       const cx = this.w / 2;

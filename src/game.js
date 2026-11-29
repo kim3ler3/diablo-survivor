@@ -1,5 +1,5 @@
 // 디아블로 서바이버 — 게임 코어 (상태 · 스폰 · 전투 · 픽업 · 레벨업)
-import { HEROES, WEAPONS, PASSIVES, MOBS, BOSSES, STAGES, WORLD, xpNeeded } from './data.js';
+import { HEROES, WEAPONS, PASSIVES, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor } from './data.js';
 import { Audio } from './audio.js';
 import { createWeapon, updateWeapon, weaponStats, maxWeaponSlots } from './weapons.js';
 
@@ -21,6 +21,13 @@ export class Game {
     this.w = 390;
     this.h = 844;
     this.cam = { x: 0, y: 0, shake: 0 };
+    // 카메라 줌 — 기본 0.5 = 기존 1.0 대비 시야 2배(가로·세로). 핀치/휠/버튼으로 0.35~1.15 조절.
+    this.zoom = 0.5;
+    this.zoomTarget = 0.5;
+    this.zoomMin = 0.35;
+    this.zoomMax = 1.15;
+    this.viewW = 390;
+    this.viewH = 844;
     this.time = 0;
     this.gemCombo = 0;
     this.reset();
@@ -36,6 +43,8 @@ export class Game {
     this.effects = [];
     this.telegraphs = [];
     this.hazards = [];
+    this.corpses = [];
+    this.zoom = this.zoomTarget;
     this.texts = [];
     this.wpns = [];
     this.passives = {};
@@ -45,7 +54,7 @@ export class Game {
     this.kills = 0;
     this.gold = 0;
     this.totalDamage = 0;
-    this.spawnTimer = 0.6;
+    this.spawnTimer = 0.4;
     this.eliteTimer = 24;
     this.bossIndex = 0;
     this.bossWarn = 0;
@@ -63,6 +72,22 @@ export class Game {
   setViewport(w, h) {
     this.w = w;
     this.h = h;
+    this.viewW = w / this.zoom;
+    this.viewH = h / this.zoom;
+  }
+
+  // ---------- 카메라 줌 ----------
+  setZoom(z) {
+    this.zoomTarget = clamp(z, this.zoomMin, this.zoomMax);
+    return this.zoomTarget;
+  }
+
+  zoomBy(delta) {
+    return this.setZoom(this.zoomTarget + delta);
+  }
+
+  viewCenter() {
+    return { x: this.cam.x + this.viewW / 2, y: this.cam.y + this.viewH / 2 };
   }
 
   start(heroId, stageId) {
@@ -98,9 +123,13 @@ export class Game {
     };
     this.player = p;
     this.addWeapon(this.hero.weapon, true);
-    // 시작 위치 주변 정리
-    this.cam.x = clamp(p.x - this.w / 2, 0, Math.max(0, WORLD.w - this.w));
-    this.cam.y = clamp(p.y - this.h / 2, 0, Math.max(0, WORLD.h - this.h));
+    // 시작 위치 주변 정리 (줌이 반영된 실제 시야 기준)
+    this.viewW = this.w / this.zoom;
+    this.viewH = this.h / this.zoom;
+    const vw = Math.min(this.viewW, WORLD.w);
+    const vh = Math.min(this.viewH, WORLD.h);
+    this.cam.x = clamp(p.x - vw / 2, 0, Math.max(0, WORLD.w - vw));
+    this.cam.y = clamp(p.y - vh / 2, 0, Math.max(0, WORLD.h - vh));
     this.phase = 'playing';
     this.time = 0;
     this.bossWarn = 0;
@@ -260,14 +289,23 @@ export class Game {
 
   updateCamera(dt) {
     if (!this.player) return;
+    // 줌을 목표값으로 부드럽게 이동(핀치·휠·버튼 공통)
+    const zk = 1 - Math.pow(0.0009, dt);
+    this.zoom += (this.zoomTarget - this.zoom) * zk;
+    if (Math.abs(this.zoom - this.zoomTarget) < 0.0012) this.zoom = this.zoomTarget;
+    this.viewW = this.w / this.zoom;
+    this.viewH = this.h / this.zoom;
     const p = this.player;
-    const tx = clamp(p.x - this.w / 2, 0, Math.max(0, WORLD.w - this.w));
-    const ty = clamp(p.y - this.h / 2, 0, Math.max(0, WORLD.h - this.h));
+    const vw = Math.min(this.viewW, WORLD.w);
+    const vh = Math.min(this.viewH, WORLD.h);
+    // 화면 중심이 플레이어를 따라가되, 시야가 월드 밖으로 나가지 않게 고정
+    const tx = clamp(p.x - vw / 2, 0, Math.max(0, WORLD.w - vw));
+    const ty = clamp(p.y - vh / 2, 0, Math.max(0, WORLD.h - vh));
     const k = 1 - Math.pow(0.0015, dt);
     this.cam.x += (tx - this.cam.x) * k;
     this.cam.y += (ty - this.cam.y) * k;
-    if (this.w >= WORLD.w) this.cam.x = (WORLD.w - this.w) / 2;
-    if (this.h >= WORLD.h) this.cam.y = (WORLD.h - this.h) / 2;
+    if (vw >= WORLD.w) this.cam.x = (WORLD.w - vw) / 2;
+    if (vh >= WORLD.h) this.cam.y = (WORLD.h - vh) / 2;
     this.cam.shake = Math.max(0, this.cam.shake - dt * 60);
   }
 
@@ -300,10 +338,11 @@ export class Game {
       }
     }
 
-    // 일반 몹
+    // 일반 몹 — 화면이 넓어졌으니(줌아웃) 스폰 간격을 시야 면적에 연동해 밀도를 맞춘다
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      const interval = Math.max(0.2, 0.8 - t * 0.0032);
+      const areaMul = clamp(((this.viewW || this.w) * (this.viewH || this.h)) / (390 * 844), 1, 3.5);
+      const interval = Math.max(0.16, (0.8 - t * 0.0032) / Math.sqrt(areaMul));
       this.spawnTimer = interval;
       const batch = 1 + Math.floor(t / 40);
       for (let i = 0; i < batch; i++) this.spawnMob();
@@ -325,13 +364,39 @@ export class Game {
     }
   }
 
+  // 줌아웃한 만큼 더 먼 곳에서 스폰한다 — 화면 사각형 테두리 바깥에서 등장해
+  // 어떤 줌에서도 몹이 화면 안에서 툭 튀어나오지 않고, 너무 멀리서 오지도 않는다.
   spawnPosition(margin = 70) {
     const p = this.player;
-    const radius = Math.max(this.w, this.h) * 0.5 + margin;
+    const hw = (this.viewW || this.w) / 2 + margin;
+    const hh = (this.viewH || this.h) / 2 + margin;
+    for (let i = 0; i < 12; i++) {
+      const side = Math.floor(Math.random() * 4);
+      let dx;
+      let dy;
+      if (side === 0) {
+        dx = -hw * rand(1.0, 1.15);
+        dy = rand(-hh * 0.95, hh * 0.95);
+      } else if (side === 1) {
+        dx = hw * rand(1.0, 1.15);
+        dy = rand(-hh * 0.95, hh * 0.95);
+      } else if (side === 2) {
+        dy = -hh * rand(1.0, 1.15);
+        dx = rand(-hw * 0.95, hw * 0.95);
+      } else {
+        dy = hh * rand(1.0, 1.15);
+        dx = rand(-hw * 0.95, hw * 0.95);
+      }
+      const x = p.x + dx;
+      const y = p.y + dy;
+      if (x > 40 && x < WORLD.w - 40 && y > 40 && y < WORLD.h - 40) return { x, y };
+    }
+    // 월드 경계에 막힌 경우 가장 가까운 바깥 방향으로
     const a = Math.random() * TAU;
-    const x = clamp(p.x + Math.cos(a) * radius * rand(0.9, 1.25), 40, WORLD.w - 40);
-    const y = clamp(p.y + Math.sin(a) * radius * rand(0.9, 1.25), 40, WORLD.h - 40);
-    return { x, y };
+    return {
+      x: clamp(p.x + Math.cos(a) * hw, 40, WORLD.w - 40),
+      y: clamp(p.y + Math.sin(a) * hh, 40, WORLD.h - 40),
+    };
   }
 
   spawnMob(typeId, opts = {}) {
@@ -423,8 +488,19 @@ export class Game {
     const grid = new Map();
     const cell = 56;
     for (const e of this.enemies) {
+      if (e.dead) continue;
       e.spawnT = Math.max(0, e.spawnT - dt);
       e.flash = Math.max(0, e.flash - dt);
+      // 독 도트
+      if (e.poisonT > 0) {
+        e.poisonT -= dt;
+        e.poisonTick = (e.poisonTick || 0) - dt;
+        if (e.poisonTick <= 0) {
+          e.poisonTick = 0.5;
+          this.damageEnemy(e, (e.poisonDps || 0) * 0.5, { color: '#8de08a' });
+          if (e.dead) continue;
+        }
+      }
       if (e.slowT > 0) {
         e.slowT -= dt;
         if (e.slowT <= 0) e.slow = 0;
@@ -540,6 +616,60 @@ export class Game {
     }
   }
 
+  // ---------- 범위 판정 헬퍼 (직업 스킬 공용) ----------
+  nearestEnemy(x, y, range, exclude) {
+    let best = null;
+    let bd = range * range;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawnT > 0.05) continue;
+      if (exclude && exclude.has(e.id)) continue;
+      const d2 = dist2(x, y, e.x, e.y);
+      if (d2 < bd) {
+        bd = d2;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  areaDamage(x, y, radius, dmg, opts = {}) {
+    let n = 0;
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      if (dist2(x, y, e.x, e.y) < (radius + e.r) * (radius + e.r)) {
+        this.damageEnemy(e, dmg, opts);
+        if (opts.stun) e.stun = Math.max(e.stun, opts.stun);
+        n++;
+      }
+    }
+    return n;
+  }
+
+  coneDamage(x, y, angle, range, arc, dmg, opts = {}) {
+    let n = 0;
+    const half = arc / 2;
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      const dx = e.x - x;
+      const dy = e.y - y;
+      const d = Math.hypot(dx, dy);
+      if (d > range + e.r) continue;
+      let da = Math.atan2(dy, dx) - angle;
+      while (da > Math.PI) da -= TAU;
+      while (da < -Math.PI) da += TAU;
+      if (Math.abs(da) > half) continue;
+      this.damageEnemy(e, dmg, opts);
+      n++;
+    }
+    return n;
+  }
+
+  addHazard(spec) {
+    const hz = { t: 0, tick: 0, ...spec };
+    this.hazards.push(hz);
+    return hz;
+  }
+
   // ---------- 데미지 ----------
   damageEnemy(e, dmg, opts = {}) {
     if (e.dead) return 0;
@@ -616,6 +746,10 @@ export class Game {
       return;
     }
 
+    // 시체 기록 (네크로맨서 시체 폭발용)
+    this.corpses.push({ x: e.x, y: e.y, t: this.time });
+    if (this.corpses.length > 70) this.corpses.shift();
+
     // 보석
     const gems = e.elite ? 5 : e.typeId === 'cowChampion' ? 2 : 1;
     for (let i = 0; i < gems; i++) {
@@ -651,6 +785,51 @@ export class Game {
     const list = this.projectiles;
     for (let i = list.length - 1; i >= 0; i--) {
       const pr = list[i];
+      // 유도 화살 — 살아 있는 표적을 계속 쫓아 방향을 튼다
+      if (pr.homing) {
+        const target = pr.target && !pr.target.dead ? pr.target : this.nearestEnemy(pr.x, pr.y, 760, pr.hits);
+        pr.target = target;
+        if (target) {
+          const sp = Math.hypot(pr.vx, pr.vy) || 1;
+          let cur = Math.atan2(pr.vy, pr.vx);
+          let da = Math.atan2(target.y - pr.y, target.x - pr.x) - cur;
+          while (da > Math.PI) da -= TAU;
+          while (da < -Math.PI) da += TAU;
+          const maxTurn = pr.homing * dt;
+          cur += clamp(da, -maxTurn, maxTurn);
+          pr.vx = Math.cos(cur) * sp;
+          pr.vy = Math.sin(cur) * sp;
+          pr.angle = cur;
+        }
+      }
+      // 얼음 파편 방출 (프로즌 오브)
+      if (pr.emit) {
+        pr.emitT = (pr.emitT === undefined ? pr.emit.every : pr.emitT) - dt;
+        if (pr.emitT <= 0) {
+          pr.emitT = pr.emit.every;
+          const base = Math.atan2(pr.vy, pr.vx);
+          for (let k = 0; k < pr.emit.count; k++) {
+            const side = k % 2 ? 1 : -1;
+            const a = base + side * (Math.PI / 2) + (Math.random() - 0.5) * 0.5;
+            this.fireProjectile({
+              kind: 'shard',
+              x: pr.x,
+              y: pr.y,
+              vx: Math.cos(a) * 330,
+              vy: Math.sin(a) * 330,
+              r: 9,
+              dmg: pr.emit.dmg,
+              pierce: 2,
+              life: 0.72,
+              angle: a,
+              color: pr.color,
+              slow: pr.slow,
+              slowDur: pr.slowDur,
+              blockable: false,
+            });
+          }
+        }
+      }
       pr.life -= dt;
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
@@ -689,6 +868,10 @@ export class Game {
               e.stun = Math.max(e.stun, pr.freeze);
               e.slow = 1;
               e.slowT = Math.max(e.slowT, pr.freeze + 0.4);
+            }
+            if (pr.dot) {
+              e.poisonDps = Math.max(e.poisonDps || 0, pr.dot);
+              e.poisonT = Math.max(e.poisonT || 0, pr.dotDur || 2);
             }
             if (pr.onHit) pr.onHit(this, e, pr);
             if (pr.pierce > 0) pr.pierce--;
@@ -769,7 +952,31 @@ export class Game {
       if (tg.t >= tg.delay) {
         const p = this.player;
         if (tg.type === 'meteor') {
-          this.explode(tg.x, tg.y, tg.radius, tg.dmg, '#ff8a45', { burn: tg.burn });
+          this.explode(tg.x, tg.y, tg.radius, tg.dmg, tg.color || '#ff8a45', { burn: tg.burn });
+        } else if (tg.type === 'fist') {
+          // 피스트 오브 더 헤븐스 — 천상의 기둥 + 십자 성탄
+          this.effects.push({ type: 'pillar', x: tg.x, y: tg.y, t: 0, life: 0.6, color: tg.color || '#fff0a8', radius: tg.radius });
+          this.areaDamage(tg.x, tg.y, tg.radius, tg.dmg, { color: tg.color || '#fff0a8', critChance: 0.1, knock: 34 });
+          const n = tg.cross || 4;
+          for (let k = 0; k < n; k++) {
+            const a = (k / n) * TAU + 0.42;
+            this.fireProjectile({
+              kind: 'holyBolt',
+              x: tg.x,
+              y: tg.y,
+              vx: Math.cos(a) * 780,
+              vy: Math.sin(a) * 780,
+              r: 9,
+              dmg: tg.crossDmg,
+              pierce: 5,
+              life: 0.8,
+              angle: a,
+              color: tg.color || '#fff0a8',
+              blockable: false,
+            });
+          }
+          this.cam.shake = Math.min(18, this.cam.shake + 6);
+          Audio.play('bolt');
         } else {
           // 독 장판
           this.effects.push({ type: 'poisonBurst', x: tg.x, y: tg.y, t: 0, life: 0.7, color: tg.color, radius: tg.radius });
@@ -791,14 +998,21 @@ export class Game {
       hz.t += dt;
       hz.tick -= dt;
       if (hz.tick <= 0) {
-        hz.tick = 0.5;
+        hz.tick = hz.tickEvery || 0.5;
+        const dmg = hz.tickDmg !== undefined ? hz.tickDmg : (hz.dps || 0) * 0.5;
         for (const e of this.enemies) {
-          if (!e.dead && dist2(hz.x, hz.y, e.x, e.y) < (hz.r + e.r) * (hz.r + e.r)) {
-            this.damageEnemy(e, hz.dps * 0.5, { color: hz.color });
+          if (e.dead) continue;
+          if (dist2(hz.x, hz.y, e.x, e.y) < (hz.r + e.r) * (hz.r + e.r)) {
+            this.damageEnemy(e, dmg, { color: hz.color });
+            if (hz.slow) {
+              e.slow = Math.max(e.slow, hz.slow);
+              e.slowT = Math.max(e.slowT, hz.slowDur || 1.2);
+            }
+            if (hz.freeze) e.stun = Math.max(e.stun, hz.freeze);
           }
         }
-        if (dist2(p.x, p.y, hz.x, hz.y) < (hz.r * 0.8 + p.r) * (hz.r * 0.8 + p.r)) {
-          this.hurtPlayer(hz.dps, hz);
+        if (!hz.friendly && dist2(p.x, p.y, hz.x, hz.y) < (hz.r * 0.8 + p.r) * (hz.r * 0.8 + p.r)) {
+          this.hurtPlayer(hz.dps || 4, hz);
         }
       }
       if (hz.t >= hz.life) this.hazards.splice(i, 1);
@@ -963,8 +1177,9 @@ export class Game {
 
   // ---------- 카드 ----------
   buildChoices(count = 3, preferEvolve = false) {
-    const p = this.player;
     const out = [];
+    // 현재 직업의 고유 스킬 4종만 등장한다(타 직업 스킬 절대 배제).
+    const classIds = weaponsFor(this.hero.id);
     const push = (c) => {
       if (!c) return;
       const key = c.kind + ':' + c.id;
@@ -975,6 +1190,7 @@ export class Game {
     // 진화
     for (const w of this.wpns) {
       const def = WEAPONS[w.id];
+      if (!def) continue;
       if (w.lv >= 5 && !w.evo && this.passiveLv(def.passive) >= 1) {
         push({
           kind: 'evolve',
@@ -992,7 +1208,7 @@ export class Game {
     // 신규 무기
     if (this.wpns.length < maxWeaponSlots) {
       const owned = new Set(this.wpns.map((w) => w.id));
-      const pool = Object.keys(WEAPONS).filter((id) => !owned.has(id));
+      const pool = classIds.filter((id) => !owned.has(id));
       for (const id of pool) {
         const def = WEAPONS[id];
         push({
@@ -1041,23 +1257,38 @@ export class Game {
       });
     }
 
-    // 셔플 (진화는 우선 노출)
+    // 셔플 (진화는 우선 노출 — 여러 초월이 있으면 매번 돌아가며 뜨게)
     const evolved = out.filter((c) => c.kind === 'evolve');
     const rest = out.filter((c) => c.kind !== 'evolve');
     for (let i = rest.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [rest[i], rest[j]] = [rest[j], rest[i]];
     }
-    let chosen = [];
-    if (evolved.length && (preferEvolve || Math.random() < 0.75)) chosen.push(evolved[0]);
+    for (let i = evolved.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [evolved[i], evolved[j]] = [evolved[j], evolved[i]];
+    }
+    const chosen = [];
+    let evoPicked = 0;
+    for (const c of evolved) {
+      if (chosen.length >= count - 1) break;
+      if (preferEvolve ? evoPicked < 2 : Math.random() < 0.62) {
+        chosen.push(c);
+        evoPicked++;
+      }
+      if (evoPicked >= 2) break;
+    }
     for (const c of rest) {
       if (chosen.length >= count) break;
-      if (evolved.includes(c)) continue;
-      // 무기/패시브가 골고루
       chosen.push(c);
     }
     if (chosen.length < count) {
       for (const c of evolved) if (chosen.length < count && !chosen.includes(c)) chosen.push(c);
+    }
+    // 초반이라도 무기 성장 선택지가 하나는 보이게(패시브만 뜨는 답답함 방지)
+    if (!chosen.some((c) => c.kind === 'weaponNew' || c.kind === 'weaponUp' || c.kind === 'evolve')) {
+      const w = out.find((c) => c.kind === 'weaponNew') || out.find((c) => c.kind === 'weaponUp');
+      if (w) chosen[chosen.length - 1] = w;
     }
     while (chosen.length < count) {
       if (chosen.every((c) => c.kind !== 'heal')) {
@@ -1182,7 +1413,7 @@ export class Game {
       time: Math.min(this.time, this.stage.duration),
       stage: this.stage,
       hero: this.hero,
-      weapons: this.wpns.map((w) => ({ id: w.id, lv: w.lv, evo: w.evo })),
+      weapons: this.wpns.map((w) => ({ id: w.id, lv: w.lv, evo: w.evo, name: WEAPONS[w.id]?.name })),
       passives: { ...this.passives },
       dps: Math.round(this.totalDamage / Math.max(1, this.time)),
     });
@@ -1212,6 +1443,9 @@ export class Game {
       bossIndex: this.bossIndex,
       finalPhase: this.finalPhase,
       speed: this.speed,
+      zoom: +this.zoom.toFixed(3),
+      zoomTarget: +this.zoomTarget.toFixed(3),
+      view: { w: Math.round(this.viewW), h: Math.round(this.viewH) },
       player: { x: Math.round(p.x), y: Math.round(p.y) },
       stage: this.stage?.id,
       hero: this.hero?.id,
@@ -1252,6 +1486,9 @@ export class Game {
     },
     choices: (prefer) => this.buildChoices(3, prefer),
     choose: (c) => this.applyCard(c),
+    setZoom: (z) => this.setZoom(z),
+    zoomBy: (d) => this.zoomBy(d),
+    zoom: () => this.zoom,
     step: (seconds, dt = 1 / 60) => {
       const n = Math.round(seconds / dt);
       for (let i = 0; i < n; i++) {
