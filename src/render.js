@@ -1990,6 +1990,55 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
     }
+    // 발밑 체력바 — 그림자 아래, 캐릭터 발끝 바로 밑
+    this.drawPlayerHpBar(ctx, p);
+  }
+
+  roundRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.lineTo(x + w - rr, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+    ctx.lineTo(x + w, y + h - rr);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    ctx.lineTo(x + rr, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+    ctx.lineTo(x, y + rr);
+    ctx.quadraticCurveTo(x, y, x + rr, y);
+    ctx.closePath();
+  }
+
+  // 캐릭터 발밑 체력바 — 초록(60% 초과) → 주황(30~60%) → 빨강(30% 이하)
+  drawPlayerHpBar(ctx, p) {
+    const w = 42;
+    const h = 7;
+    const x = p.x - w / 2;
+    const y = p.y + 18;
+    const k = clamp(p.hp / Math.max(1, p.maxHp), 0, 1);
+    const col = k > 0.6 ? ['#37b45c', '#8dffa8'] : k > 0.3 ? ['#c8821c', '#ffc15c'] : ['#8f1a14', '#ff5a4a'];
+    ctx.save();
+    // 바탕 + 테두리
+    this.roundRectPath(ctx, x - 1.5, y - 1.5, w + 3, h + 3, 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.62)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,226,186,0.4)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    // 현재 체력
+    const inner = w - 2;
+    const fillW = inner * k;
+    if (fillW > 0.4) {
+      const g = ctx.createLinearGradient(x, y, x, y + h - 2);
+      g.addColorStop(0, col[1]);
+      g.addColorStop(1, col[0]);
+      this.roundRectPath(ctx, x, y, fillW, h - 2, 2.5);
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+    ctx.restore();
+    // 검증용으로 마지막으로 그린 체력바의 기하·값을 남긴다
+    this.lastHpBar = { x: +x.toFixed(1), y: +y.toFixed(1), w, h: h - 2, pct: +(k * 100).toFixed(1), color: col[0] };
   }
 
   // 발밑 먼지 — 캐릭터 뒤 레이어

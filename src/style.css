@@ -751,7 +751,7 @@ body[data-lowhp='1'] .fx-lowhp {
 }
 .hud-top {
   position: absolute;
-  top: calc(34px + env(safe-area-inset-top));
+  top: calc(56px + env(safe-area-inset-top));
   left: 8px;
   right: 8px;
   display: flex;
@@ -856,7 +856,7 @@ body[data-lowhp='1'] .fx-lowhp {
 }
 .hud-slots {
   position: absolute;
-  top: calc(126px + env(safe-area-inset-top));
+  top: calc(148px + env(safe-area-inset-top));
   left: 8px;
   display: grid;
   grid-template-columns: repeat(2, 32px);
@@ -864,7 +864,7 @@ body[data-lowhp='1'] .fx-lowhp {
 }
 .hud-zoom {
   position: absolute;
-  top: calc(126px + env(safe-area-inset-top));
+  top: calc(148px + env(safe-area-inset-top));
   right: 8px;
   display: flex;
   flex-direction: column;
@@ -1540,4 +1540,445 @@ body[data-lowhp='1'] .fx-lowhp {
   .levelup-head {
     padding-bottom: 6px;
   }
+}
+
+/* ---------- v2.2: 내 캐릭터 체력바 (상단 HUD) ---------- */
+.hud-hp {
+  position: absolute;
+  top: calc(33px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 88px));
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 220, 170, 0.26);
+  background: rgba(6, 4, 4, 0.74);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6), inset 0 0 8px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+}
+.hud-hp-track {
+  position: absolute;
+  inset: 2px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #210c10, #0b0507);
+  overflow: hidden;
+}
+.hud-hp-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #2f9a55, #7dff9b);
+  box-shadow: 0 0 10px rgba(90, 255, 140, 0.55);
+  transition: width 0.14s linear, background 0.25s ease, box-shadow 0.25s ease;
+}
+.hud-hp[data-state='mid'] .hud-hp-fill {
+  background: linear-gradient(90deg, #c27c18, #ffc15c);
+  box-shadow: 0 0 10px rgba(255, 190, 90, 0.55);
+}
+.hud-hp[data-state='low'] .hud-hp-fill {
+  background: linear-gradient(90deg, #8f1a14, #ff5a4a);
+  box-shadow: 0 0 12px rgba(255, 80, 60, 0.7);
+}
+.hud-hp-txt {
+  position: relative;
+  z-index: 1;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fff7e6;
+  text-shadow: 0 1px 3px #000, 0 0 7px rgba(0, 0, 0, 0.95);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- v2.2: 홈 계정 바 ---------- */
+.account-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(30, 20, 15, 0.92), rgba(12, 8, 6, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 220, 170, 0.08);
+}
+.acct-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.acct-badge {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  padding: 2px 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(214, 176, 110, 0.4);
+  color: var(--gold);
+  background: rgba(0, 0, 0, 0.45);
+}
+.acct-badge.on {
+  color: #8dffa8;
+  border-color: rgba(125, 255, 155, 0.5);
+}
+.acct-name {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct-name b {
+  color: var(--gold-bright);
+  font-family: var(--serif);
+}
+.acct-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+.acct-gold {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 10px;
+  color: #cbb189;
+  font-variant-numeric: tabular-nums;
+}
+.acct-gold i {
+  font-style: normal;
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  color: #9a8468;
+}
+.acct-gold b {
+  font-family: var(--serif);
+  font-size: 14px;
+  color: #ffd679;
+  text-shadow: 0 0 10px rgba(255, 190, 80, 0.45);
+}
+.acct-btn {
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(214, 176, 110, 0.34);
+  background: rgba(20, 14, 10, 0.9);
+  color: #e7d3ad;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.acct-btn.strong {
+  border-color: rgba(255, 170, 80, 0.6);
+  color: #ffd79c;
+  background: linear-gradient(180deg, #4a2312, #1c0f08);
+  box-shadow: 0 0 12px rgba(255, 140, 50, 0.24);
+}
+.acct-btn:active {
+  background: rgba(70, 44, 26, 0.95);
+}
+
+/* ---------- v2.2: 로그인/회원가입 ---------- */
+.account-card {
+  max-width: 420px;
+}
+.acct-sub {
+  margin: 4px 0 12px;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.acct-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.acct-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+}
+.acct-field input {
+  font-family: var(--sans);
+  font-size: 14px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 176, 110, 0.28);
+  background: rgba(8, 6, 5, 0.9);
+  color: var(--text);
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.acct-field input:focus {
+  border-color: rgba(255, 190, 110, 0.7);
+  box-shadow: 0 0 0 2px rgba(255, 170, 80, 0.16);
+}
+.acct-msg {
+  min-height: 14px;
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #ff8f7c;
+}
+.acct-msg.ok {
+  color: #8dffa8;
+}
+.acct-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+.acct-actions .btn-primary,
+.acct-actions .btn-ghost {
+  flex: 1 1 0;
+}
+.acct-switch {
+  margin-top: 6px;
+  padding: 6px 0;
+  font-family: var(--sans);
+  font-size: 10.5px;
+  color: #bfa888;
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---------- v2.2: 영구 강화소 ---------- */
+.shop-card {
+  max-width: 520px;
+}
+.shop-sub {
+  margin: 4px 0 10px;
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shop-row {
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(214, 176, 110, 0.2);
+  background: linear-gradient(180deg, rgba(34, 23, 17, 0.9), rgba(10, 7, 6, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 220, 170, 0.06);
+}
+.shop-row.maxed {
+  border-color: rgba(255, 200, 110, 0.55);
+  box-shadow: 0 0 16px rgba(255, 180, 70, 0.18), inset 0 1px 0 rgba(255, 220, 170, 0.1);
+}
+.shop-row-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.shop-ico {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--c, #d6b06e) 55%, #2a1e15);
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--c, #d6b06e);
+  font-size: 11px;
+  font-weight: 800;
+}
+.shop-name {
+  font-family: var(--serif);
+  font-size: 13px;
+  font-weight: 800;
+  color: #f0dcb8;
+}
+.shop-lv {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--c, var(--gold));
+  font-variant-numeric: tabular-nums;
+}
+.shop-lv small {
+  font-size: 9px;
+  color: #98836a;
+  font-weight: 600;
+}
+.shop-eff {
+  margin-left: auto;
+  font-size: 10px;
+  color: #c8b08c;
+  text-align: right;
+  line-height: 1.35;
+}
+.shop-eff b {
+  color: #ffd679;
+}
+.shop-track {
+  margin: 7px 0 8px;
+  height: 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 220, 170, 0.16);
+  background: rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+.shop-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c, #d6b06e) 45%, #000), var(--c, #d6b06e));
+  box-shadow: 0 0 9px color-mix(in srgb, var(--c, #d6b06e) 70%, transparent);
+  transition: width 0.2s ease-out;
+}
+.shop-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shop-cost {
+  font-size: 10px;
+  color: #bda37f;
+}
+.shop-cost b {
+  color: #ffd679;
+}
+.shop-buy {
+  margin-left: auto;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 180, 90, 0.5);
+  background: linear-gradient(180deg, #4d2413, #1b0e07);
+  color: #ffdda6;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.shop-buy:disabled {
+  border-color: rgba(120, 100, 80, 0.3);
+  background: rgba(18, 13, 10, 0.9);
+  color: #7b6a58;
+  cursor: default;
+}
+.shop-buy:active:not(:disabled) {
+  background: linear-gradient(180deg, #6a341b, #2a160b);
+}
+.shop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.shop-gold {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 10px;
+  color: #a68f72;
+}
+.shop-gold b {
+  font-family: var(--serif);
+  font-size: 17px;
+  color: #ffd679;
+  text-shadow: 0 0 12px rgba(255, 190, 80, 0.4);
+}
+.shop-gold i {
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+.shop-foot .btn-ghost {
+  flex: 0 0 auto;
+  padding: 9px 18px;
+}
+
+/* ---------- v2.2: 결과 화면 정산 ---------- */
+.over-reward {
+  margin: 10px 0 2px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 190, 90, 0.42);
+  background: linear-gradient(180deg, rgba(66, 38, 12, 0.72), rgba(20, 12, 6, 0.86));
+  text-align: center;
+  box-shadow: 0 0 18px rgba(255, 160, 60, 0.14), inset 0 1px 0 rgba(255, 220, 160, 0.12);
+}
+.over-reward b {
+  font-family: var(--serif);
+  font-size: 19px;
+  color: #ffd679;
+  text-shadow: 0 0 14px rgba(255, 180, 70, 0.5);
+}
+.over-reward span {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  color: #c9b18c;
+}
+.over-reward.guest {
+  border-color: rgba(160, 140, 110, 0.35);
+  background: rgba(16, 11, 8, 0.85);
+}
+.over-reward.guest b {
+  color: #cfbb9b;
+  font-size: 13px;
+  text-shadow: none;
+}
+
+/* ---------- v2.2: 스테이지 카드 기록 줄 / 일시정지 진행도 ---------- */
+.stage-rec {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(214, 176, 110, 0.16);
+  font-size: 10px;
+  color: #9c8a72;
+  letter-spacing: 0.02em;
+}
+.stage-rec b {
+  color: #ffd679;
+}
+.stage-rec.cleared {
+  color: #8dffa8;
+}
+.stage-rec.cleared b {
+  color: #b6ffc9;
+}
+.pause-stats div.wide {
+  grid-column: 1 / -1;
+}
+.pause-stats div.wide b {
+  font-size: 15px;
+}
+.shop-buy small {
+  font-size: 9px;
+  color: #c9ab80;
+  font-weight: 600;
+}
+
+/* 계정 바 강화 수치 — 작은 보조 글씨 */
+.acct-name em {
+  font-style: normal;
+  font-size: 9.5px;
+  color: #9c8a72;
 }

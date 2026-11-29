@@ -5,6 +5,7 @@ import { Renderer } from './render.js';
 import { Game } from './game.js';
 import { Audio } from './audio.js';
 import { iconSvg } from './icons.js';
+import * as Account from './account.js';
 
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
@@ -13,6 +14,13 @@ const canvas = $('#game');
 const BASE = import.meta.env.BASE_URL || '/';
 const asset = (p) => BASE + p;
 
+// v2.2 — 배속 순환 (최대 3배속)
+const SPEEDS = [1, 1.5, 2, 3];
+const fmtSpeed = (v) => `${v}x`;
+const fmtGold = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
+const escapeHtml = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 const renderer = new Renderer(canvas);
 let game = new Game(renderer, {});
 let selectedHero = HEROES[0].id;
@@ -20,6 +28,10 @@ let selectedDifficulty = DEFAULT_DIFFICULTY;
 let lastPhase = 'menu';
 let hudSign = '';
 let slotSig = '';
+// v2.2 — 한 판 정산은 한 번만 (계정 금전 중복 지급 방지)
+let runSerial = 0;
+let settledSerial = -1;
+let acctMode = 'login';
 const keys = new Set();
 const joy = { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
 const pointers = new Map();
@@ -91,6 +103,7 @@ function renderHeroes() {
   renderArsenal();
   renderDifficulty();
   renderRecord();
+  renderAccount();
 }
 
 // ---------- 홈: 난이도 선택 (쉬움 · 보통 · 어려움) ----------
@@ -133,13 +146,21 @@ function renderArsenal() {
 function renderRecord() {
   const el = $('#home-record');
   if (!el) return;
+  const s = Account.state();
+  if (s.loggedIn) {
+    const best = Account.bestOverall();
+    el.innerHTML = best
+      ? `<b>${escapeHtml(s.id)}</b> 최고 기록 · 진행도 <b>${best.bestPct}%</b> · 처치 ${best.bestKills} · ${best.cleared ? '클리어' : '미클리어'}`
+      : `<b>${escapeHtml(s.id)}</b> — 아직 기록이 없다. 첫 생존을 남겨라.`;
+    return;
+  }
   let rec = null;
   try {
     rec = JSON.parse(localStorage.getItem('diablo-survivor-best') || 'null');
   } catch {}
   el.textContent = rec
     ? `최고 기록 · ${rec.stage} · 레벨 ${rec.level} · 처치 ${rec.kills} · ${rec.time}`
-    : '아직 기록이 없다. 첫 생존을 남겨라.';
+    : '로그인하면 금전 · 강화 · 기록이 계정에 저장된다. 지금은 게스트로 플레이한다.';
 }
 
 function saveRecord(info) {
@@ -186,13 +207,177 @@ function renderHeroDetail() {
     </div>`;
 }
 
+// ---------- 계정 (로그인 · 영구 금전 · 강화) ----------
+function renderAccount() {
+  const bar = $('#account-bar');
+  if (!bar) return;
+  const s = Account.state();
+  const badge = $('#acct-badge');
+  const nameEl = $('#acct-name');
+  const goldEl = $('#acct-gold');
+  if (s.loggedIn) {
+    badge.textContent = 'ACCOUNT';
+    badge.classList.add('on');
+    nameEl.innerHTML = `<b>${escapeHtml(s.id)}</b> <em>공 ${s.upgrades.atk} · 방 ${s.upgrades.def} · 체 ${s.upgrades.hp}</em>`;
+    goldEl.querySelector('b').textContent = fmtGold(s.gold);
+    goldEl.classList.remove('hidden');
+    $('#btn-shop').classList.remove('hidden');
+    $('#btn-login').classList.add('hidden');
+    $('#btn-logout').classList.remove('hidden');
+  } else {
+    badge.textContent = 'GUEST';
+    badge.classList.remove('on');
+    nameEl.textContent = '게스트 플레이 중 · 로그인하면 금전·강화·기록 저장';
+    goldEl.classList.add('hidden');
+    $('#btn-shop').classList.add('hidden');
+    $('#btn-login').classList.remove('hidden');
+    $('#btn-logout').classList.add('hidden');
+  }
+}
+
+function setAcctMode(mode) {
+  acctMode = mode === 'signup' ? 'signup' : 'login';
+  const signup = acctMode === 'signup';
+  $('#acct-kicker').textContent = signup ? 'NEW ACCOUNT' : 'ACCOUNT';
+  $('#acct-title').textContent = signup ? '회원가입' : '로그인';
+  $('#acct-sub').textContent = signup
+    ? '아이디와 비밀번호를 만들면 영구 금전 · 강화 · 최고 기록이 이 계정에 저장된다.'
+    : '로그인하면 영구 금전 · 강화 · 최고 기록이 이 계정에 저장된다.';
+  $('#acct-submit').textContent = signup ? '가입하고 시작' : '로그인';
+  $('#acct-switch').textContent = signup ? '이미 계정이 있다면 → 로그인' : '처음이라면 → 회원가입';
+  acctMsg('', false);
+}
+
+function acctMsg(text, ok = false) {
+  const el = $('#acct-msg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('ok', !!text && ok);
+}
+
+function openAccount(mode = 'login') {
+  setAcctMode(mode);
+  $('#acct-pw').value = '';
+  $('#modal-account').classList.remove('hidden');
+  setTimeout(() => {
+    try {
+      if (!$('#acct-id').value) $('#acct-id').focus();
+      else $('#acct-pw').focus();
+    } catch {}
+  }, 60);
+}
+
+function closeAccount() {
+  hideModal('#modal-account');
+}
+
+function submitAccount() {
+  const id = $('#acct-id').value.trim();
+  const pw = $('#acct-pw').value;
+  const res = acctMode === 'signup' ? Account.signUp(id, pw) : Account.signIn(id, pw);
+  if (!res.ok) {
+    acctMsg(res.msg, false);
+    Audio.play('hurt');
+    return res;
+  }
+  closeAccount();
+  Audio.play('levelup');
+  renderHeroes();
+  renderAccount();
+  if (game.phase === 'menu' && !$('#screen-stage').classList.contains('hidden')) renderStages();
+  return res;
+}
+
+function doLogout() {
+  Account.signOut();
+  renderHeroes();
+  renderAccount();
+  Audio.play('click');
+}
+
+// ---------- 영구 강화소 ----------
+function shopEffHtml(key, lv) {
+  if (key === 'atk') return `가하는 피해 <b>+${lv}%</b><br/><small>공격 배율 ×${(1 + lv * 0.01).toFixed(2)}</small>`;
+  if (key === 'def') return `받는 피해 <b>−${((1 - 1 / (1 + lv * 0.01)) * 100).toFixed(1)}%</b><br/><small>피해 배율 ×${(1 / (1 + lv * 0.01)).toFixed(3)}</small>`;
+  return `최대 체력 <b>+${lv}%</b><br/><small>체력 배율 ×${(1 + lv * 0.01).toFixed(2)}</small>`;
+}
+
+function renderShop() {
+  const s = Account.state();
+  const list = $('#shop-list');
+  if (!list) return;
+  $('#shop-gold b').textContent = fmtGold(s.gold);
+  $('#shop-sub').innerHTML = '1강당 <b>+1%</b> · 1강 <b>50금전</b> · 항목별 <b>100강</b>까지 · 한 판 진행도 1%마다 1금전을 번다';
+  list.innerHTML = Account.STAT_ORDER.map((key) => {
+    const st = Account.STATS[key];
+    const lv = s.upgrades[key] || 0;
+    const maxed = lv >= Account.MAX_UPGRADE;
+    const can1 = s.gold >= Account.UPGRADE_COST && !maxed;
+    const can10 = s.gold >= Account.UPGRADE_COST * 10 && lv <= Account.MAX_UPGRADE - 10;
+    return `
+      <div class="shop-row ${maxed ? 'maxed' : ''}" data-stat="${key}" style="--c:${st.color}">
+        <div class="shop-row-head">
+          <span class="shop-ico">${st.short}</span>
+          <span class="shop-name">${st.name}</span>
+          <span class="shop-lv">Lv.${lv}<small> / ${Account.MAX_UPGRADE}</small></span>
+          <span class="shop-eff">${shopEffHtml(key, lv)}</span>
+        </div>
+        <div class="shop-track"><div class="shop-fill" style="width:${lv}%"></div></div>
+        <div class="shop-actions">
+          <span class="shop-cost">1강 <b>${Account.UPGRADE_COST}</b>금전</span>
+          <button class="shop-buy" data-stat="${key}" data-n="1" ${can1 ? '' : 'disabled'}>+1강</button>
+          <button class="shop-buy" data-stat="${key}" data-n="10" ${can10 ? '' : 'disabled'}>+10강 <small>${Account.UPGRADE_COST * 10}</small></button>
+        </div>
+      </div>`;
+  }).join('');
+  list.querySelectorAll('.shop-buy').forEach((btn) => {
+    btn.addEventListener('click', () => buyFromShop(btn.dataset.stat, Number(btn.dataset.n)));
+  });
+}
+
+function buyFromShop(stat, n = 1) {
+  const res = Account.buyUpgrade(stat, n);
+  if (res.ok) Audio.play('chest');
+  else Audio.play('hurt');
+  if (res.ok) renderShop();
+  const sub = $('#shop-sub');
+  if (sub) sub.innerHTML = res.ok ? `<b style="color:#8dffa8">${res.msg}</b>` : `<b style="color:#ff8f7c">${res.msg}</b>`;
+  renderAccount();
+  clearTimeout(buyFromShop._t);
+  buyFromShop._t = setTimeout(() => {
+    if (!$('#modal-shop').classList.contains('hidden')) renderShop();
+  }, 1600);
+  return res;
+}
+
+function openShop() {
+  if (!Account.isLoggedIn()) {
+    openAccount('login');
+    acctMsg('영구 강화는 로그인한 계정에만 저장된다. 먼저 로그인해 주세요.', false);
+    return false;
+  }
+  renderShop();
+  $('#modal-shop').classList.remove('hidden');
+  Audio.play('click');
+  return true;
+}
+
+function closeShop() {
+  hideModal('#modal-shop');
+}
+
 // ---------- 스테이지 선택 ----------
 function renderStages() {
   const h = HEROES.find((x) => x.id === selectedHero);
   const d = difficultyById(selectedDifficulty);
   $('#stage-hero-line').innerHTML = `<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 전장을 고르면 3분간의 지옥이 시작된다 · 난이도 <b style="color:${d.color}">${d.name}</b>`;
   $('#stage-list').innerHTML = STAGES.map(
-    (s) => `
+    (s) => {
+      const rec = Account.isLoggedIn() ? Account.recordFor(s.id, selectedDifficulty) : null;
+      const recLine = rec
+        ? `<div class="stage-rec ${rec.cleared ? 'cleared' : ''}">${rec.cleared ? '클리어' : '미클리어'} · 최고 진행도 <b>${rec.bestPct}%</b> · 도전 ${rec.runs}회</div>`
+        : `<div class="stage-rec">${Account.isLoggedIn() ? '이 난이도 기록 없음' : '로그인하면 기록이 저장된다'}</div>`;
+      return `
     <button class="stage-card" data-stage="${s.id}">
       <div class="stage-art stage-art-${s.floor}">
         <img class="stage-art-img" src="${asset(s.art)}" alt="" draggable="false" />
@@ -211,8 +396,10 @@ function renderStages() {
             )
             .join('')}
         </div>
+        ${recLine}
       </div>
-    </button>`
+    </button>`;
+    }
   ).join('');
   $('#stage-list').querySelectorAll('.stage-card').forEach((el) => {
     el.addEventListener('click', () => startGame(el.dataset.stage));
@@ -235,8 +422,11 @@ function show(name) {
 function startGame(stageId) {
   Audio.init();
   Audio.resume();
+  // 계정 영구 강화(공·방·체)를 이번 판 스탯에 반영한다
+  game.setPermanent(Account.upgrades());
   game.start(selectedHero, stageId, selectedDifficulty);
   game.phase = 'playing';
+  runSerial++;
   lastPhase = 'playing';
   hideModal('#modal-levelup');
   hideModal('#modal-over');
@@ -326,7 +516,8 @@ function updateHud(force = false) {
   const p = game.player;
   if (!p) return;
   const xpPct = Math.min(100, (p.xp / p.xpNext) * 100);
-  const sig = [p.level, Math.round(xpPct), Math.ceil(game.time), game.kills, game.gold, game.speed, Math.round((game.zoomTarget || game.zoom || 1) * 100), game.boss ? game.boss.id + Math.round(game.boss.hp) : 'n', game.finalPhase].join('|');
+  const hpPct = Math.max(0, Math.min(100, (p.hp / Math.max(1, p.maxHp)) * 100));
+  const sig = [p.level, Math.round(xpPct), Math.ceil(p.hp), Math.round(p.maxHp), Math.round(hpPct), Math.ceil(game.time), game.kills, game.gold, game.speed, Math.round((game.zoomTarget || game.zoom || 1) * 100), game.boss ? game.boss.id + Math.round(game.boss.hp) : 'n', game.finalPhase].join('|');
   if (sig === hudSign) {
     return;
   }
@@ -335,8 +526,15 @@ function updateHud(force = false) {
   $('#hud-xp-fill').style.width = xpPct + '%';
   $('#hud-kills').textContent = game.kills;
   $('#hud-gold').textContent = game.gold;
-  $('#hud-speed-chip').textContent = game.speed + 'x';
-  $('#btn-speed').textContent = game.speed + 'x';
+  $('#hud-speed-chip').textContent = fmtSpeed(game.speed);
+  $('#btn-speed').textContent = fmtSpeed(game.speed);
+  // 내 캐릭터 체력바 (상단 HUD) — 초록 → 주황 → 빨강
+  const hpEl = $('#hud-hp');
+  if (hpEl) {
+    hpEl.dataset.state = hpPct > 60 ? 'high' : hpPct > 30 ? 'mid' : 'low';
+    $('#hud-hp-fill').style.width = hpPct.toFixed(1) + '%';
+    $('#hud-hp-txt').textContent = `HP ${Math.ceil(p.hp)} / ${Math.round(p.maxHp)}`;
+  }
   const zoomEl = $('#hud-zoom-val');
   if (zoomEl) zoomEl.textContent = Math.round((game.zoomTarget || game.zoom || 1) * 100) + '%';
   const remain = Math.max(0, game.stage.duration - game.time);
@@ -404,15 +602,40 @@ function pick(card) {
   game.applyCard(card);
 }
 
+// ---------- 정산 (진행도 1% = 1금전 · 한 판 1회) ----------
+function settleRun(info) {
+  if (info.pct === undefined || info.pct === null) info.pct = game.runProgress(info.victory);
+  if (settledSerial === runSerial) {
+    info.reward = info.reward || { ok: false, reason: 'already', pct: info.pct, gold: 0 };
+    return info.reward;
+  }
+  settledSerial = runSerial;
+  const res = Account.settleRun({
+    stage: info.stage.id,
+    difficulty: (info.difficulty && info.difficulty.id) || selectedDifficulty,
+    pct: info.pct,
+    victory: info.victory,
+    kills: info.kills,
+    level: info.level,
+    time: info.time,
+  });
+  info.reward = res;
+  renderAccount();
+  return res;
+}
+
 // ---------- 결과 화면 ----------
 function showOver(info) {
   const win = info.victory;
-  $('#over-kicker').textContent = win ? 'VICTORY' : 'YOU DIED';
-  $('#over-kicker').className = 'levelup-kicker ' + (win ? 'win' : 'lose');
-  $('#over-title').textContent = win ? '지옥을 정복했다' : '어둠에 삼켜졌다';
+  const quit = !!info.quit;
+  $('#over-kicker').textContent = win ? 'VICTORY' : quit ? 'RETREAT' : 'YOU DIED';
+  $('#over-kicker').className = 'levelup-kicker ' + (win ? 'win' : quit ? '' : 'lose');
+  $('#over-title').textContent = win ? '지옥을 정복했다' : quit ? '전장에서 물러났다' : '어둠에 삼켜졌다';
   $('#over-sub').textContent = win
-    ? `${info.stage.name}의 군주를 쓰러뜨렸다.`
-    : `${info.stage.name}에서 ${fmtTime(info.time)} 동안 버텼다.`;
+    ? `${info.stage.name}의 군주를 쓰러뜨렸다. 진행도 100% 달성.`
+    : quit
+      ? `${info.stage.name}에서 ${fmtTime(info.time)} · 진행도 ${info.pct}% 지점에서 철수했다.`
+      : `${info.stage.name}에서 ${fmtTime(info.time)} 동안 버텼다 · 진행도 ${info.pct}%.`;
   const wl = info.weapons
     .map((w) => {
       const d = WEAPONS[w.id];
@@ -421,14 +644,29 @@ function showOver(info) {
     .join('');
   $('#over-stats').innerHTML = `
     <div class="ov-grid">
+      <div><span>진행도</span><b>${info.pct}%</b></div>
       <div><span>생존 시간</span><b>${fmtTime(info.time)}</b></div>
       <div><span>레벨</span><b>${info.level}</b></div>
       <div><span>처치</span><b>${info.kills}</b></div>
       <div><span>금화</span><b>${info.gold}</b></div>
-      <div><span>초당 피해</span><b>${info.dps}</b></div>
       <div><span>영웅</span><b>${info.hero.name}</b></div>
     </div>
     <div class="ov-weapons">${wl}</div>`;
+  // 영구 금전 정산 표시 — 진행도 XX% → +XX 금전
+  const rewardEl = $('#over-reward');
+  const r = info.reward || { ok: false, reason: 'login', pct: info.pct, gold: 0 };
+  if (r.ok) {
+    const extra = [
+      r.cleared ? '클리어 기록 저장' : null,
+      r.isBest ? '최고 진행도 갱신' : null,
+    ].filter(Boolean).join(' · ');
+    rewardEl.className = 'over-reward';
+    rewardEl.innerHTML = `<b>+${fmtGold(r.gold)} 금전</b><span>진행도 ${r.pct}% × 1금전 · 보유 ${fmtGold(r.totalGold)}금전${extra ? ' · ' + extra : ''}</span>`;
+  } else {
+    rewardEl.className = 'over-reward guest';
+    rewardEl.innerHTML = `<b>로그인하면 이 진행도만큼 금전을 받는다</b><span>이번 판 진행도 ${r.pct}% → ${fmtGold(r.pct)}금전 · 지금은 어느 것도 저장되지 않는다</span>`;
+  }
+  rewardEl.classList.remove('hidden');
   $('#modal-over').classList.remove('hidden');
 }
 
@@ -581,11 +819,13 @@ function doPause() {
   if (game.phase === 'levelup') return;
   game.startPause();
   const p = game.player;
+  const pct = game.runProgress(false);
   $('#pause-stats').innerHTML = `
     <div><span>레벨</span><b>${p.level}</b></div>
     <div><span>생존</span><b>${fmtTime(game.time)}</b></div>
     <div><span>처치</span><b>${game.kills}</b></div>
-    <div><span>금화</span><b>${game.gold}</b></div>`;
+    <div><span>금화</span><b>${game.gold}</b></div>
+    <div class="wide"><span>진행도</span><b>${pct}% · 나가면 +${pct}금전</b></div>`;
   $('#modal-pause').classList.remove('hidden');
 }
 function doResume() {
@@ -607,12 +847,15 @@ $('#btn-pause').addEventListener('click', doPause);
 $('#btn-resume').addEventListener('click', doResume);
 $('#btn-quit').addEventListener('click', () => {
   hideModal('#modal-pause');
-  toHome();
+  // 중도 나가기도 그때까지의 진행도만큼 정산한다 (결과 창으로 확인)
+  if (!game.quitRun()) toHome();
 });
 $('#btn-speed').addEventListener('click', () => {
-  game.speed = game.speed === 1 ? 2 : 1;
+  const i = SPEEDS.indexOf(game.speed);
+  game.speed = SPEEDS[(i + 1) % SPEEDS.length];
   Audio.play('click');
   hudSign = '';
+  if (game.player) updateHud(true);
 });
 $('#btn-mute').addEventListener('click', () => {
   Audio.init();
@@ -638,6 +881,28 @@ $('#btn-home').addEventListener('click', () => {
   hideModal('#modal-over');
   toHome();
 });
+// v2.2 — 계정 · 영구 강화소
+$('#btn-login').addEventListener('click', () => {
+  Audio.play('click');
+  openAccount('login');
+});
+$('#btn-logout').addEventListener('click', doLogout);
+$('#btn-shop').addEventListener('click', openShop);
+$('#btn-shop-close').addEventListener('click', closeShop);
+$('#acct-close').addEventListener('click', closeAccount);
+$('#acct-switch').addEventListener('click', () => {
+  setAcctMode(acctMode === 'login' ? 'signup' : 'login');
+  $('#acct-pw').value = '';
+  setTimeout(() => {
+    try {
+      $('#acct-pw').focus();
+    } catch {}
+  }, 40);
+});
+$('#acct-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitAccount();
+});
 
 // ---------- 게임 훅 ----------
 function bindGameHooks() {
@@ -656,6 +921,7 @@ function bindGameHooks() {
       el.classList.add('on');
     },
     onEnd: (info) => {
+      settleRun(info);
       saveRecord(info);
       showOver(info);
     },
@@ -692,8 +958,11 @@ function loop(ts) {
 // ---------- 부트 ----------
 async function boot() {
   bindGameHooks();
+  Account.init();
+  Account.subscribe(() => renderAccount());
   fit();
   renderHeroes();
+  renderAccount();
   syncMuteBtn();
   Audio.onMuteChange(syncMuteBtn);
   const loadingEl = $('#loading');
@@ -706,12 +975,47 @@ async function boot() {
     renderer,
     keys,
     audio: Audio,
+    account: Account,
     ui: {
       show,
       startGame,
       toHome,
       openCards,
       pick,
+      openAccount,
+      closeAccount,
+      openShop,
+      closeShop,
+      renderShop,
+      buyFromShop,
+      settleRun,
+      accountUi: () => renderAccount(),
+      login: (id, pw) => {
+        setAcctMode('login');
+        $('#acct-id').value = id;
+        $('#acct-pw').value = pw;
+        return submitAccount();
+      },
+      signup: (id, pw) => {
+        setAcctMode('signup');
+        $('#acct-id').value = id;
+        $('#acct-pw').value = pw;
+        return submitAccount();
+      },
+      logout: doLogout,
+      setSpeed: (v) => {
+        game.speed = v;
+        hudSign = '';
+        if (game.player) updateHud(true);
+        return game.speed;
+      },
+      syncHud: () => {
+        hudSign = '';
+        if (game.player) updateHud(true);
+      },
+      quit: () => game.quitRun(),
+      pause: doPause,
+      resume: doResume,
       selectHero: (id) => {
         if (HEROES.some((h) => h.id === id)) {
           selectedHero = id;
@@ -737,7 +1041,8 @@ async function boot() {
     walkSheets: renderer.walkSheets,
     walkFrames: 4,
     state: () => game.getSnapshot(),
-    version: '2.1.0',
+    accountState: () => Account.state(),
+    version: '2.2.0',
     zoom: {
       get: () => game.zoom,
       target: () => game.zoomTarget,

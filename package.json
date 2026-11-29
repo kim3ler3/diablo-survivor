@@ -1,17 +1,19 @@
 {
   "name": "diablo-survivor",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
-  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v2.1 걷기 애니메이션·배경 디테일·타격감)",
+  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v2.2 체력바·3배속·계정·영구강화)",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5241",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5242",
-    "verify": "node scripts/verify-v21.mjs",
+    "verify": "node scripts/verify-v22.mjs",
     "verify:v20": "node scripts/verify-v20.mjs",
-    "verify:live": "node scripts/verify-live-v21.mjs",
-    "verify:live:v20": "node scripts/verify-live.mjs"
+    "verify:live": "node scripts/verify-live-v22.mjs",
+    "verify:live:v20": "node scripts/verify-live.mjs",
+    "verify:v21": "node scripts/verify-v21.mjs",
+    "verify:live:v21": "node scripts/verify-live-v21.mjs"
   },
   "devDependencies": {
     "vite": "^7.1.3"

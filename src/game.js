@@ -32,7 +32,29 @@ export class Game {
     this.gemCombo = 0;
     // 난이도 — 쉬움/보통/어려움 (적 체력·공격력·스폰 밀도·이속·금화 배율)
     this.difficulty = difficultyById(DEFAULT_DIFFICULTY);
+    // 영구 강화 (계정) — 공·방·체 각 0~100강, 1강당 +1%. reset()은 건드리지 않는다.
+    this.perm = { atk: 0, def: 0, hp: 0 };
+    // 한 판 정산 가드 — 승리·패배·중도 나가기 어느 경로든 정산은 한 번만
+    this.settled = false;
+    this.runSettledInfo = null;
     this.reset();
+  }
+
+  // ---------- 영구 강화 ----------
+  setPermanent(levels = {}) {
+    const clampLv = (v) => clamp(Math.floor(Number(v) || 0), 0, 100);
+    this.perm = { atk: clampLv(levels.atk), def: clampLv(levels.def), hp: clampLv(levels.hp) };
+    if (this.player) this.applyPassiveStats();
+    return this.permBonus();
+  }
+
+  permBonus() {
+    return {
+      atkMul: 1 + this.perm.atk * 0.01,
+      hpMul: 1 + this.perm.hp * 0.01,
+      defMul: 1 / (1 + this.perm.def * 0.01),
+      defReductionPct: (1 - 1 / (1 + this.perm.def * 0.01)) * 100,
+    };
   }
 
   reset() {
@@ -74,6 +96,8 @@ export class Game {
     this.cam.shakeAmp = 0;
     this.stats = { pickups: 0, killed: 0 };
     this.timeSlowed = 0;
+    this.settled = false;
+    this.runSettledInfo = null;
   }
 
   setViewport(w, h) {
@@ -135,6 +159,8 @@ export class Game {
       dustT: 0,
     };
     this.player = p;
+    // 계정 영구 강화(공·방·체)를 시작 스탯에 반영
+    this.applyPassiveStats();
     this.addWeapon(this.hero.weapon, true);
     // 시작 위치 주변 정리 (줌이 반영된 실제 시야 기준)
     this.viewW = this.w / this.zoom;
@@ -193,11 +219,13 @@ export class Game {
     const p = this.player;
     if (!p) return;
     const lv = (id) => this.passives[id] || 0;
-    p.dmgMult = this.hero.dmg * (1 + 0.1 * lv('attackPower'));
+    const perm = this.permBonus();
+    // 영구 공격력은 패시브·영웅 배율 위에 곱해진다 (100강 = ×2.0)
+    p.dmgMult = this.hero.dmg * (1 + 0.1 * lv('attackPower')) * perm.atkMul;
     p.cdMult = Math.pow(0.92, lv('attackSpeed'));
     p.speedMul = 1 + 0.06 * lv('moveSpeed');
     const vit = lv('vitality');
-    const newMax = this.hero.hp + 22 * vit;
+    const newMax = Math.round((this.hero.hp + 22 * vit) * perm.hpMul);
     if (newMax !== p.maxHp) {
       const diff = newMax - p.maxHp;
       p.maxHp = newMax;
@@ -211,7 +239,8 @@ export class Game {
   frame(dtMs) {
     const dt = Math.min(0.1, dtMs / 1000);
     if (this.phase === 'playing') {
-      const steps = this.speed > 1 ? 2 : 1;
+      // 1x·1.5x·2x·3x — 정수 스텝으로 쪼개 시뮬레이션(tunneling) 없이 빠르게 돌린다
+      const steps = Math.max(1, Math.round(this.speed * 2));
       for (let i = 0; i < steps; i++) this.update((dt * this.speed) / steps);
     } else {
       this.updateAmbient(dt);
@@ -910,7 +939,10 @@ export class Game {
   hurtPlayer(dmg, from) {
     const p = this.player;
     if (this.phase !== 'playing' || p.invuln > 0) return;
-    p.hp -= dmg;
+    // 영구 방어력 — 받는 피해 = 피해 / (1 + 0.01 × 방어강화)
+    const taken = Math.max(1, dmg / (1 + this.perm.def * 0.01));
+    p.lastTaken = taken;
+    p.hp -= taken;
     p.invuln = 0.55;
     p.hurtT = 0.6;
     this.shake(11, 0.4);
@@ -1562,23 +1594,63 @@ export class Game {
     Audio.play('click');
   }
 
-  endRun(victory) {
-    if (this.phase === 'dead' || this.phase === 'victory') return;
-    this.phase = victory ? 'victory' : 'dead';
-    Audio.setMusicMode(null);
-    if (!victory) Audio.play('die');
-    this.hooks.onEnd?.({
+  // 한 판 진행도(%) — 클리어 기준 100%. 승리하면 언제 끝났든 100%.
+  runProgress(victory = false) {
+    if (victory) return 100;
+    if (!this.stage || !this.stage.duration) return 0;
+    return clamp(Math.floor((this.time / this.stage.duration) * 100), 0, 100);
+  }
+
+  runInfo(reason) {
+    const victory = reason === 'victory';
+    const pct = this.runProgress(victory);
+    return {
       victory,
-      level: this.player.level,
+      quit: reason === 'quit',
+      pct,
+      reason,
+      level: this.player ? this.player.level : 1,
       kills: this.kills,
       gold: this.gold,
       time: Math.min(this.time, this.stage.duration),
+      rawTime: this.time,
       stage: this.stage,
       hero: this.hero,
+      difficulty: this.difficulty,
       weapons: this.wpns.map((w) => ({ id: w.id, lv: w.lv, evo: w.evo, name: WEAPONS[w.id]?.name })),
       passives: { ...this.passives },
       dps: Math.round(this.totalDamage / Math.max(1, this.time)),
-    });
+      perm: { ...this.perm },
+    };
+  }
+
+  /** 승리/패배 — 정산은 한 판에 한 번만(settled 가드) */
+  endRun(victory) {
+    if (this.settled) return false;
+    if (this.phase === 'dead' || this.phase === 'victory' || this.phase === 'quit') return false;
+    this.settled = true;
+    this.phase = victory ? 'victory' : 'dead';
+    Audio.setMusicMode(null);
+    if (!victory) Audio.play('die');
+    const info = this.runInfo(victory ? 'victory' : 'dead');
+    this.runSettledInfo = info;
+    this.hooks.onEnd?.(info);
+    return true;
+  }
+
+  /** 일시정지 → 나가기(중도 종료) — 그때까지의 진행도만큼 정산한다 */
+  quitRun() {
+    if (this.settled || !this.player || !this.stage) return false;
+    if (!['playing', 'levelup', 'paused'].includes(this.phase)) return false;
+    this.settled = true;
+    const wasPaused = this.phase;
+    this.phase = 'quit';
+    Audio.setMusicMode(null);
+    const info = this.runInfo('quit');
+    info.fromPhase = wasPaused;
+    this.runSettledInfo = info;
+    this.hooks.onEnd?.(info);
+    return true;
   }
 
   // ---------- 테스트/디버그 ----------
@@ -1611,6 +1683,12 @@ export class Game {
       shake: +this.cam.shake.toFixed(2),
       particles: this.particles.length,
       speed: this.speed,
+      pct: this.runProgress(false),
+      settled: this.settled,
+      perm: { ...this.perm },
+      permBonus: this.permBonus(),
+      dmgMult: p.dmgMult ? +p.dmgMult.toFixed(4) : 1,
+      defMul: +(1 / (1 + this.perm.def * 0.01)).toFixed(4),
       zoom: +this.zoom.toFixed(3),
       zoomTarget: +this.zoomTarget.toFixed(3),
       view: { w: Math.round(this.viewW), h: Math.round(this.viewH) },
@@ -1664,7 +1742,18 @@ export class Game {
     choose: (c) => this.applyCard(c),
     shake: (a = 14, d = 0.4) => this.shake(a, d),
     particles: () => this.particles.length,
-    hurtN: (n) => this.hurtPlayer(n),
+    setPerm: (lv) => this.setPermanent(lv),
+    perm: () => ({ ...this.perm, ...this.permBonus() }),
+    hurtTake: (n) => {
+      this.hurtPlayer(n);
+      return +(this.player.lastTaken || 0).toFixed(3);
+    },
+    quit: () => this.quitRun(),
+    complete: () => this.endRun(true),
+    speed: (v) => {
+      if (v !== undefined) this.speed = v;
+      return this.speed;
+    },
     spawnAt: (id, x, y, elite = false) => this.spawnMob(id || 'fallen', { x, y, elite }),
     setZoom: (z) => this.setZoom(z),
     zoomBy: (d) => this.zoomBy(d),
