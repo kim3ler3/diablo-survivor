@@ -36,6 +36,10 @@ let selectedDifficulty = DEFAULT_DIFFICULTY;
 let lastPhase = 'menu';
 let hudSign = '';
 let slotSig = '';
+// v2.5 — 보스 체력바 부드러운 감소(지연 트레일)
+let bossBarId = null;
+let bossBarPct = 100;
+let bossBarTrail = 100;
 // v2.2 — 한 판 정산은 한 번만 (계정 금전 중복 지급 방지)
 let runSerial = 0;
 let settledSerial = -1;
@@ -559,7 +563,7 @@ function updateHud(force = false) {
   if (!p) return;
   const xpPct = Math.min(100, (p.xp / p.xpNext) * 100);
   const hpPct = Math.max(0, Math.min(100, (p.hp / Math.max(1, p.maxHp)) * 100));
-  const sig = [p.level, Math.round(xpPct), Math.ceil(p.hp), Math.round(p.maxHp), Math.round(hpPct), Math.ceil(game.time), game.kills, game.gold, game.speed, Math.round((game.zoomTarget || game.zoom || 1) * 100), game.boss ? game.boss.id + Math.round(game.boss.hp) : 'n', game.finalPhase].join('|');
+  const sig = [p.level, Math.round(xpPct), Math.ceil(p.hp), Math.round(p.maxHp), Math.round(hpPct), Math.ceil(game.time), game.kills, game.gold, game.speed, Math.round((game.zoomTarget || game.zoom || 1) * 100), game.boss ? game.boss.id + Math.round(game.boss.hp) : 'n', game.bossStatus, (game.bossQueue || []).map((q) => q.id).join(','), game.boss && game.boss.cur ? game.boss.cur.name + ':' + game.boss.ai : '', game.finalPhase].join('|');
   if (sig === hudSign) {
     return;
   }
@@ -584,17 +588,50 @@ function updateHud(force = false) {
   $('#hud-timer').classList.toggle('final', game.finalPhase);
   const warn = $('#hud-boss-warn');
   warn.classList.toggle('hidden', !(game.bossWarn > 0));
+  // 다음 보스 대기 안내 — 대기열이 있으면 이름을 보여 준다
+  const nextEl = $('#hud-boss-next');
+  if (nextEl) {
+    const q = game.bossQueueInfo ? game.bossQueueInfo() : game.bossQueue || [];
+    const showNext = q.length > 0 && ['playing', 'levelup', 'paused'].includes(game.phase);
+    nextEl.classList.toggle('hidden', !showNext);
+    if (showNext) nextEl.innerHTML = `다음 보스 <b>${escapeHtml(q[0].name)}</b> 대기${q.length > 1 ? ` +${q.length - 1}` : ''}`;
+    else if (nextEl.textContent !== '') nextEl.textContent = '';
+  }
   document.body.dataset.lowhp = p.hp / p.maxHp < 0.3 ? '1' : '0';
-  // 보스 바
+  // 보스 바 (수치·이름·행동) — 게이지 폭은 updateBossBarSmooth가 매 프레임 부드럽게 채운다
   const bb = $('#hud-boss');
-  if (game.boss && !game.boss.dead) {
+  const bossVisible = game.boss && !game.boss.dead && ['playing', 'levelup', 'paused'].includes(game.phase);
+  if (bossVisible) {
     bb.classList.remove('hidden');
     $('#hud-boss-name').textContent = game.boss.def.name;
+    if (bossBarId !== game.boss.id) {
+      bossBarId = game.boss.id;
+      bossBarPct = 100;
+      bossBarTrail = 100;
+    }
     const pct = Math.max(0, (game.boss.hp / game.boss.maxHp) * 100);
-    $('#hud-boss-fill').style.width = pct + '%';
     $('#hud-boss-hp-txt').textContent = Math.ceil(pct) + '%';
+    const actEl = $('#hud-boss-act');
+    if (actEl) {
+      const b = game.boss;
+      let txt = '';
+      let cls = '';
+      if (b.ai === 'telegraph' && b.cur) {
+        txt = `⚠ ${b.cur.name} 준비`;
+        cls = 'tell';
+      } else if (b.ai === 'active' && b.cur) {
+        txt = b.cur.name;
+        cls = 'tell';
+      } else if (b.ai === 'recover') {
+        txt = '빈틈 — 지금 공격하라';
+        cls = 'recover';
+      }
+      if (actEl.textContent !== txt) actEl.textContent = txt;
+      actEl.className = 'hud-boss-act' + (cls ? ' ' + cls : '');
+    }
   } else {
     bb.classList.add('hidden');
+    bossBarId = null;
   }
   updateSlots();
   if (game.phase !== lastPhase) {
@@ -602,6 +639,29 @@ function updateHud(force = false) {
     document.body.dataset.phase = game.phase;
   }
 }
+// ---------- 보스 체력바 — 게이지가 줄어든 뒤 트레일이 천천히 따라 내려간다 ----------
+function updateBossBarSmooth(dt) {
+  const bb = $('#hud-boss');
+  if (!bb || bb.classList.contains('hidden')) return;
+  const b = game.boss;
+  if (!b || b.dead) return;
+  if (!['playing', 'levelup', 'paused'].includes(game.phase)) return;
+  // 게이지: 최대 120%/초로 부드럽게 줄고, 트레일은 그보다 느린 45%/초로 따라 내려간다
+  const pct = Math.max(0, Math.min(100, (b.hp / b.maxHp) * 100));
+  if (bossBarId !== b.id) {
+    bossBarId = b.id;
+    bossBarPct = 100;
+    bossBarTrail = 100;
+  }
+  bossBarPct = Math.max(pct, bossBarPct - dt * 120);
+  if (bossBarTrail < bossBarPct) bossBarTrail = bossBarPct;
+  else bossBarTrail = Math.max(bossBarPct, bossBarTrail - dt * 45);
+  const fill = $('#hud-boss-fill');
+  const trail = $('#hud-boss-trail');
+  if (fill) fill.style.width = bossBarPct.toFixed(2) + '%';
+  if (trail) trail.style.width = bossBarTrail.toFixed(2) + '%';
+}
+
 // ---------- 레벨업 카드 ----------
 function openCards(chest) {
   game.phase = 'levelup';
@@ -996,6 +1056,7 @@ function loop(ts) {
   applyInput();
   game.frame(dt);
   if (game.phase !== 'menu') updateHud();
+  updateBossBarSmooth(dt / 1000);
   updateZoomChip();
   updateOverlay();
   requestAnimationFrame(loop);
@@ -1092,7 +1153,7 @@ async function boot() {
     walkFrames: 4,
     state: () => game.getSnapshot(),
     accountState: () => Account.state(),
-    version: '2.4.0',
+    version: '2.5.0',
     zoom: {
       get: () => game.zoom,
       target: () => game.zoomTarget,

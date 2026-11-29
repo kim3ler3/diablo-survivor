@@ -538,13 +538,85 @@ export const MOBS = {
   cowChampion: { id: 'cowChampion', name: '카우 투사', img: 'assets/mob-cow-champion.png', hp: 108, speed: 54, dmg: 15, xp: 4, size: 66, gold: 4 },
 };
 
+// ---------- 보스 ----------
+// hp · speed · dmg · size · xp · gold 는 v2.4 밸런스 그대로 유지한다.
+// pattern: 보스별 전투 패턴(전조 → 발동 → 빈틈). 새 보스를 늘리지 않고 6종의 개성을 살린다.
+//   kind: charge(돌진) · zone(장판) · barrage(방사 탄막) · volley(조준 탄막) · nova(확산 파동) · slam(착지 강타) · summon(부하 소환)
+//   warn = 공격 전조(초) · active = 발동 · recover = 공격 후 빈틈(초, 이 동안 받는 피해 1.25배)
+//   gap = 다음 공격까지 추격 시간
 export const BOSSES = {
-  andariel: { id: 'andariel', name: '안다리엘', title: '고통의 여왕', img: 'assets/boss-andariel.png', hp: 2200, speed: 62, dmg: 20, size: 148, xp: 40, gold: 60 },
-  duriel: { id: 'duriel', name: '듀리엘', title: '고통의 군주', img: 'assets/boss-duriel.png', hp: 2800, speed: 56, dmg: 24, size: 156, xp: 50, gold: 80 },
-  diablo: { id: 'diablo', name: '디아블로', title: '공포의 군주', img: 'assets/boss-diablo.png', hp: 4200, speed: 58, dmg: 28, size: 172, xp: 90, gold: 150 },
-  cowKing: { id: 'cowKing', name: '카우 킹', title: '목초지의 폭군', img: 'assets/boss-cow-king.png', hp: 3800, speed: 60, dmg: 26, size: 164, xp: 80, gold: 130 },
-  mephisto: { id: 'mephisto', name: '메피스토', title: '증오의 군주', img: 'assets/boss-mephisto.png', hp: 2600, speed: 60, dmg: 22, size: 152, xp: 55, gold: 90 },
-  baal: { id: 'baal', name: '바알', title: '파괴의 군주', img: 'assets/boss-baal.png', hp: 3000, speed: 54, dmg: 25, size: 160, xp: 60, gold: 100 },
+  andariel: {
+    id: 'andariel', name: '안다리엘', title: '고통의 여왕', img: 'assets/boss-andariel.png',
+    hp: 2200, speed: 62, dmg: 20, size: 148, xp: 40, gold: 60,
+    style: '역병의 장판',
+    pattern: {
+      gap: 2.7,
+      attacks: [
+        { kind: 'zone', name: '역병 장판', warn: 1.05, active: 0.25, recover: 1.0, count: 3, radius: 78, spread: 210, dmgMul: 0.7, hazardDps: 4, hazardLife: 2.6, kindHazard: 'poison', color: '#7dff8a' },
+        { kind: 'summon', name: '부하 소환', warn: 0.9, active: 0.2, recover: 1.15, count: 4, radius: 100, color: '#b06bff' },
+      ],
+    },
+  },
+  duriel: {
+    id: 'duriel', name: '듀리엘', title: '고통의 군주', img: 'assets/boss-duriel.png',
+    hp: 2800, speed: 56, dmg: 24, size: 156, xp: 50, gold: 80,
+    style: '고통의 돌진',
+    pattern: {
+      gap: 2.4,
+      attacks: [
+        { kind: 'charge', name: '돌진', warn: 0.92, active: 0.55, recover: 1.25, len: 620, width: 88, speed: 700, dmgMul: 1.15, color: '#ff8a5c' },
+        { kind: 'nova', name: '냉기 파동', warn: 0.78, active: 0.1, recover: 1.0, maxR: 340, speed: 640, band: 54, dmgMul: 0.6, slow: 0.5, slowDur: 1.4, color: '#8fd8ff' },
+      ],
+    },
+  },
+  diablo: {
+    id: 'diablo', name: '디아블로', title: '공포의 군주', img: 'assets/boss-diablo.png',
+    hp: 4200, speed: 58, dmg: 28, size: 172, xp: 90, gold: 150,
+    style: '공포의 탄막',
+    pattern: {
+      gap: 2.6,
+      attacks: [
+        { kind: 'barrage', name: '화염 탄막', warn: 0.9, active: 0.12, recover: 1.05, count: 18, bulletSpeed: 250, bulletR: 11, dmgMul: 0.5, color: '#ff7a3a' },
+        { kind: 'nova', name: '지옥 불길', warn: 0.8, active: 0.1, recover: 0.95, maxR: 320, speed: 560, band: 56, dmgMul: 0.6, color: '#ff8a45' },
+      ],
+    },
+  },
+  cowKing: {
+    id: 'cowKing', name: '카우 킹', title: '목초지의 폭군', img: 'assets/boss-cow-king.png',
+    hp: 3800, speed: 60, dmg: 26, size: 164, xp: 80, gold: 130,
+    style: '대지 강타',
+    pattern: {
+      gap: 2.8,
+      attacks: [
+        { kind: 'slam', name: '도약 강타', warn: 1.15, active: 0.1, recover: 1.2, radius: 168, dmgMul: 1.0, color: '#ffb15c' },
+        { kind: 'summon', name: '카우 소환', warn: 0.95, active: 0.2, recover: 1.0, count: 4, radius: 105, mob: 'cow', color: '#c8a04a' },
+      ],
+    },
+  },
+  mephisto: {
+    id: 'mephisto', name: '메피스토', title: '증오의 군주', img: 'assets/boss-mephisto.png',
+    hp: 2600, speed: 60, dmg: 22, size: 152, xp: 55, gold: 90,
+    style: '증오의 저격',
+    pattern: {
+      gap: 2.4,
+      attacks: [
+        { kind: 'volley', name: '증오의 일격', warn: 0.85, active: 0.12, recover: 0.95, count: 5, spread: 0.62, bulletSpeed: 330, bulletR: 9, dmgMul: 0.55, color: '#a8b6ff' },
+        { kind: 'zone', name: '번개 표적', warn: 0.95, active: 0.2, recover: 0.85, count: 2, radius: 68, spread: 150, dmgMul: 0.85, hazardDps: 3, hazardLife: 1.8, kindHazard: 'ice', color: '#c9b6ff' },
+      ],
+    },
+  },
+  baal: {
+    id: 'baal', name: '바알', title: '파괴의 군주', img: 'assets/boss-baal.png',
+    hp: 3000, speed: 54, dmg: 25, size: 160, xp: 60, gold: 100,
+    style: '파괴의 군세',
+    pattern: {
+      gap: 3.0,
+      attacks: [
+        { kind: 'summon', name: '군세 소환', warn: 1.0, active: 0.2, recover: 1.15, count: 5, radius: 115, mob: 'deathlord', color: '#8f6bff' },
+        { kind: 'slam', name: '파괴의 일격', warn: 1.2, active: 0.1, recover: 1.3, radius: 196, dmgMul: 1.05, color: '#ff8a6a' },
+      ],
+    },
+  },
 };
 
 // ---------- 스테이지 ----------

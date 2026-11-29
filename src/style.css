@@ -827,6 +827,29 @@ body[data-lowhp='1'] .fx-lowhp {
   letter-spacing: 0.08em;
   animation: pulseText 0.9s infinite;
 }
+/* v2.5 — 다음 보스 대기 안내 (대기열이 있을 때 보스 바 바로 위에 뜬다) */
+.hud-boss-next {
+  position: absolute;
+  left: 50%;
+  bottom: calc(112px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffd6a8;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  padding: 2px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 150, 90, 0.45);
+  background: rgba(40, 10, 4, 0.72);
+  box-shadow: 0 0 14px rgba(255, 90, 40, 0.25);
+  z-index: 6;
+  pointer-events: none;
+}
+.hud-boss-next b {
+  color: #ffe6b8;
+  font-weight: 800;
+}
 .hud-buttons {
   display: flex;
   gap: 6px;
@@ -989,13 +1012,41 @@ body[data-lowhp='1'] .fx-lowhp {
   background: #1a0808;
   overflow: hidden;
   border: 1px solid rgba(255, 90, 60, 0.25);
+  position: relative;
+}
+/* v2.5 — 부드러운 체력 감소: 뒤에 남아 천천히 줄는 트레일 게이지 */
+.hud-boss-trail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ffd8a0, #ff9a5c);
+  opacity: 0.55;
 }
 .hud-boss-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
   height: 100%;
   width: 100%;
   background: linear-gradient(90deg, #6e0d08, #d8351c, #ff7a4a);
   box-shadow: 0 0 12px rgba(255, 80, 40, 0.8);
-  transition: width 0.12s linear;
+}
+/* 보스가 지금 하는 행동(전조·발동·빈틈) */
+.hud-boss-act {
+  margin-top: 3px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #ffbe9a;
+  min-height: 12px;
+}
+.hud-boss-act.tell {
+  color: #ffd166;
+}
+.hud-boss-act.recover {
+  color: #9fe08a;
 }
 
 /* ---------- 조이스틱 ---------- */

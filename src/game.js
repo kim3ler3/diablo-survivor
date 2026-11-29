@@ -19,6 +19,18 @@ const DMG_MERGE = { normal: 0.26, dot: 0.62, chain: 0.3 };
 
 let ENTITY_ID = 1;
 
+// v2.5 — 보스 공격 후 빈틈(recovery) 동안 받는 피해 배율
+const BOSS_RECOVER_VULN = 1.25;
+
+// '#rrggbb' → 'r,g,b' (캔버스 rgba() 문자열용)
+function hexRgb(hex) {
+  const h = String(hex || '#ff8a5c').replace('#', '');
+  const v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const n = parseInt(v, 16);
+  if (Number.isNaN(n)) return '255,138,92';
+  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+}
+
 export class Game {
   constructor(renderer, hooks = {}) {
     this.renderer = renderer;
@@ -98,6 +110,18 @@ export class Game {
     this.finalPhase = false;
     this.finalBossId = null;
     this.boss = null;
+    // v2.5 — 보스 대기열·상태 (한 번에 한 마리만 활성)
+    this.bossQueue = [];
+    this.bossSpawnDelay = 0;
+    this.bossSpawned = new Set();
+    this.bossStatus = 'waiting';
+    this.bossKilledT = 0;
+    this.lastBossKill = null;
+    this.bossLog = [];
+    this.nextBossNotice = null;
+    // v2.5 — 보스 패턴이 만드는 적 탄환·확산 파동
+    this.eBullets = [];
+    this.bossRings = [];
     this.gemCombo = 0;
     this.comboTimer = 0;
     // 보석 수 카운터 — pickups를 비우므로 반드시 함께 0으로 되돌린다.
@@ -161,6 +185,8 @@ export class Game {
       invuln: 0,
       hurtT: 0,
       healFlash: 0,
+      slowMul: 0,
+      slowAuraT: 0,
       regen: this.hero.id === 'paladin' ? 0.8 : 0,
       moveX: 0,
       moveY: 0,
@@ -285,26 +311,25 @@ export class Game {
     this.updateInputMove(dt);
     this.updatePlayer(dt);
     this.updateWaves(dt);
+    this.updateBossQueue(dt);
     for (const w of this.wpns) updateWeapon(this, w, dt);
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
+    this.updateEnemyBullets(dt);
     this.updateTelegraphs(dt);
     this.updateHazards(dt);
     this.updatePickups(dt);
     this.updateEffects(dt);
     this.updateParticles(dt);
     this.updateBoss(dt);
+    this.updateBossRings(dt);
+    this.updateBossStatus(dt);
     this.updateTexts(dt);
     this.comboTimer -= dt;
     if (this.comboTimer <= 0) this.gemCombo = 0;
     if (this.bossAlert) {
       this.bossAlert.t += dt;
       if (this.bossAlert.t >= this.bossAlert.life) this.bossAlert = null;
-    }
-
-    // 보스 경고 / 최종 결전
-    if (this.finalPhase && !this.boss) {
-      // 최종 보스 사망 → 승리 (killEnemy 에서 처리)
     }
 
     if (p.hp <= 0) this.endRun(false);
@@ -319,7 +344,7 @@ export class Game {
       ix /= len;
       iy /= len;
     }
-    const speed = p.baseSpeed * (p.speedMul || 1);
+    const speed = p.baseSpeed * (p.speedMul || 1) * (1 - (p.slowMul || 0));
     p.vx = ix * speed;
     p.vy = iy * speed;
     if (len > 0.08) {
@@ -358,6 +383,11 @@ export class Game {
     p.invuln = Math.max(0, p.invuln - dt);
     p.hurtT = Math.max(0, p.hurtT - dt);
     p.healFlash = Math.max(0, p.healFlash - dt);
+    // 보스 냉기 파동에 맞으면 잠시 느려진다
+    if (p.slowAuraT > 0) {
+      p.slowAuraT = Math.max(0, p.slowAuraT - dt);
+      if (p.slowAuraT <= 0) p.slowMul = 0;
+    }
     p.bob += dt * (p.moving ? 9 : 2.4);
     // 달리는 발밑 먼지 — 이동 중 일정 간격으로 스폰
     if (p.moving) {
@@ -469,9 +499,9 @@ export class Game {
     const t = this.time;
     const stage = this.stage;
 
-    // 보스 예고 / 등장
+    // 보스 예고 / 등장 (한 번에 한 마리 — 살아 있는 보스가 있으면 대기열로)
     const nextBossAt = stage.bossAt[this.bossIndex];
-    if (nextBossAt !== undefined && !this.finalPhase) {
+    if (nextBossAt !== undefined && !this.boss) {
       const until = nextBossAt - t;
       if (until <= 7 && until > 0 && this.bossWarn <= 0) {
         this.bossWarn = 6.5;
@@ -483,13 +513,19 @@ export class Game {
       }
     }
     if (this.bossWarn > 0) this.bossWarn -= dt;
-    if (nextBossAt !== undefined && t >= nextBossAt && !this.finalPhase) {
-      this.spawnBoss(stage.bosses[this.bossIndex]);
+    if (nextBossAt !== undefined && t >= nextBossAt) {
+      const entry = this.makeBossEntry(this.bossIndex);
       this.bossIndex++;
-      if (this.bossIndex >= stage.bossAt.length) {
-        // 마지막 보스 = 최종 결전
-        this.finalPhase = true;
-        this.finalBossId = stage.bosses[stage.bosses.length - 1];
+      if (!this.boss) {
+        // 비어 있으면 바로 등장(기존과 같은 시각)
+        this.spawnBossEntry(entry);
+      } else {
+        // 이전 보스가 살아 있음 → 중복 스폰 대신 대기열에 넣는다
+        this.bossQueue.push(entry);
+        this.bossKilledT = 0;
+        this.bossLog.push({ e: 'queue', index: entry.index, id: entry.id, t: +this.time.toFixed(2) });
+        this.toast(entry.def.name + ' 대기', '현재 보스를 먼저 처치하라', '#ff9f5c');
+        this.hooks.onBossQueued?.(entry.def, this.bossQueue.length);
       }
     }
 
@@ -511,10 +547,7 @@ export class Game {
       Audio.play('warn');
     }
 
-    // 시간 종료 → 최종 결전으로
-    if (!this.finalPhase && this.time >= stage.duration && this.bossIndex >= stage.bossAt.length) {
-      this.finalPhase = true;
-    }
+    // 시간 종료 뒤에도 대기열이 남아 있으면 그 보스가 나올 때까지 최종 결전은 시작되지 않는다
   }
 
   // 난이도별 일반 몹 스폰 간격 — 보통 1.25배, 어려움 1.5배 밀도
@@ -598,11 +631,79 @@ export class Game {
     return e;
   }
 
-  spawnBoss(typeId) {
+  // ---------- 보스 대기열 · 등장 ----------
+  /** 예정 시각에 도달한 보스를 대기열 항목으로 만든다(최종 보스면 finalPhase 표시) */
+  makeBossEntry(index) {
+    const stage = this.stage;
+    const id = stage.bosses[index];
+    const def = BOSSES[id] || BOSSES.andariel;
+    const isFinal = index >= stage.bossAt.length - 1;
+    const entry = { index, id: def.id, def, at: stage.bossAt[index], isFinal };
+    if (isFinal) {
+      this.finalPhase = true;
+      this.finalBossId = def.id;
+    }
+    this.bossLog.push({ e: 'schedule', index, id: def.id, at: entry.at, t: +this.time.toFixed(2), isFinal });
+    return entry;
+  }
+
+  /** 대기열 항목을 실제로 등장시킨다 — 같은 인덱스는 두 번 만들지 않는다 */
+  spawnBossEntry(entry) {
+    if (!entry) return null;
+    if (this.bossSpawned.has(entry.index)) return null;
+    this.bossSpawned.add(entry.index);
+    this.bossLog.push({ e: 'spawn', index: entry.index, id: entry.id, t: +this.time.toFixed(2) });
+    return this.spawnBoss(entry.id, { index: entry.index, isFinal: entry.isFinal });
+  }
+
+  /** 대기열 처리 — 활성 보스가 없을 때만 다음 보스를 꺼내 온다 */
+  updateBossQueue(dt) {
+    if (this.nextBossNotice) {
+      this.nextBossNotice.t -= dt;
+      if (this.nextBossNotice.t <= 0) {
+        const def = this.nextBossNotice.def;
+        this.nextBossNotice = null;
+        this.toast(def.name + ' 강림', '다음 보스가 모습을 드러낸다', '#ffb36a');
+        Audio.play('warn');
+        this.hooks.onBossQueued?.(def, this.bossQueue.length);
+      }
+    }
+    if (this.boss || !this.bossQueue.length) return;
+    if (this.bossSpawnDelay > 0) {
+      this.bossSpawnDelay -= dt;
+      if (this.bossSpawnDelay > 0) return;
+    }
+    const entry = this.bossQueue.shift();
+    this.bossSpawnDelay = 0;
+    this.spawnBossEntry(entry);
+  }
+
+  /** 보스 상태(대기 / 등장 / 전투 중 / 처치 / 다음 보스 대기) — HUD·테스트용 */
+  updateBossStatus(dt) {
+    if (this.bossKilledT > 0) this.bossKilledT = Math.max(0, this.bossKilledT - dt);
+    let next;
+    if (this.boss && !this.boss.dead) next = this.boss.spawnT > 0.05 || this.bossAlert ? 'arriving' : 'fighting';
+    else if (this.bossKilledT > 0) next = 'killed';
+    else if (this.bossQueue.length) next = 'queued';
+    else next = 'waiting';
+    if (next !== this.bossStatus) {
+      this.bossStatus = next;
+      this.hooks.onBossStatus?.(next);
+    }
+  }
+
+  /** 다음 보스 대기열 정보 — HUD 안내 문구용 */
+  bossQueueInfo() {
+    return this.bossQueue.map((q) => ({ id: q.id, name: q.def.name, at: q.at, isFinal: q.isFinal }));
+  }
+
+  spawnBoss(typeId, opts = {}) {
     const def = BOSSES[typeId] || BOSSES.andariel;
     const D = this.difficulty || DIFFICULTIES[0];
     const pos = this.spawnPosition(160);
-    const hpMul = 1 + this.bossIndex * 0.06;
+    // 등장 순번 — 대기열로 밀려도 원래 예정 인덱스를 쓴다(체력 배율이 흔들리지 않게)
+    const idx = opts.index !== undefined ? opts.index : this.bossIndex;
+    const hpMul = 1 + idx * 0.06;
     const e = {
       id: ENTITY_ID++,
       typeId: def.id,
@@ -630,11 +731,24 @@ export class Game {
       bob: Math.random() * TAU,
       spawnT: 1.2,
       dead: false,
-      specialTimer: 4.5,
-      isFinal: this.finalPhase || this.bossIndex === this.stage.bossAt.length,
+      bossIndex: idx,
+      isFinal: opts.isFinal !== undefined ? opts.isFinal : this.finalPhase || idx >= (this.stage?.bossAt?.length || 3) - 1,
+      // v2.5 패턴 상태 머신
+      ai: 'chase',
+      aiT: (def.pattern?.gap || 2.5) * 0.6,
+      attackIdx: 0,
+      cur: null,
+      tell: null,
+      dash: null,
+      dashHit: false,
+      vulnMul: 1,
+      moveMul: 1,
     };
     this.enemies.push(e);
     this.boss = e;
+    this.bossKilledT = 0;
+    this.bossSpawnDelay = 0;
+    this.bossStatus = 'arriving';
     this.shake(20, 0.75);
     // 보스 출현 연출 — 1.8초 붉은 경고 배너 + 충격파 링
     this.bossAlert = { t: 0, life: 1.8, name: def.name, title: def.title };
@@ -679,8 +793,12 @@ export class Game {
       const dx = p.x - e.x;
       const dy = p.y - e.y;
       const d = Math.hypot(dx, dy) || 1;
-      const sp = e.speed * (1 - e.slow);
-      if (d > e.r + p.r - 4) {
+      const sp = e.speed * (1 - e.slow) * (e.moveMul === undefined ? 1 : e.moveMul);
+      if (e.dash) {
+        // 보스 돌진 — 진행 방향으로 고속 이동(전조에서 정한 직선)
+        e.x += e.dash.vx * dt;
+        e.y += e.dash.vy * dt;
+      } else if (d > e.r + p.r - 4 && sp > 1) {
         e.x += (dx / d) * sp * dt;
         e.y += (dy / d) * sp * dt;
       }
@@ -745,42 +863,317 @@ export class Game {
     }
   }
 
+  // ---------- 보스 전투 패턴 (전조 → 발동 → 빈틈) ----------
   updateBoss(dt) {
     const b = this.boss;
     if (!b || b.dead) return;
-    b.specialTimer -= dt;
-    if (b.specialTimer <= 0) {
-      b.specialTimer = this.finalPhase ? 3.6 : 4.6;
-      const mode = Math.random();
-      if (mode < 0.55) {
-        // 독/저주 장판 3~4개
-        const n = 2 + Math.floor(Math.random() * 3);
-        for (let i = 0; i < n; i++) {
-          const a = Math.random() * TAU;
-          const r = rand(30, 220);
-          this.telegraphs.push({
-            type: 'poison',
-            x: clamp(this.player.x + Math.cos(a) * r, 30, WORLD.w - 30),
-            y: clamp(this.player.y + Math.sin(a) * r, 30, WORLD.h - 30),
-            radius: rand(58, 84),
-            delay: 1.15,
-            t: 0,
-            dmg: 14 + Math.floor(this.time / 20),
-            color: '#7bff8a',
-          });
-        }
-        Audio.play('meteor');
-      } else {
-        // 부하 소환
-        const ids = this.stage.mobs;
-        for (let i = 0; i < 4; i++) {
-          const a = (i / 4) * TAU;
-          this.spawnMob(pick(ids), { x: b.x + Math.cos(a) * 90, y: b.y + Math.sin(a) * 90 });
-        }
-        Audio.play('warn');
-        this.effects.push({ type: 'ring', x: b.x, y: b.y, t: 0, life: 0.5, color: '#b06bff', from: 20, to: 150 });
+    const pat = b.def.pattern;
+    if (!pat || !pat.attacks || !pat.attacks.length) return;
+    if (b.spawnT > 0) return; // 등장 연출 중에는 공격하지 않는다
+    b.aiT -= dt;
+    if (b.ai === 'chase') {
+      if (b.aiT <= 0) {
+        const atk = pat.attacks[b.attackIdx % pat.attacks.length];
+        b.attackIdx++;
+        this.beginBossAttack(b, atk);
+      }
+      return;
+    }
+    if (b.ai === 'telegraph') {
+      // 전조 중에는 제자리에서 준비한다(플레이어가 보고 피할 수 있게)
+      b.moveMul = 0;
+      b.vulnMul = 1;
+      if (b.aiT <= 0) this.fireBossAttack(b);
+      return;
+    }
+    if (b.ai === 'active') {
+      if (b.cur && b.cur.kind === 'charge') this.updateBossCharge(b, dt);
+      if (b.aiT <= 0) this.beginBossRecover(b);
+      return;
+    }
+    if (b.ai === 'recover') {
+      b.moveMul = 0.35;
+      b.vulnMul = BOSS_RECOVER_VULN;
+      if (b.aiT <= 0) {
+        b.ai = 'chase';
+        b.aiT = (pat.gap || 2.5) * rand(0.85, 1.15);
+        b.cur = null;
+        b.tell = null;
+        b.vulnMul = 1;
+        b.moveMul = 1;
       }
     }
+  }
+
+  beginBossAttack(b, atk) {
+    const p = this.player;
+    const ang = Math.atan2(p.y - b.y, p.x - b.x);
+    b.cur = atk;
+    b.ai = 'telegraph';
+    b.aiT = atk.warn || 0.8;
+    b.moveMul = 0;
+    b.dash = null;
+    b.dashHit = false;
+    b.tgt = { x: p.x, y: p.y, angle: ang };
+    const rgb = hexRgb(atk.color || '#ff8a5c');
+    switch (atk.kind) {
+      case 'charge':
+        b.tell = { kind: 'line', angle: ang, len: atk.len || 600, width: atk.width || 86, color: atk.color || '#ff8a5c', rgb, warn: atk.warn || 0.9 };
+        Audio.play('warn');
+        break;
+      case 'volley':
+        b.tell = { kind: 'fan', angle: ang, arc: atk.spread || 0.6, len: 640, color: atk.color || '#a8b6ff', rgb, warn: atk.warn || 0.85 };
+        break;
+      case 'barrage':
+        b.tell = { kind: 'ring', radius: b.size * 1.5 + 90, color: atk.color || '#ff7a3a', rgb, warn: atk.warn || 0.9 };
+        break;
+      case 'nova':
+        b.tell = { kind: 'ring', radius: (atk.maxR || 320) * 0.82, color: atk.color || '#ff8a45', rgb, warn: atk.warn || 0.8 };
+        break;
+      case 'summon':
+        b.tell = { kind: 'summon', radius: atk.radius || 110, color: atk.color || '#b06bff', rgb, warn: atk.warn || 0.95 };
+        break;
+      case 'zone': {
+        // 전조 원을 공격 전에 깔아 둔다 — 플레이어는 차오르는 원을 보고 빠져나간다
+        const n = atk.count || 3;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU + rand(-0.3, 0.3);
+          const rr = i === 0 ? 0 : rand(60, atk.spread || 200);
+          const x = clamp(p.x + Math.cos(a) * rr, 40, WORLD.w - 40);
+          const y = clamp(p.y + Math.sin(a) * rr, 40, WORLD.h - 40);
+          this.telegraphs.push({
+            type: 'bossZone',
+            x,
+            y,
+            radius: atk.radius || 72,
+            delay: atk.warn || 1.0,
+            t: 0,
+            dmg: b.dmg * (atk.dmgMul || 0.7),
+            dps: atk.hazardDps || 4,
+            hazardLife: atk.hazardLife || 2.2,
+            kindHazard: atk.kindHazard || 'poison',
+            color: atk.color || '#7dff8a',
+            col: rgb,
+            bossId: b.id,
+          });
+        }
+        b.tell = { kind: 'zone', color: atk.color || '#7dff8a', rgb, warn: atk.warn || 1.0 };
+        break;
+      }
+      case 'slam': {
+        this.telegraphs.push({
+          type: 'bossSlam',
+          x: clamp(p.x, 40, WORLD.w - 40),
+          y: clamp(p.y, 40, WORLD.h - 40),
+          radius: atk.radius || 168,
+          delay: atk.warn || 1.1,
+          t: 0,
+          dmg: b.dmg * (atk.dmgMul || 1),
+          color: atk.color || '#ffb15c',
+          col: rgb,
+          bossId: b.id,
+        });
+        b.tell = { kind: 'slam', color: atk.color || '#ffb15c', rgb, warn: atk.warn || 1.1 };
+        Audio.play('warn');
+        break;
+      }
+      default:
+        b.tell = null;
+    }
+  }
+
+  fireBossAttack(b) {
+    const atk = b.cur;
+    if (!atk) return;
+    const p = this.player;
+    const ang = b.tgt ? b.tgt.angle : Math.atan2(p.y - b.y, p.x - b.x);
+    b.ai = 'active';
+    b.aiT = atk.active || 0.15;
+    b.tell = null;
+    switch (atk.kind) {
+      case 'charge': {
+        const sp = atk.speed || 700;
+        b.dash = { vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp };
+        b.dashHit = false;
+        b.moveMul = 0;
+        this.effects.push({ type: 'ring', x: b.x, y: b.y, t: 0, life: 0.42, color: atk.color || '#ff8a5c', from: 18, to: 190 });
+        this.shake(9, 0.35);
+        Audio.play('warn');
+        break;
+      }
+      case 'barrage': {
+        const n = atk.count || 16;
+        const base = Math.random() * TAU;
+        for (let i = 0; i < n; i++) {
+          const a = base + (i / n) * TAU;
+          this.fireEnemyBullet({ x: b.x, y: b.y, angle: a, speed: atk.bulletSpeed || 250, dmg: b.dmg * (atk.dmgMul || 0.5), r: atk.bulletR || 10, color: atk.color || '#ff7a3a', ownerId: b.id });
+        }
+        this.shake(6, 0.3);
+        Audio.play('bolt');
+        break;
+      }
+      case 'volley': {
+        const n = atk.count || 5;
+        const spread = atk.spread || 0.6;
+        for (let i = 0; i < n; i++) {
+          const a = ang + (i - (n - 1) / 2) * (spread / Math.max(1, n - 1));
+          this.fireEnemyBullet({ x: b.x, y: b.y, angle: a, speed: atk.bulletSpeed || 330, dmg: b.dmg * (atk.dmgMul || 0.55), r: atk.bulletR || 9, color: atk.color || '#a8b6ff', ownerId: b.id });
+        }
+        Audio.play('bolt');
+        break;
+      }
+      case 'nova': {
+        const r0 = b.r * 0.85;
+        this.bossRings.push({
+          x: b.x,
+          y: b.y,
+          r: r0,
+          r0,
+          t: 0,
+          speed: atk.speed || 600,
+          maxR: atk.maxR || 320,
+          band: atk.band || 52,
+          dmg: b.dmg * (atk.dmgMul || 0.6),
+          color: atk.color || '#ff8a45',
+          slow: atk.slow || 0,
+          slowDur: atk.slowDur || 1.2,
+          ownerId: b.id,
+          hit: false,
+        });
+        this.shake(10, 0.4);
+        Audio.play('meteor');
+        break;
+      }
+      case 'summon': {
+        const n = atk.count || 4;
+        const mobs = (this.stage && this.stage.mobs) || ['fallen'];
+        const mobId = atk.mob || pick(mobs);
+        const rr = atk.radius || 110;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU + rand(-0.25, 0.25);
+          this.spawnMob(mobId, { x: clamp(b.x + Math.cos(a) * rr, 40, WORLD.w - 40), y: clamp(b.y + Math.sin(a) * rr, 40, WORLD.h - 40) });
+        }
+        this.effects.push({ type: 'ring', x: b.x, y: b.y, t: 0, life: 0.55, color: atk.color || '#b06bff', from: 20, to: 160 });
+        Audio.play('warn');
+        break;
+      }
+      case 'zone':
+      case 'slam': {
+        // 실제 피해는 미리 깔아 둔 전조 원(telegraphs)이 발동 시점에 처리한다
+        this.shake(4, 0.2);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  beginBossRecover(b) {
+    const atk = b.cur;
+    b.ai = 'recover';
+    b.aiT = (atk && atk.recover) || 1.0;
+    b.dash = null;
+    b.moveMul = 0.35;
+    b.vulnMul = BOSS_RECOVER_VULN;
+    this.texts.push({ x: b.x, y: b.y - b.size * 0.62, v: '빈틈', color: '#ffd98a', t: 0, life: 0.9, vy: -34, kind: 'normal' });
+  }
+
+  updateBossCharge(b, dt) {
+    if (!b.dash) return;
+    // 돌진 중 표시용 잔상
+    const p = this.player;
+    if (!b.dashHit && dist2(b.x, b.y, p.x, p.y) < (b.r + p.r + 10) * (b.r + p.r + 10)) {
+      b.dashHit = true;
+      this.hurtPlayer(b.dmg * ((b.cur && b.cur.dmgMul) || 1), b);
+    }
+    if (Math.random() < dt * 30) {
+      this.spawnParticle('dust', b.x + rand(-b.r, b.r), b.y + b.r * 0.4, { vx: rand(-40, 40), vy: rand(-50, -10), r: 7, life: 0.4, color: '#6b5540', a: 0.4 });
+    }
+  }
+
+  // ---------- 적 탄환 / 보스 확산 파동 ----------
+  fireEnemyBullet(spec) {
+    if (this.eBullets.length > 260) return null;
+    const b = {
+      r: 9,
+      life: 3.2,
+      color: '#ff7a3a',
+      ...spec,
+      vx: Math.cos(spec.angle) * spec.speed,
+      vy: Math.sin(spec.angle) * spec.speed,
+      t: 0,
+    };
+    this.eBullets.push(b);
+    return b;
+  }
+
+  updateEnemyBullets(dt) {
+    const p = this.player;
+    for (let i = this.eBullets.length - 1; i >= 0; i--) {
+      const b = this.eBullets[i];
+      if (!b) continue;
+      b.t += dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      let gone = b.t >= b.life || b.x < 0 || b.y < 0 || b.x > WORLD.w || b.y > WORLD.h;
+      if (!gone) {
+        for (const bar of this.barriers) {
+          if (dist2(b.x, b.y, bar.x, bar.y) < (bar.r + b.r) * (bar.r + b.r)) {
+            gone = true;
+            break;
+          }
+        }
+      }
+      if (!gone && p && dist2(b.x, b.y, p.x, p.y) < (b.r + p.r) * (b.r + p.r)) {
+        this.hurtPlayer(b.dmg, b);
+        gone = true;
+      }
+      if (gone) {
+        const idx = this.eBullets.indexOf(b);
+        if (idx >= 0) this.eBullets.splice(idx, 1);
+      }
+    }
+  }
+
+  updateBossRings(dt) {
+    const p = this.player;
+    for (let i = this.bossRings.length - 1; i >= 0; i--) {
+      const rg = this.bossRings[i];
+      if (!rg) continue;
+      rg.t += dt;
+      rg.r = rg.r0 + rg.speed * rg.t;
+      if (!rg.hit && p) {
+        const d = Math.hypot(p.x - rg.x, p.y - rg.y);
+        if (Math.abs(d - rg.r) < rg.band / 2 + p.r) {
+          rg.hit = true;
+          this.hurtPlayer(rg.dmg, rg);
+          if (rg.slow) {
+            p.slowMul = rg.slow;
+            p.slowAuraT = rg.slowDur || 1.2;
+          }
+        }
+      }
+      if (rg.r >= rg.maxR) {
+        const idx = this.bossRings.indexOf(rg);
+        if (idx >= 0) this.bossRings.splice(idx, 1);
+      }
+    }
+  }
+
+  /** 보스 사망/이탈 시 패턴·특수효과·참조를 완전히 정리한다 */
+  clearBossFx(b) {
+    if (!b) return;
+    b.tell = null;
+    b.dash = null;
+    b.cur = null;
+    b.tgt = null;
+    b.vulnMul = 1;
+    b.moveMul = 1;
+    b.ai = 'chase';
+    for (let i = this.telegraphs.length - 1; i >= 0; i--) if (this.telegraphs[i].bossId === b.id) this.telegraphs.splice(i, 1);
+    for (let i = this.eBullets.length - 1; i >= 0; i--) if (this.eBullets[i].ownerId === b.id) this.eBullets.splice(i, 1);
+    for (let i = this.bossRings.length - 1; i >= 0; i--) if (this.bossRings[i].ownerId === b.id) this.bossRings.splice(i, 1);
+    for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].bossId === b.id) this.hazards.splice(i, 1);
   }
 
   // ---------- 범위 판정 헬퍼 (직업 스킬 공용) ----------
@@ -948,6 +1341,8 @@ export class Game {
       crit = true;
       final *= 1.75;
     }
+    // 보스의 빈틈(recovery) 동안에는 더 큰 피해가 들어간다
+    if (e.vulnMul && e.vulnMul !== 1) final *= e.vulnMul;
     final = Math.max(1, Math.round(final));
     const dealt = Math.min(final, Math.max(0, e.hp));
     e.hp -= final;
@@ -1014,15 +1409,31 @@ export class Game {
     this.shake(e.boss ? 18 : e.elite ? 7 : 1.8, e.boss ? 0.7 : 0.12);
 
     if (e.boss) {
+      // 패턴·특수효과·참조 정리 → HUD 체력바도 즉시 사라진다
+      this.clearBossFx(e);
+      if (this.boss === e) this.boss = null;
+      this.bossKilledT = 2.4;
+      this.lastBossKill = { id: e.def.id, name: e.def.name, at: +this.time.toFixed(2) };
+      this.bossLog.push({ e: 'kill', index: e.bossIndex, id: e.def.id, t: +this.time.toFixed(2) });
       this.dropChest(e.x, e.y);
       for (let i = 0; i < 8; i++) this.dropGem(e.x + rand(-50, 50), e.y + rand(-50, 50), 3);
       this.spawnPickup('meat', e.x + rand(-40, 40), e.y + rand(-40, 40));
       Audio.play('chest');
       this.toast(e.def.name + ' 처치!', '전리품을 획득하라', '#ffd98a');
-      const final = this.finalPhase && (e.isFinal || e.def.id === this.stage.final);
+      const final = e.isFinal || (this.finalPhase && e.def.id === this.stage.final);
       if (final) {
+        this.bossQueue.length = 0;
+        this.nextBossNotice = null;
+        this.bossStatus = 'killed';
         Audio.setMusicMode(null);
         this.endRun(true);
+      } else if (this.bossQueue.length) {
+        // 대기 중인 다음 보스를 잠시 뒤에 등장시킨다
+        this.bossSpawnDelay = 2.6;
+        this.nextBossNotice = { t: 1.3, def: this.bossQueue[0].def };
+        this.bossKilledT = 1.0;
+        this.bossStatus = 'killed';
+        Audio.setMusicMode('battle');
       } else {
         Audio.setMusicMode('battle');
       }
@@ -1250,6 +1661,8 @@ export class Game {
   updateTelegraphs(dt) {
     for (let i = this.telegraphs.length - 1; i >= 0; i--) {
       const tg = this.telegraphs[i];
+      // 폭발/보스 사망으로 배열이 도중에 비워질 수 있으므로 항상 실체를 확인한다
+      if (!tg) continue;
       tg.t += dt;
       if (tg.t >= tg.delay) {
         const p = this.player;
@@ -1279,6 +1692,41 @@ export class Game {
           }
           this.cam.shake = Math.min(18, this.cam.shake + 6);
           Audio.play('bolt');
+        } else if (tg.type === 'bossZone' || tg.type === 'bossSlam') {
+          // 보스 장판 / 착지 강타 — 전조 원이 다 차면 터지고 플레이어만 맞는다
+          const isSlam = tg.type === 'bossSlam';
+          this.effects.push({
+            type: isSlam ? 'explosion' : 'poisonBurst',
+            x: tg.x,
+            y: tg.y,
+            t: 0,
+            life: isSlam ? 0.6 : 0.7,
+            color: tg.color || '#ffb15c',
+            radius: tg.radius,
+          });
+          if (dist2(p.x, p.y, tg.x, tg.y) < (tg.radius + p.r) * (tg.radius + p.r)) {
+            this.hurtPlayer(tg.dmg, { x: tg.x, y: tg.y });
+          }
+          if (isSlam) {
+            this.shake(13, 0.45);
+            this.effects.push({ type: 'ring', x: tg.x, y: tg.y, t: 0, life: 0.5, color: tg.color || '#ffb15c', from: 20, to: tg.radius * 1.35 });
+            Audio.play('meteor');
+          } else {
+            this.hazards.push({
+              x: tg.x,
+              y: tg.y,
+              r: tg.radius * 0.86,
+              t: 0,
+              life: tg.hazardLife || 2.2,
+              dps: tg.dps || 4,
+              tick: 0,
+              color: tg.color || '#7dff8a',
+              kind: tg.kindHazard || 'poison',
+              enemySide: true,
+              bossId: tg.bossId,
+            });
+            Audio.play('hit');
+          }
         } else {
           // 독 장판
           this.effects.push({ type: 'poisonBurst', x: tg.x, y: tg.y, t: 0, life: 0.7, color: tg.color, radius: tg.radius });
@@ -1288,7 +1736,8 @@ export class Game {
           this.hazards.push({ x: tg.x, y: tg.y, r: tg.radius * 0.8, t: 0, life: 2.2, dps: 5, tick: 0, color: tg.color });
           Audio.play('hit');
         }
-        this.telegraphs.splice(i, 1);
+        const idx = this.telegraphs.indexOf(tg);
+        if (idx >= 0) this.telegraphs.splice(idx, 1);
       }
     }
   }
@@ -1297,27 +1746,34 @@ export class Game {
     const p = this.player;
     for (let i = this.hazards.length - 1; i >= 0; i--) {
       const hz = this.hazards[i];
+      if (!hz) continue;
       hz.t += dt;
       hz.tick -= dt;
       if (hz.tick <= 0) {
         hz.tick = hz.tickEvery || 0.5;
         const dmg = hz.tickDmg !== undefined ? hz.tickDmg : (hz.dps || 0) * 0.5;
-        for (const e of this.enemies) {
-          if (e.dead) continue;
-          if (dist2(hz.x, hz.y, e.x, e.y) < (hz.r + e.r) * (hz.r + e.r)) {
-            this.damageEnemy(e, dmg, { color: hz.color, tag: 'dot' });
-            if (hz.slow) {
-              e.slow = Math.max(e.slow, hz.slow);
-              e.slowT = Math.max(e.slowT, hz.slowDur || 1.2);
+        // 보스가 깔은 장판은 적을 해치지 않는다(아군 피해 방지)
+        if (!hz.enemySide) {
+          for (const e of this.enemies) {
+            if (e.dead) continue;
+            if (dist2(hz.x, hz.y, e.x, e.y) < (hz.r + e.r) * (hz.r + e.r)) {
+              this.damageEnemy(e, dmg, { color: hz.color, tag: 'dot' });
+              if (hz.slow) {
+                e.slow = Math.max(e.slow, hz.slow);
+                e.slowT = Math.max(e.slowT, hz.slowDur || 1.2);
+              }
+              if (hz.freeze) e.stun = Math.max(e.stun, hz.freeze);
             }
-            if (hz.freeze) e.stun = Math.max(e.stun, hz.freeze);
           }
         }
         if (!hz.friendly && dist2(p.x, p.y, hz.x, hz.y) < (hz.r * 0.8 + p.r) * (hz.r * 0.8 + p.r)) {
           this.hurtPlayer(hz.dps || 4, hz);
         }
       }
-      if (hz.t >= hz.life) this.hazards.splice(i, 1);
+      if (hz.t >= hz.life) {
+        const idx = this.hazards.indexOf(hz);
+        if (idx >= 0) this.hazards.splice(idx, 1);
+      }
     }
   }
 
@@ -1745,6 +2201,7 @@ export class Game {
     if (this.phase === 'dead' || this.phase === 'victory' || this.phase === 'quit') return false;
     this.settled = true;
     this.phase = victory ? 'victory' : 'dead';
+    this.cleanupRunFx();
     Audio.setMusicMode(null);
     if (!victory) Audio.play('die');
     const info = this.runInfo(victory ? 'victory' : 'dead');
@@ -1760,12 +2217,25 @@ export class Game {
     this.settled = true;
     const wasPaused = this.phase;
     this.phase = 'quit';
+    this.cleanupRunFx();
     Audio.setMusicMode(null);
     const info = this.runInfo('quit');
     info.fromPhase = wasPaused;
     this.runSettledInfo = info;
     this.hooks.onEnd?.(info);
     return true;
+  }
+
+  /** 한 판이 끝났거나 나갈 때 — 보스 패턴·탄환·장판 잔여물 정리(결과 화면 뒤에 공격이 남지 않게) */
+  cleanupRunFx() {
+    if (this.boss && !this.boss.dead) this.clearBossFx(this.boss);
+    this.eBullets.length = 0;
+    this.bossRings.length = 0;
+    this.telegraphs.length = 0;
+    for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].bossId !== undefined) this.hazards.splice(i, 1);
+    this.bossQueue.length = 0;
+    this.nextBossNotice = null;
+    this.bossSpawnDelay = 0;
   }
 
   // ---------- 테스트/디버그 ----------
@@ -1791,8 +2261,15 @@ export class Game {
       projectiles: this.projectiles.length,
       weapons: this.wpns.map((w) => ({ id: w.id, lv: w.lv, evo: w.evo })),
       passives: { ...this.passives },
-      boss: this.boss ? { id: this.boss.def.id, hp: Math.round(this.boss.hp), maxHp: Math.round(this.boss.maxHp) } : null,
+      boss: this.boss ? { id: this.boss.def.id, hp: Math.round(this.boss.hp), maxHp: Math.round(this.boss.maxHp), ai: this.boss.ai, attack: this.boss.cur ? this.boss.cur.name : null, vuln: this.boss.vulnMul } : null,
       bossIndex: this.bossIndex,
+      bossStatus: this.bossStatus,
+      bossQueue: this.bossQueueInfo(),
+      bossKills: this.bossLog.filter((x) => x.e === 'kill').length,
+      bossCount: this.enemies.filter((e) => e.boss && !e.dead).length,
+      eBullets: this.eBullets.length,
+      bossRings: this.bossRings.length,
+      bossTelegraphs: this.telegraphs.filter((t) => t.bossId !== undefined).length,
       finalPhase: this.finalPhase,
       bossAlert: this.bossAlert ? +this.bossAlert.t.toFixed(2) : 0,
       shake: +this.cam.shake.toFixed(2),
@@ -1828,6 +2305,14 @@ export class Game {
   debug = {
     addXp: (n) => this.addXp(n),
     spawnBoss: (id) => this.spawnBoss(id || this.stage.bosses[0]),
+    spawnScheduled: (index) => {
+      this.bossIndex = Math.max(this.bossIndex, index + 1);
+      return this.spawnBossEntry(this.makeBossEntry(index));
+    },
+    killBoss: () => {
+      if (this.boss) this.damageEnemy(this.boss, this.boss.hp + 999, { color: '#fff' });
+    },
+    bossLog: () => this.bossLog.map((x) => ({ ...x })),
     setTime: (t) => {
       this.time = t;
     },

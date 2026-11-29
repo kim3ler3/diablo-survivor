@@ -869,12 +869,15 @@ export class Renderer {
     this.drawDust(ctx, game, view);
     this.drawHazards(ctx, game, view);
     this.drawTelegraphs(ctx, game, view);
+    this.drawBossTell(ctx, game);
     this.drawPickups(ctx, game, view);
     this.drawProjectiles(ctx, game, view);
+    this.drawEnemyBullets(ctx, game, view);
     this.drawSkillOrbits(ctx, game);
     this.drawCharacters(ctx, game, view);
     this.drawParticles(ctx, game, view);
     this.drawEffects(ctx, game, view);
+    this.drawBossRings(ctx, game);
     this.drawTexts(ctx, game);
     this.drawBounds(ctx, game, view);
     ctx.restore();
@@ -1200,7 +1203,7 @@ export class Renderer {
     for (const tg of game.telegraphs) {
       if (!this.inView(view, tg.x, tg.y, tg.radius + 40)) continue;
       const k = clamp(tg.t / tg.delay, 0, 1);
-      const col = tg.type === 'meteor' ? '255,120,50' : tg.type === 'fist' ? '255,240,170' : '120,255,140';
+      const col = tg.col || (tg.type === 'meteor' ? '255,120,50' : tg.type === 'fist' ? '255,240,170' : '120,255,140');
       ctx.save();
       ctx.translate(tg.x, tg.y);
       // 바깥 원
@@ -1228,6 +1231,166 @@ export class Renderer {
       ctx.lineTo(tg.radius * 0.32, 0);
       ctx.moveTo(0, -tg.radius * 0.32);
       ctx.lineTo(0, tg.radius * 0.32);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ---------- 보스 전조(텔레그래프) · 빈틈 표시 ----------
+  drawBossTell(ctx, game) {
+    const b = game.boss;
+    if (!b || b.dead) return;
+    // 공격 후 빈틈 — 보스 몸에 금빛 고리가 맥동해 "지금 딜"을 알린다
+    if (b.ai === 'recover') {
+      const k = clamp(1 - b.aiT / ((b.cur && b.cur.recover) || 1), 0, 1);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(255,214,130,${0.35 + Math.sin(this.t * 12) * 0.18})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y + b.size * 0.1, b.r * 1.25, b.r * 0.75, 0, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 0.25 * (1 - k * 0.4);
+      ctx.fillStyle = 'rgba(255,200,110,1)';
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y + b.size * 0.1, b.r * 1.1, b.r * 0.66, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+    const tell = b.tell;
+    if (!tell || b.ai !== 'telegraph' || !b.cur) return;
+    const dur = tell.warn || b.cur.warn || 1;
+    const k = clamp(1 - b.aiT / dur, 0, 1);
+    const rgb = tell.rgb || '255,138,92';
+    const pulse = 0.6 + Math.sin(this.t * 20) * 0.22;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    if (tell.kind === 'line') {
+      const len = tell.len || 600;
+      const wid = tell.width || 86;
+      ctx.rotate(tell.angle);
+      ctx.fillStyle = `rgba(${rgb},0.1)`;
+      ctx.fillRect(b.r * 0.35, -wid / 2, len, wid);
+      // 차오르는 돌진 경로 — 끝까지 차면 돌진
+      ctx.fillStyle = `rgba(${rgb},${0.14 + 0.2 * k})`;
+      ctx.fillRect(b.r * 0.35, -wid / 2, len * k, wid);
+      ctx.strokeStyle = `rgba(${rgb},${pulse})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(b.r * 0.35, -wid / 2, len, wid);
+      // 경로 화살촉
+      const tipX = b.r * 0.35 + len * k;
+      ctx.fillStyle = `rgba(255,240,220,${0.5 + 0.3 * k})`;
+      ctx.beginPath();
+      ctx.moveTo(tipX + 22, 0);
+      ctx.lineTo(tipX - 4, -wid * 0.34);
+      ctx.lineTo(tipX - 4, wid * 0.34);
+      ctx.closePath();
+      ctx.fill();
+    } else if (tell.kind === 'fan') {
+      const arc = tell.arc || 0.6;
+      const len = (tell.len || 640) * (0.4 + 0.6 * k);
+      const a0 = tell.angle - arc / 2;
+      const a1 = tell.angle + arc / 2;
+      ctx.fillStyle = `rgba(${rgb},0.14)`;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, len, a0, a1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${rgb},${pulse})`;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, len, a0, a1);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (tell.kind === 'ring') {
+      const r = tell.radius || 300;
+      ctx.fillStyle = `rgba(${rgb},${0.1 + 0.16 * k})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * k, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${rgb},${pulse})`;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, this.t * 1.2, this.t * 1.2 + TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(255,240,220,${0.35 + 0.35 * k})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (0.96 - 0.06 * k), 0, TAU);
+      ctx.stroke();
+    } else if (tell.kind === 'summon') {
+      const r = tell.radius || 110;
+      ctx.fillStyle = `rgba(${rgb},${0.1 + 0.18 * k})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (0.5 + 0.5 * k), 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${rgb},${pulse})`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([9, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, -this.t * 0.8, -this.t * 0.8 + TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // 소환 문양
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * TAU + this.t * 0.6;
+        ctx.fillStyle = `rgba(${rgb},${0.5 + 0.3 * k})`;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72, 5 + 3 * k, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 적(보스) 탄환
+  drawEnemyBullets(ctx, game, view) {
+    const list = game.eBullets;
+    if (!list || !list.length) return;
+    for (const b of list) {
+      if (!this.inView(view, b.x, b.y, 48)) continue;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.75;
+      ctx.drawImage(glowSprite(b.color, 96), b.x - 26, b.y - 26, 52, 52);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,244,226,0.92)';
+      ctx.beginPath();
+      ctx.arc(b.x - b.r * 0.22, b.y - b.r * 0.22, b.r * 0.45, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // 보스 확산 파동(충격 고리)
+  drawBossRings(ctx, game) {
+    const list = game.bossRings;
+    if (!list || !list.length) return;
+    for (const rg of list) {
+      const a = clamp(1 - rg.r / (rg.maxR * 1.05), 0, 1);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = hexA(rg.color || '#ff8a45', 0.55 * a + 0.2);
+      ctx.lineWidth = rg.band * 0.55;
+      ctx.beginPath();
+      ctx.arc(rg.x, rg.y, rg.r, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = hexA('#fff6e8', 0.5 * a);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(rg.x, rg.y, rg.r, 0, TAU);
       ctx.stroke();
       ctx.restore();
     }
@@ -2339,6 +2502,8 @@ export class Renderer {
       const by = this.h * 0.24;
       bands.push([by - 36, by + 42]);
     }
+    // 하단 보스 체력바(HUD)가 떠 있으면 그 띠에는 피해 숫자를 그리지 않는다
+    if (game.boss && !game.boss.dead) bands.push([this.h - 104, this.h]);
     const edge = 70;
     ctx.save();
     ctx.textAlign = 'center';

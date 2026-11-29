@@ -1,7 +1,23 @@
-# ⚔️ 디아블로 서바이버 (Diablo Survivor) v2.4
+# ⚔️ 디아블로 서바이버 (Diablo Survivor) v2.5
 
 탕탕특공대(뱀파이어 서바이버류) 스타일의 **다크 판타지 로그라이크 서바이버** 웹 게임.
 Vite + Vanilla JS + Canvas 2D + Web Audio API. 외부 음원·폰트 없이 합성 사운드와 기존 SD 일러스트만 사용한다.
+
+## v2.5 변경점 — 보스 대기열·패턴·HUD
+
+- **보스는 한 번에 한 마리**: 60/120/180초 등장 시각은 그대로 두되, 이전 보스가 살아 있으면 새 보스를 **대기열(`bossQueue`)** 에 넣는다. 보스가 처치되면 1.3초 예고(“다음 보스 강림”) 후 2.6초 뒤 대기열의 다음 보스가 나온다. 이미 등장한 인덱스는 다시 소환되지 않는다(`bossSpawned`).
+- **보스 상태 관리**: `대기(waiting) · 등장(arriving) · 전투 중(fighting) · 처치(killed) · 다음 보스 대기(queued)` — `game.bossStatus`, `game.bossQueueInfo()`, `debug.bossLog()`로 확인한다.
+- **보스 6종 패턴 차별화(전조 → 발동 → 빈틈)**: 체력·공격력·이동속도는 v2.4와 동일하고 공격 방식만 달라진다.
+  - 안다리엘 — **역병 장판**(차오르는 원 3개 → 폭발 + 독웅덩이) + **부하 소환**
+  - 듀리엘 — **돌진**(전조 직선 → 고속 돌진 → 긴 후딜) + **냉기 파동**(확산 고리 · 둔화)
+  - 디아블로 — **화염 탄막**(전조 원 → 18발 방사) + **지옥 불길**(확산 고리)
+  - 카우 킹 — **도약 강타**(플레이어 발밑 전조 원 → 대형 폭발) + **카우 소환**
+  - 메피스토 — **증오의 일격**(전조 부채 → 5발 조준 탄) + **번개 표적**(표적 장판)
+  - 바알 — **군세 소환**(죽음군주 5) + **파괴의 일격**(대형 착지 강타)
+- **빈틈(recovery)**: 모든 보스가 공격 뒤 0.85~1.3초 빈틈에 들어가며, 그동안 이동이 느려지고 **받는 피해 1.25배**(금빛 고리 + “빈틈” 표시 + HUD `빈틈 — 지금 공격하라`).
+- **HUD**: 보스 체력바에 **지연 트레일 게이지**(게이지 120%/초 · 트레일 45%/초), 현재 행동 표시(전조 경고 / 발동 / 빈틈), **다음 보스 대기 안내**(보스 바 위 `다음 보스 ○○ 대기`), 처치 시 체력바·패턴·탄환·장판 참조를 즉시 정리.
+- **가독성**: 보스 바가 떠 있는 화면 아래 띠에는 피해 숫자를 그리지 않는다(기존 배너 띠 회피와 같은 규칙).
+- 검증: `scripts/verify-v25-boss.mjs` — 필수 12시나리오 + 보스 6종 패턴 + HUD + **실전 3보스 순차 격파**까지 83개 체크.
 
 ## v2.4 변경점 — 데미지 표시·전투 가독성
 
@@ -104,8 +120,13 @@ src/data.js           영웅·직업별 스킬·패시브·몬스터·보스·�
 src/icons.js          인라인 SVG 아이콘(스킬 20종)
 src/style.css         다크 판타지 UI
 public/assets/        PNG 일러스트 22장 + 5영웅 걷기 시트 5장(1024×256)
-scripts/verify-v21.mjs  v2.1 headless 검증(165개 체크 + 스크린샷)
+scripts/verify-v21.mjs  v2.1 headless 검증(186개 체크 + 스크린샷)
+scripts/verify-v25-boss.mjs v2.5 보스 대기열·패턴·HUD 검증(83개 체크 + 스크린샷)
+scripts/shot-boss-layout-v25.mjs v2.5 보스 HUD 3해상도 겹침 감사(1280·768·390)
+scripts/measure-boss-pattern-v25.mjs v2.5 보스 패턴 추가 후 update() 프레임 비용 측정
 scripts/verify-v24-dmg.mjs v2.4 데미지 표시 검증(종류·병합·상한·3모드·저장·가림)
+scripts/shot-boss-before-v24.mjs v2.4.0 기준 보스 화면 스크린샷(전후 비교용)
+scripts/shot-boss-after-v25.mjs  v2.5 보스 화면 스크린샷(전후 비교용)
 scripts/measure-dmg-battle.mjs v2.4 90초 이후 전투 텍스트/프레임 비용 측정
 scripts/verify-live-v21.mjs 라이브(GitHub Pages) 검증
 scripts/verify-v20.mjs  v2.0 회귀 검증(125개 체크)
@@ -117,8 +138,14 @@ scripts/verify.mjs      v1.0 시절 검증(기록용, v2.0에서는 실패함)
 ## 검증
 
 ```bash
-node scripts/verify-v22.mjs        # v2.2 회귀 127개 체크(현재 2.4에서도 통과)
+node scripts/verify-v25-boss.mjs   # v2.5 보스 12시나리오 + 패턴·HUD 83개 체크 + 스크린샷
+node scripts/verify-v22.mjs        # v2.2 회귀 127개 체크(현재 2.5에서도 통과)
 node scripts/verify-v24-dmg.mjs    # v2.4 데미지 표시 52개 체크 + 스크린샷
+node scripts/shot-layout-v23.mjs   # v2.3 4해상도 레이아웃 감사
+node scripts/shot-boss-before-v24.mjs  # v2.4.0 baseline 스크린샷(워크트리 빌드 필요)
+node scripts/shot-boss-after-v25.mjs   # v2.5 스크린샷
+node scripts/shot-boss-layout-v25.mjs  # 보스 HUD 3해상도 겹침 감사
+node scripts/measure-boss-pattern-v25.mjs  # 보스 패턴 프레임 비용
 node scripts/measure-dmg-battle.mjs --label=after-brief --mode=brief   # 90초 이후 전투 측정
 node scripts/verify-v21.mjs        # v2.1 전체(걷기·배경·타격감 포함) 390×844 / 768×700
 node scripts/verify-live-v21.mjs   # 라이브 https://kim3ler3.github.io/diablo-survivor/ 검증

@@ -1,9 +1,9 @@
 {
   "name": "diablo-survivor",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.5.0",
   "type": "module",
-  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v2.4 데미지 표시·전투 가독성)",
+  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v2.5 보스 대기열·패턴·HUD)",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5241",
     "build": "vite build",
@@ -13,7 +13,9 @@
     "verify:live": "node scripts/verify-live-v22.mjs",
     "verify:live:v20": "node scripts/verify-live.mjs",
     "verify:v21": "node scripts/verify-v21.mjs",
-    "verify:live:v21": "node scripts/verify-live-v21.mjs"
+    "verify:live:v21": "node scripts/verify-live-v21.mjs",
+    "verify:v25": "node scripts/verify-v25-boss.mjs",
+    "verify:v24": "node scripts/verify-v24-dmg.mjs"
   },
   "devDependencies": {
     "vite": "^7.1.3"
