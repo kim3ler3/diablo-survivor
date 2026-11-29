@@ -397,8 +397,10 @@ const liveWalk = await page.evaluate(() => {
     frames.push(g.getSnapshot().player.walkFrame);
   }
   g.player.moveX = 0;
-  g.debug.step(0.3);
-  const idle = g.getSnapshot().player;
+  g.player.moveY = 0;
+  g.phase = 'playing';
+  g.debug.step(0.35);
+  const idle = Object.assign(g.getSnapshot().player, { phase: g.phase });
   r.draw(g, 1 / 60);
   const idleMode = r.lastPlayerMode;
   g.player.moveX = 1;
@@ -427,7 +429,7 @@ const liveWalk = await page.evaluate(() => {
 });
 check('v2.1 걷기 시트 5종(1024×256)', liveWalk.walkSheets === 5 && liveWalk.sheets.every((x) => x.w === 1024 && x.hh === 256), JSON.stringify(liveWalk.sheets));
 check('v2.1 이동 시 걷기·먼지·4프레임', liveWalk.st.moving === true && liveWalk.dust > 0 && JSON.stringify(liveWalk.frames) === '[0,1,2,3]', JSON.stringify({ dust: liveWalk.dust, frames: liveWalk.frames }));
-check('v2.1 정지 시 포트레이트 대기', liveWalk.idle.moving === false && liveWalk.idle.idleTime > 0 && liveWalk.idleMode === 'idle', JSON.stringify({ mode: liveWalk.idleMode, idle: liveWalk.idle.idleTime }));
+check('v2.1 정지 시 포트레이트 대기', liveWalk.idle.moving === false && liveWalk.idle.idleTime > 0 && liveWalk.idleMode === 'idle', JSON.stringify({ mode: liveWalk.idleMode, idle: liveWalk.idle, phase: liveWalk.idle.phase }));
 check('v2.1 걷기 스프라이트 렌더', liveWalk.walkMode.mode === 'walk' && liveWalk.walkMode.frame >= 0, JSON.stringify(liveWalk.walkMode));
 check('v2.1 피격 섬광·파편·크리티컬', liveWalk.hit.hitFlash > 0 && liveWalk.hit.shards >= 4 && liveWalk.hit.crit >= 1, JSON.stringify(liveWalk.hit));
 check('v2.1 화면 흔들림 감쇠', liveWalk.shake.s0 > 15 && liveWalk.shake.s1 < liveWalk.shake.s0, JSON.stringify(liveWalk.shake));
