@@ -9,8 +9,8 @@
     <meta name="theme-color" content="#0a0706" />
     <meta name="description" content="디아블로 서바이버 — 다크 판타지 로그라이크 서바이버" />
     <title>디아블로 서바이버</title>
-    <script type="module" crossorigin src="/diablo-survivor/assets/index-D7jY-9sq.js"></script>
-    <link rel="stylesheet" crossorigin href="/diablo-survivor/assets/index-DSRW81XY.css">
+    <script type="module" crossorigin src="/diablo-survivor/assets/index-w-12KeiB.js"></script>
+    <link rel="stylesheet" crossorigin href="/diablo-survivor/assets/index-CmuyYB9U.css">
   </head>
   <body>
     <div id="app">
@@ -42,6 +42,11 @@
           </div>
         </div>
         <div id="hud-slots" class="hud-slots"></div>
+        <div class="hud-zoom">
+          <button id="btn-zoom-in" class="icon-btn zoom-btn" aria-label="시야 좁히기(확대)">+</button>
+          <span id="hud-zoom-val" class="hud-zoom-val" title="카메라 줌 (기본 50% = 시야 2배)">50%</span>
+          <button id="btn-zoom-out" class="icon-btn zoom-btn" aria-label="시야 넓히기(축소)">−</button>
+        </div>
         <div class="hud-bottom">
           <div class="hud-stat"><span class="hud-stat-k">처치</span><span id="hud-kills" class="hud-stat-v">0</span></div>
           <div class="hud-stat"><span class="hud-stat-k">금화</span><span id="hud-gold" class="hud-stat-v">0</span></div>
@@ -70,12 +75,12 @@
           <div id="home-arsenal" class="home-arsenal"></div>
           <div class="home-steps">
             <div class="step"><b>01</b><span>화면을 드래그해<br/>자유롭게 이동</span></div>
-            <div class="step"><b>02</b><span>무기는 자동으로<br/>악마를 공격</span></div>
+            <div class="step"><b>02</b><span>두 손가락·마우스 휠로<br/>시야를 넓히고 좁힌다</span></div>
             <div class="step"><b>03</b><span>레벨업마다<br/>3지선다 강화</span></div>
           </div>
           <div class="home-foot">
             <p id="home-record" class="home-record"></p>
-            <p class="home-hint">화면을 드래그해 이동 · PC는 <b>WASD</b>/방향키 · 공격은 자동</p>
+            <p class="home-hint">화면을 드래그해 이동 · PC는 <b>WASD</b>/방향키 · 두 손가락·휠로 줌 · 공격은 자동</p>
             <button id="btn-start" class="btn-primary">지옥으로 향하다</button>
           </div>
         </div>
