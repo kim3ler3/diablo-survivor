@@ -580,7 +580,188 @@ await sleep(500);
 await layoutReport('390×844 플레이');
 await shot('play-390x844');
 
-// ---------- 14. 콘솔 ----------
+// ---------- 14. 연속 플레이 gemCount (판이 바뀌어도 보석 카운트가 새지 않는지) ----------
+// 2단계에서 고친 버그의 회귀 테스트.
+// reset()이 gemCount를 0으로 되돌리지 않으면, 1번째 판에서 쌓인 카운트가 2번째 판으로 넘어가
+// 보석이 80개 미만인데도 dropGem()의 '80개 상한 병합' 경로로 들어가 보석이 1개로 뭉친다.
+const gemRunStart = async () => {
+  await js(() => {
+    window.__ds.ui.setDifficulty('easy');
+    window.__ds.ui.selectHero('amazon');
+    window.__ds.game.phase = 'menu';
+    window.__ds.ui.startGame('forest');
+  });
+  await sleep(340);
+  await ensurePlaying();
+  await js(() => window.__ds.game.debug.god());
+};
+const gemInfo = () =>
+  js(() => {
+    const g = window.__ds.game;
+    return {
+      phase: g.phase,
+      gemCount: g.gemCount === undefined ? null : g.gemCount,
+      gems: g.pickups.filter((x) => x.type === 'gem').length,
+      xp: g.player ? g.player.xp : null,
+      level: g.player ? g.player.level : null,
+      settled: g.settled,
+    };
+  });
+
+// (1) 1번째 판 시작
+await gemRunStart();
+const gemRun1 = await gemInfo();
+check('연속플레이 1단계 — 1번째 판 시작', gemRun1.phase === 'playing', JSON.stringify(gemRun1));
+check('연속플레이 1단계 — 새 판 gemCount = 0', gemRun1.gemCount === 0, `gemCount ${gemRun1.gemCount}`);
+check('연속플레이 1단계 — gemCount = 실제 보석 수', gemRun1.gemCount === gemRun1.gems, `gemCount ${gemRun1.gemCount} / gems ${gemRun1.gems}`);
+
+// (2) 보석 생성 — 플레이어 반경 78px 밖 격자에 85개를 떨어뜨려 80개 상한 병합까지 확인
+const gemSpawn = await js(() => {
+  const g = window.__ds.game;
+  g.phase = 'paused'; // 프레임 루프가 상태를 바꾸지 않게 잠시 고정
+  for (let iy = 0; iy < 8; iy++) {
+    for (let ix = 0; ix < 10; ix++) g.dropGem(205 + ix * 260, 205 + iy * 270, 5);
+  }
+  const after80 = g.pickups.filter((x) => x.type === 'gem').length;
+  const count80 = g.gemCount;
+  // 80개를 넘긴 5개는 새 보석이 아니라 가장 가까운 보석에 병합되어야 한다
+  for (let i = 0; i < 5; i++) g.dropGem(205 + (i % 2) * 5, 205 + (i % 2) * 5, 5);
+  const gems85 = g.pickups.filter((x) => x.type === 'gem');
+  const out = { after80, count80, after85: gems85.length, count85: g.gemCount, xpMax: Math.max(...gems85.map((x) => x.xp)) };
+  g.phase = 'playing';
+  return out;
+});
+check('연속플레이 2단계 — 보석 80개까지 개별 생성', gemSpawn.after80 === 80 && gemSpawn.count80 === 80, JSON.stringify(gemSpawn));
+check('연속플레이 2단계 — 80개 초과분은 기존 보석에 병합(개수 유지·경험치 합산, 상한 20)', gemSpawn.after85 === 80 && gemSpawn.count85 === 80 && gemSpawn.xpMax > 5 && gemSpawn.xpMax <= 20, JSON.stringify(gemSpawn));
+await shot('gems-80-cap');
+
+// (3) 80개 상태에서의 병합 + 보석 획득(경험치)
+const gemPick = await js(() => {
+  const g = window.__ds.game;
+  // 80개 상한 상태에서 보석 하나에 겹쳐 떨어뜨리면 새 보석 없이 가장 가까운(그) 보석에 병합된다
+  const gemsFull = g.pickups.filter((x) => x.type === 'gem');
+  const n0 = gemsFull.length;
+  let merged = { gems: n0, xp0: null, xp1: null, same: false, skipped: true };
+  if (gemsFull.length) {
+    const mergeTarget = gemsFull.find((x) => x.xp < 20) || gemsFull[0];
+    const xp0 = mergeTarget.xp;
+    g.dropGem(mergeTarget.x, mergeTarget.y, 5);
+    merged = { gems: g.pickups.filter((x) => x.type === 'gem').length, xp0, xp1: mergeTarget.xp, same: g.pickups.includes(mergeTarget) };
+  }
+  // 보석 획득 → 경험치
+  g.player.xp = 0;
+  g.player.xpNext = 1000; // 레벨업 팝업이 끼어들지 않게
+  const gems = g.pickups.filter((x) => x.type === 'gem');
+  const target = gems.find((x) => x.xp === 5) || gems[0];
+  const xpGain = target.xp;
+  const before = { gems: gems.length, gemCount: g.gemCount };
+  g.player.x = target.x;
+  g.player.y = target.y;
+  g.debug.step(0.25);
+  const after = { gems: g.pickups.filter((x) => x.type === 'gem').length, gemCount: g.gemCount, xp: g.player.xp };
+  return { before, xpGain, after, merged, n0 };
+});
+check('연속플레이 3단계 — 보석 획득 시 경험치 증가', gemPick.after.xp === gemPick.xpGain && gemPick.xpGain > 0, JSON.stringify(gemPick));
+check('연속플레이 3단계 — 획득 시 보석·gemCount 동시 감소', gemPick.after.gems === gemPick.before.gems - 1 && gemPick.after.gemCount === gemPick.before.gemCount - 1, JSON.stringify(gemPick));
+check('연속플레이 3단계 — 80개 상태 추가 드롭은 기존 보석에 병합(새 보석 0)', gemPick.merged.gems === gemPick.n0 && gemPick.merged.same && gemPick.merged.xp1 === Math.min(20, gemPick.merged.xp0 + 5), JSON.stringify(gemPick.merged));
+const gBeforeEnd = await gemInfo();
+
+// (4) 게임 종료 — 중도 나가기로 정산하고 판을 끝낸다
+await js(() => window.__ds.game.debug.quit());
+await sleep(320);
+const gemEnd = await gemInfo();
+check('연속플레이 4단계 — 게임 종료(RETREAT 정산)', gemEnd.settled === true && gemEnd.phase !== 'playing', JSON.stringify(gemEnd));
+check('연속플레이 4단계 — 종료 시점 gemCount가 남은 보석 수와 일치', gemEnd.gemCount === gemEnd.gems, `gemCount ${gemEnd.gemCount} / gems ${gemEnd.gems} (종료 직전 ${gBeforeEnd.gemCount})`);
+await shot('over-after-gems');
+
+// (5) 다시 게임 시작 — 2번째 판
+await js(() => document.querySelector('#btn-retry').click());
+await sleep(360);
+await ensurePlaying();
+await js(() => window.__ds.game.debug.god());
+const gemRun2 = await gemInfo();
+const leftover = gBeforeEnd.gemCount;
+check('연속플레이 5단계 — 2번째 판 시작', gemRun2.phase === 'playing', JSON.stringify(gemRun2));
+check('연속플레이 5단계 — 2번째 판 gemCount = 0 (1번째 판 카운트 이월 없음)', gemRun2.gemCount === 0 && gemRun2.gems === 0, `2번째 판 gemCount ${gemRun2.gemCount} / 1번째 판 종료 시 ${leftover}`);
+
+// (6) 2번째 판 보석 5개 — 1개로 뭉치지 않고 개별 생성되는지
+const gemDrop2 = await js(() => {
+  const g = window.__ds.game;
+  g.phase = 'paused';
+  const spots = [
+    [620, 520],
+    [920, 520],
+    [1220, 520],
+    [1520, 520],
+    [1820, 520],
+  ];
+  for (const [x, y] of spots) g.dropGem(x, y, 3);
+  const gems = g.pickups.filter((x) => x.type === 'gem');
+  const out = { gems: gems.length, gemCount: g.gemCount, xps: gems.map((x) => x.xp), xs: gems.map((x) => Math.round(x.x)) };
+  g.phase = 'playing';
+  return out;
+});
+check('연속플레이 6단계 — 2번째 판 보석 5개가 개별 드롭(1개 병합 아님)', gemDrop2.gems === 5 && gemDrop2.gemCount === 5, JSON.stringify(gemDrop2));
+check('연속플레이 6단계 — 각 보석 경험치가 개별 유지(3씩)', gemDrop2.xps.length === 5 && gemDrop2.xps.every((v) => v === 3), JSON.stringify(gemDrop2.xps));
+await shot('gems-run2-5');
+
+// (7) 2번째 판 경험치 획득 정상
+const gemXp2 = await js(() => {
+  const g = window.__ds.game;
+  g.player.xp = 0;
+  g.player.xpNext = 1000;
+  const target = g.pickups.filter((x) => x.type === 'gem')[0];
+  const xpGain = target.xp;
+  g.player.x = target.x;
+  g.player.y = target.y;
+  g.debug.step(0.25);
+  return { xpGain, xp: g.player.xp, gems: g.pickups.filter((x) => x.type === 'gem').length, gemCount: g.gemCount };
+});
+check('연속플레이 7단계 — 2번째 판 경험치 획득', gemXp2.xp === gemXp2.xpGain, JSON.stringify(gemXp2));
+check('연속플레이 7단계 — 획득 후 보석·gemCount 일치', gemXp2.gems === 4 && gemXp2.gemCount === 4, JSON.stringify(gemXp2));
+
+// (8) 3번째 판 — 같은 흐름이 반복돼도 정상
+await js(() => window.__ds.game.debug.quit());
+await sleep(320);
+await js(() => document.querySelector('#btn-retry').click());
+await sleep(360);
+await ensurePlaying();
+await js(() => window.__ds.game.debug.god());
+const gemRun3 = await gemInfo();
+await js(() => {
+  const g = window.__ds.game;
+  g.phase = 'paused';
+  for (const [x, y] of [
+    [700, 600],
+    [1000, 600],
+    [1300, 600],
+    [1600, 600],
+    [1900, 600],
+  ])
+    g.dropGem(x, y, 3);
+  g.phase = 'playing';
+});
+const gemDrop3 = await js(() => {
+  const g = window.__ds.game;
+  const gems = g.pickups.filter((x) => x.type === 'gem');
+  return { gems: gems.length, gemCount: g.gemCount, xps: gems.map((x) => x.xp) };
+});
+const gemXp3 = await js(() => {
+  const g = window.__ds.game;
+  g.player.xp = 0;
+  g.player.xpNext = 1000;
+  const target = g.pickups.filter((x) => x.type === 'gem')[0];
+  const xpGain = target.xp;
+  g.player.x = target.x;
+  g.player.y = target.y;
+  g.debug.step(0.25);
+  return { xpGain, xp: g.player.xp, gems: g.pickups.filter((x) => x.type === 'gem').length, gemCount: g.gemCount };
+});
+check('연속플레이 8단계 — 3번째 판 gemCount = 0 · 보석 5개 개별 드롭', gemRun3.gemCount === 0 && gemDrop3.gems === 5 && gemDrop3.gemCount === 5, JSON.stringify({ start: gemRun3, r3: gemDrop3 }));
+check('연속플레이 8단계 — 3번째 판 경험치 획득 정상', gemXp3.xp === gemXp3.xpGain && gemXp3.gems === 4 && gemXp3.gemCount === 4, JSON.stringify(gemXp3));
+await shot('gems-run3');
+
+// ---------- 15. 콘솔 ----------
 // 페이지 이동/리로드로 취소된 요청(ERR_ABORTED)은 하네스 사정이므로 제외한다
 const errs = logs.filter((l) => (l.startsWith('[error]') || l.startsWith('[pageerror]') || l.startsWith('[reqfail]')) && !l.includes('net::ERR_ABORTED'));
 const warns = logs.filter((l) => l.startsWith('[warning]'));

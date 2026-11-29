@@ -88,6 +88,9 @@ export class Game {
     this.boss = null;
     this.gemCombo = 0;
     this.comboTimer = 0;
+    // 보석 수 카운터 — pickups를 비우므로 반드시 함께 0으로 되돌린다.
+    // (새 판에 이전 판 카운트가 남으면 80개 미만인데도 dropGem()의 병합 경로로 들어가 보석이 뭉친다)
+    this.gemCount = 0;
     this.banner = null;
     this.bossAlert = null;
     this.cam.shake = 0;
@@ -1256,8 +1259,12 @@ export class Game {
       t: 0,
       bob: Math.random() * TAU,
     });
-    // 치트 방지: 픽업 상한
-    if (this.pickups.length > 520) this.pickups.splice(0, this.pickups.length - 520);
+    // 치트 방지: 픽업 상한 — 잘려 나간 보석만큼 gemCount도 줄여 실제 보석 수와 어긋나지 않게 한다
+    if (this.pickups.length > 520) {
+      const removed = this.pickups.splice(0, this.pickups.length - 520);
+      const gemsRemoved = removed.filter((p) => p.type === 'gem').length;
+      if (gemsRemoved) this.gemCount = Math.max(0, (this.gemCount || 0) - gemsRemoved);
+    }
   }
 
   dropChest(x, y) {
