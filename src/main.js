@@ -16,6 +16,14 @@ const asset = (p) => BASE + p;
 
 // v2.2 — 배속 순환 (최대 3배속)
 const SPEEDS = [1, 1.5, 2, 3];
+// v2.4 — 데미지 표시 모드 (전체 · 간략 · 끄기), localStorage에 저장
+const DMG_KEY = 'diablo-survivor-dmg-mode';
+const DMG_MODES = ['full', 'brief', 'off'];
+const DMG_DESC = {
+  full: '모든 피해를 그대로 표시 (상한만 적용)',
+  brief: '중요 피해 강조 · 반복 피해 병합',
+  off: '숫자를 만들지 않아 가장 가볍다',
+};
 const fmtSpeed = (v) => `${v}x`;
 const fmtGold = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
 const escapeHtml = (s) =>
@@ -407,6 +415,37 @@ function renderStages() {
   $('#stage-list').querySelectorAll('.stage-card').forEach((el) => {
     el.addEventListener('click', () => startGame(el.dataset.stage));
   });
+}
+
+// ---------- 데미지 표시 설정 ----------
+function loadDmgMode() {
+  try {
+    const v = localStorage.getItem(DMG_KEY);
+    if (DMG_MODES.includes(v)) return v;
+  } catch {}
+  return 'brief';
+}
+
+function syncDmgMode() {
+  const mode = game.dmgMode;
+  document.querySelectorAll('#dmg-mode-btns .dmg-mode-btn').forEach((el) => {
+    const on = el.dataset.mode === mode;
+    el.classList.toggle('sel', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const desc = $('#dmg-mode-desc');
+  if (desc) desc.textContent = DMG_DESC[mode] || '';
+}
+
+function setDamageMode(mode) {
+  if (!DMG_MODES.includes(mode)) return game.dmgMode;
+  game.setDamageMode(mode);
+  try {
+    localStorage.setItem(DMG_KEY, mode);
+  } catch {}
+  syncDmgMode();
+  Audio.play('click');
+  return game.dmgMode;
 }
 
 // ---------- 화면 전환 ----------
@@ -830,6 +869,7 @@ function doPause() {
     <div><span>금화</span><b>${game.gold}</b></div>
     <div class="wide"><span>진행도</span><b>${pct}% · 나가면 +${pct}금전</b></div>`;
   $('#modal-pause').classList.remove('hidden');
+  syncDmgMode();
 }
 function doResume() {
   game.resume();
@@ -848,6 +888,9 @@ $('#btn-stage-back').addEventListener('click', () => {
 });
 $('#btn-pause').addEventListener('click', doPause);
 $('#btn-resume').addEventListener('click', doResume);
+document.querySelectorAll('#dmg-mode-btns .dmg-mode-btn').forEach((el) => {
+  el.addEventListener('click', () => setDamageMode(el.dataset.mode));
+});
 $('#btn-quit').addEventListener('click', () => {
   hideModal('#modal-pause');
   // 중도 나가기도 그때까지의 진행도만큼 정산한다 (결과 창으로 확인)
@@ -961,6 +1004,8 @@ function loop(ts) {
 // ---------- 부트 ----------
 async function boot() {
   bindGameHooks();
+  game.setDamageMode(loadDmgMode());
+  syncDmgMode();
   Account.init();
   Account.subscribe(() => renderAccount());
   fit();
@@ -1012,6 +1057,8 @@ async function boot() {
         if (game.player) updateHud(true);
         return game.speed;
       },
+      setDamageMode: (m) => setDamageMode(m),
+      damageMode: () => game.dmgMode,
       syncHud: () => {
         hudSign = '';
         if (game.player) updateHud(true);
@@ -1045,7 +1092,7 @@ async function boot() {
     walkFrames: 4,
     state: () => game.getSnapshot(),
     accountState: () => Account.state(),
-    version: '2.2.0',
+    version: '2.4.0',
     zoom: {
       get: () => game.zoom,
       target: () => game.zoomTarget,

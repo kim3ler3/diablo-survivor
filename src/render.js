@@ -2321,48 +2321,117 @@ export class Renderer {
   }
 
   drawTexts(ctx, game) {
+    const list = game.texts;
+    if (!list || !list.length) return;
     const zoom = game.zoom || 1;
     const inv = Math.min(2.4, Math.max(1, 1 / zoom));
     const camX = game.cam.x;
     const camY = game.cam.y;
     const vw = game.viewW || this.w;
     const vh = game.viewH || this.h;
+    // 보스 경고·등장/처치 배너가 떠 있는 화면 띠에는 피해 숫자를 그리지 않는다(중요 UI 가림 방지)
+    const bands = [];
+    if (game.bossAlert) {
+      const cy = Math.max(86, this.h * 0.155);
+      bands.push([cy - 64, cy + 60]);
+    }
+    if (game.banner) {
+      const by = this.h * 0.24;
+      bands.push([by - 36, by + 42]);
+    }
+    const edge = 70;
     ctx.save();
     ctx.textAlign = 'center';
-    for (const t of game.texts) {
-      if (t.x < camX - 60 || t.x > camX + vw + 60 || t.y < camY - 60 || t.y > camY + vh + 60) continue;
-      const k = clamp(t.t / t.life, 0, 1);
-      const a = k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25;
-      const crit = !!t.crit;
-      // 튀어 오르는 팝 — 생성 직후 크게 벌어졌다가 제자리로
-      const pop = crit ? 1 + Math.max(0, 0.4 - k * 1.5) : 1 + Math.max(0, 0.14 - k * 0.8);
-      const size = (crit ? 31 : 17) * inv * pop;
-      ctx.globalAlpha = clamp(a, 0, 1);
-      ctx.font = `${crit ? 900 : 800} ${size}px "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif`;
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = (crit ? 6.2 : 4) * Math.min(1.6, inv);
-      ctx.strokeStyle = crit ? 'rgba(46,14,0,0.92)' : 'rgba(0,0,0,0.85)';
-      ctx.strokeText(t.v, t.x, t.y);
-      if (crit) {
-        const g = ctx.createLinearGradient(0, t.y - size * 0.8, 0, t.y + size * 0.2);
-        g.addColorStop(0, '#fffbd2');
-        g.addColorStop(0.42, '#ffd23f');
-        g.addColorStop(1, '#ff7a14');
-        ctx.fillStyle = g;
-        ctx.shadowColor = 'rgba(255,140,30,0.95)';
-        ctx.shadowBlur = 14 * Math.min(1.6, inv);
-        ctx.fillText(t.v, t.x, t.y);
+    ctx.lineJoin = 'round';
+    // 일반 → 치명타 → 강력 스킬 → 보스 피해 순으로 그려 중요한 숫자가 위에 남는다
+    for (const pass of ['normal', 'crit', 'heavy', 'boss']) {
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        const kind = t.kind || (t.crit ? 'crit' : 'normal');
+        if (kind !== pass) continue;
+        if (t.x < camX - edge || t.x > camX + vw + edge || t.y < camY - edge || t.y > camY + vh + edge) continue;
+        const sy = (t.y - camY) * zoom;
+        let hidden = false;
+        for (const b of bands) {
+          if (sy > b[0] && sy < b[1]) {
+            hidden = true;
+            break;
+          }
+        }
+        if (hidden) continue;
+        const k = clamp(t.t / t.life, 0, 1);
+        const a = k < 0.72 ? 1 : 1 - (k - 0.72) / 0.28;
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = clamp(a, 0, 1);
+        if (kind === 'normal') {
+          const pop = 1 + Math.max(0, 0.16 - k * 1.0);
+          const size = 15.5 * inv * pop;
+          ctx.font = `800 ${size}px "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif`;
+          ctx.lineWidth = 3.4 * Math.min(1.6, inv);
+          ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+          ctx.strokeText(t.v, t.x, t.y);
+          ctx.fillStyle = t.color || '#fff1d6';
+          ctx.fillText(t.v, t.x, t.y);
+          continue;
+        }
+        if (kind === 'crit') {
+          const pop = 1 + Math.max(0, 0.4 - k * 1.5);
+          const size = 31 * inv * pop;
+          ctx.font = `900 ${size}px "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif`;
+          ctx.lineWidth = 6.2 * Math.min(1.6, inv);
+          ctx.strokeStyle = 'rgba(46,14,0,0.92)';
+          ctx.strokeText(t.v, t.x, t.y);
+          const g = ctx.createLinearGradient(0, t.y - size * 0.8, 0, t.y + size * 0.2);
+          g.addColorStop(0, '#fffbd2');
+          g.addColorStop(0.42, '#ffd23f');
+          g.addColorStop(1, '#ff7a14');
+          ctx.fillStyle = g;
+          ctx.shadowColor = 'rgba(255,140,30,0.95)';
+          ctx.shadowBlur = 14 * Math.min(1.6, inv);
+          ctx.fillText(t.v, t.x, t.y);
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = clamp(a, 0, 1) * 0.55;
+          ctx.fillStyle = '#fffdf0';
+          ctx.fillText(t.v, t.x, t.y - 1.6);
+          continue;
+        }
+        if (kind === 'heavy') {
+          // 강력한 스킬 — 스킬 색 광채 + 흰 코어(치명타 금색과 구분)
+          const pop = 1 + Math.max(0, 0.3 - k * 1.2);
+          const size = 26 * inv * pop;
+          const c = t.color || '#ffd08a';
+          ctx.font = `900 ${size}px "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif`;
+          // 스킬 색 두꺼운 광채 위에 흰 코어 — 금색 그라디언트 치명타와 확실히 갈린다
+          ctx.lineWidth = 10 * Math.min(1.6, inv);
+          ctx.strokeStyle = hexA(c, 0.62);
+          ctx.strokeText(t.v, t.x, t.y);
+          ctx.lineWidth = 2.6 * Math.min(1.6, inv);
+          ctx.strokeStyle = 'rgba(22,6,0,0.9)';
+          ctx.strokeText(t.v, t.x, t.y);
+          ctx.fillStyle = '#fffdf2';
+          ctx.fillText(t.v, t.x, t.y);
+          ctx.globalAlpha = clamp(a, 0, 1) * 0.3;
+          ctx.fillStyle = c;
+          ctx.fillText(t.v, t.x, t.y);
+          continue;
+        }
+        // 보스에게 가한 피해 — 보랏빛 다이아 표식 + 밝은 숫자
+        const pop = 1 + Math.max(0, 0.26 - k * 1.1);
+        const size = (t.crit ? 25 : 21) * inv * pop;
+        ctx.font = `900 ${size}px "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif`;
+        const label = '◆ ' + t.v;
+        ctx.lineWidth = 5 * Math.min(1.6, inv);
+        ctx.strokeStyle = 'rgba(30,4,40,0.94)';
+        ctx.strokeText(label, t.x, t.y);
+        const bg = ctx.createLinearGradient(0, t.y - size * 0.8, 0, t.y + size * 0.2);
+        bg.addColorStop(0, '#fff4ff');
+        bg.addColorStop(0.5, '#f0b8ff');
+        bg.addColorStop(1, '#b06bff');
+        ctx.fillStyle = bg;
+        ctx.shadowColor = 'rgba(190,110,255,0.95)';
+        ctx.shadowBlur = 12 * Math.min(1.6, inv);
+        ctx.fillText(label, t.x, t.y);
         ctx.shadowBlur = 0;
-        // 위쪽 하이라이트 한 줄
-        ctx.globalAlpha = clamp(a, 0, 1) * 0.55;
-        ctx.fillStyle = '#fffdf0';
-        ctx.fillText(t.v, t.x, t.y - 1.6);
-      } else {
-        ctx.fillStyle = t.color;
-        ctx.fillText(t.v, t.x, t.y);
-        ctx.globalAlpha = clamp(a, 0, 1) * 0.45;
-        ctx.fillStyle = '#fff';
-        ctx.fillText(t.v, t.x, t.y - 1);
       }
     }
     ctx.restore();

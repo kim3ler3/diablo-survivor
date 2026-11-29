@@ -119,7 +119,7 @@ function fireWhirlwind(game, wpn, s, def, dt) {
     if (wpn.shockT <= 0) {
       wpn.shockT = s.shockwave;
       const r = s.radius + 50;
-      game.areaDamage(p.x, p.y, r, s.dmg * s.shockDmg, { color: def.evo.color, knock: 60, critChance: 0.15 });
+      game.areaDamage(p.x, p.y, r, s.dmg * s.shockDmg, { color: def.evo.color, knock: 60, critChance: 0.15, heavy: true });
       game.effects.push({ type: 'shockRing', x: p.x, y: p.y, t: 0, life: 0.5, color: def.evo.color, from: 20, to: r });
       game.shake?.(7, 0.28);
     }
@@ -180,7 +180,7 @@ function fireBlessedHammer(game, wpn, s, def, dt) {
       wpn.novaT = s.nova;
       const R = s.radius + 90;
       game.effects.push({ type: 'holyRing', x: p.x, y: p.y, t: 0, life: 0.6, color: def.evo.color, radius: R });
-      game.areaDamage(p.x, p.y, R, s.dmg * 0.6, { color: def.evo.color, knock: 30 });
+      game.areaDamage(p.x, p.y, R, s.dmg * 0.6, { color: def.evo.color, knock: 30, heavy: true });
       Audio.play('hammer');
     }
   }
@@ -424,7 +424,7 @@ export function updateWeapon(game, wpn, dt) {
           if (!cur) break;
           hit.add(cur.id);
           pts.push({ x: cur.x, y: cur.y - cur.size * 0.3 });
-          game.damageEnemy(cur, dmg, { color: def.color, critChance: 0.08, knock: 6 });
+          game.damageEnemy(cur, dmg, { color: def.color, critChance: 0.08, knock: 6, tag: 'chain' });
           if (s.stun) cur.stun = Math.max(cur.stun, s.stun);
           dmg *= 0.9;
           const next = nearestEnemies(game, cur.x, cur.y, s.jump, 4, hit).filter((e) => !hit.has(e.id));
@@ -521,7 +521,7 @@ export function updateWeapon(game, wpn, dt) {
     }
 
     case 'warCry': {
-      game.areaDamage(p.x, p.y, s.radius, s.dmg, { color: def.color, knock: s.knock, stun: s.stun, critChance: 0.1 });
+      game.areaDamage(p.x, p.y, s.radius, s.dmg, { color: def.color, knock: s.knock, stun: s.stun, critChance: 0.1, heavy: true });
       game.effects.push({ type: 'shockRing', x: p.x, y: p.y, t: 0, life: 0.6, color: def.color, from: 20, to: s.radius });
       game.effects.push({ type: 'warcry', x: p.x, y: p.y, t: 0, life: 0.5, color: def.color, radius: s.radius });
       game.shake?.(10, 0.42);
@@ -583,7 +583,7 @@ export function updateWeapon(game, wpn, dt) {
 
     case 'holyShock': {
       const R = s.radius;
-      const hits = game.areaDamage(p.x, p.y, R, s.dmg, { color: def.color, stun: s.stun, critChance: 0.1, knock: 8 });
+      const hits = game.areaDamage(p.x, p.y, R, s.dmg, { color: def.color, stun: s.stun, critChance: 0.1, knock: 8, heavy: true });
       game.effects.push({ type: 'shockRing', x: p.x, y: p.y, t: 0, life: 0.45, color: def.color, from: 14, to: R });
       const arcs = nearestEnemies(game, p.x, p.y, R, Math.round(s.arcs || 4));
       for (const e of arcs) {

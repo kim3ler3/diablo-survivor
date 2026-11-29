@@ -10,6 +10,13 @@ const randInt = (a, b) => Math.floor(rand(a, b + 1));
 const dist2 = (ax, ay, bx, by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+// ---------- 데미지 텍스트 표시 규칙 (v2.4) ----------
+// 모드: full(전체) · brief(간략, 기본) · off(표시 끄기)
+const DMG_MODES = ['full', 'brief', 'off'];
+const DMG_CAP = { full: 96, brief: 44 };
+// 같은 대상에게 짧은 시간 안에 다시 들어온 일반 피해는 새 객체 대신 기존 숫자에 더한다(game time 기준)
+const DMG_MERGE = { normal: 0.26, dot: 0.62, chain: 0.3 };
+
 let ENTITY_ID = 1;
 
 export class Game {
@@ -34,6 +41,10 @@ export class Game {
     this.difficulty = difficultyById(DEFAULT_DIFFICULTY);
     // 영구 강화 (계정) — 공·방·체 각 0~100강, 1강당 +1%. reset()은 건드리지 않는다.
     this.perm = { atk: 0, def: 0, hp: 0 };
+    // 데미지 표시 모드 — reset()으로 지워지지 않는다(설정은 판과 무관)
+    this.dmgMode = 'brief';
+    this.textIndex = new Map();
+    this.dmgStats = { events: 0, created: 0, merged: 0, trimmed: 0, suppressed: 0 };
     // 한 판 정산 가드 — 승리·패배·중도 나가기 어느 경로든 정산은 한 번만
     this.settled = false;
     this.runSettledInfo = null;
@@ -71,6 +82,7 @@ export class Game {
     this.corpses = [];
     this.zoom = this.zoomTarget;
     this.texts = [];
+    if (this.textIndex) this.textIndex.clear();
     this.wpns = [];
     this.passives = {};
     this.levelQueue = 0;
@@ -652,7 +664,7 @@ export class Game {
         e.poisonTick = (e.poisonTick || 0) - dt;
         if (e.poisonTick <= 0) {
           e.poisonTick = 0.5;
-          this.damageEnemy(e, (e.poisonDps || 0) * 0.5, { color: '#8de08a' });
+          this.damageEnemy(e, (e.poisonDps || 0) * 0.5, { color: '#8de08a', tag: 'dot' });
           if (e.dead) continue;
         }
       }
@@ -826,6 +838,108 @@ export class Game {
   }
 
   // ---------- 데미지 ----------
+  /** 데미지 표시 모드 — 'full' | 'brief' | 'off' (표시만 바뀌고 피해 계산은 그대로) */
+  setDamageMode(mode) {
+    if (!DMG_MODES.includes(mode)) return this.dmgMode;
+    this.dmgMode = mode;
+    if (mode === 'off') this.texts.length = 0;
+    this.textIndex.clear();
+    return this.dmgMode;
+  }
+
+  /** 상한을 넘은 텍스트 정리 — 일반부터 지워 치명타·강력 스킬·보스 피해를 남긴다 */
+  trimDamageTexts(limit, keep) {
+    let guard = 0;
+    while (this.texts.length > limit && guard++ < 200) {
+      let idx = -1;
+      for (const k of ['normal', 'crit', 'heavy', 'boss']) {
+        idx = this.texts.findIndex((t) => (t.kind || 'normal') === k && t !== keep);
+        if (idx >= 0) break;
+      }
+      if (idx < 0) break;
+      const gone = this.texts.splice(idx, 1)[0];
+      if (gone.target !== undefined && this.textIndex.get(gone.target) === gone) this.textIndex.delete(gone.target);
+      this.dmgStats.trimmed++;
+    }
+  }
+
+  /** 데미지 숫자 하나 — 모드·병합·상한을 여기서만 판단한다 */
+  spawnDamageText(e, value, opts, crit, color) {
+    const st = this.dmgStats;
+    st.events++;
+    const mode = this.dmgMode;
+    if (mode === 'off') {
+      st.suppressed++;
+      return null;
+    }
+    const kind = e.boss ? 'boss' : opts.heavy ? 'heavy' : crit ? 'crit' : 'normal';
+    // 일반·도트·연쇄 반복 피해 병합 (간략 모드) — 객체 생성을 줄인다
+    if (mode === 'brief' && kind === 'normal') {
+      const last = this.textIndex.get(e.id);
+      if (last) {
+        const win = DMG_MERGE[opts.tag] || DMG_MERGE.normal;
+        if (this.time - last.mergeAt <= win) {
+          last.v += value;
+          last.count = (last.count || 1) + 1;
+          last.t = 0;
+          last.mergeAt = this.time;
+          if (last.life < 0.82) last.life = 0.82;
+          st.merged++;
+          return last;
+        }
+      }
+    }
+    const cap = mode === 'brief' ? DMG_CAP.brief : DMG_CAP.full;
+    let tx = e.x + rand(-12, 12);
+    let ty = e.y - e.size * 0.35;
+    // 같은 자리에 겹치지 않게 — 가까운 일반 숫자가 있으면 위로 한 칸씩 밀어 올린다(최대 3칸)
+    if (kind === 'normal') {
+      for (let s = 0; s < 3; s++) {
+        let clash = false;
+        for (let j = 0; j < this.texts.length; j++) {
+          const o = this.texts[j];
+          if ((o.kind || 'normal') !== 'normal') continue;
+          const dx = o.x - tx;
+          const dy = o.y - ty;
+          if (dx * dx + dy * dy < 24 * 24) {
+            clash = true;
+            break;
+          }
+        }
+        if (!clash) break;
+        ty -= 16;
+      }
+    }
+    const t = {
+      x: tx,
+      y: ty - (kind === 'normal' ? 0 : rand(2, 14)),
+      v: value,
+      color,
+      crit,
+      kind,
+      target: e.id,
+      count: 1,
+      t: 0,
+      mergeAt: this.time,
+      life: kind === 'crit' ? 1.05 : kind === 'boss' ? 0.95 : kind === 'heavy' ? 0.9 : 0.72,
+      vy: kind === 'crit' ? -104 : kind === 'boss' ? -88 : kind === 'heavy' ? -80 : -64,
+    };
+    this.texts.push(t);
+    st.created++;
+    if (this.texts.length > cap) {
+      this.trimDamageTexts(cap, t);
+      // 일반 숫자가 들어갈 자리가 없으면 새 일반 표시를 포기한다(중요 피해 보존)
+      if (this.texts.length > cap && kind === 'normal') {
+        this.texts.pop();
+        st.suppressed++;
+        return null;
+      }
+      this.trimDamageTexts(cap, t);
+    }
+    if (kind === 'normal') this.textIndex.set(e.id, t);
+    return t;
+  }
+
   damageEnemy(e, dmg, opts = {}) {
     if (e.dead) return 0;
     let final = dmg;
@@ -845,16 +959,7 @@ export class Game {
     this.totalDamage += dealt;
     if (opts.knock) e.knockX += Math.cos(e.angle || 0) * opts.knock;
     const color = crit ? '#ffe36b' : opts.color || '#fff1d6';
-    this.texts.push({
-      x: e.x + rand(-8, 8),
-      y: e.y - e.size * 0.35,
-      v: final,
-      color,
-      crit,
-      t: 0,
-      life: crit ? 1.05 : 0.72,
-      vy: crit ? -104 : -64,
-    });
+    this.spawnDamageText(e, final, opts, crit, color);
     // 피격 방향으로 튀는 파편
     const shards = crit ? 7 : 4;
     for (let i = 0; i < shards; i++) {
@@ -1130,7 +1235,7 @@ export class Game {
     for (const e of this.enemies) {
       if (e.dead) continue;
       if (dist2(x, y, e.x, e.y) < (radius + e.r) * (radius + e.r)) {
-        this.damageEnemy(e, dmg, { color, critChance: 0.12, knock: 40 });
+        this.damageEnemy(e, dmg, { color, critChance: 0.12, knock: 40, heavy: true });
       }
     }
     this.effects.push({ type: 'explosion', x, y, t: 0, life: 0.55, color, radius });
@@ -1153,7 +1258,7 @@ export class Game {
         } else if (tg.type === 'fist') {
           // 피스트 오브 더 헤븐스 — 천상의 기둥 + 십자 성탄
           this.effects.push({ type: 'pillar', x: tg.x, y: tg.y, t: 0, life: 0.6, color: tg.color || '#fff0a8', radius: tg.radius });
-          this.areaDamage(tg.x, tg.y, tg.radius, tg.dmg, { color: tg.color || '#fff0a8', critChance: 0.1, knock: 34 });
+          this.areaDamage(tg.x, tg.y, tg.radius, tg.dmg, { color: tg.color || '#fff0a8', critChance: 0.1, knock: 34, heavy: true });
           const n = tg.cross || 4;
           for (let k = 0; k < n; k++) {
             const a = (k / n) * TAU + 0.42;
@@ -1200,7 +1305,7 @@ export class Game {
         for (const e of this.enemies) {
           if (e.dead) continue;
           if (dist2(hz.x, hz.y, e.x, e.y) < (hz.r + e.r) * (hz.r + e.r)) {
-            this.damageEnemy(e, dmg, { color: hz.color });
+            this.damageEnemy(e, dmg, { color: hz.color, tag: 'dot' });
             if (hz.slow) {
               e.slow = Math.max(e.slow, hz.slow);
               e.slowT = Math.max(e.slowT, hz.slowDur || 1.2);
@@ -1324,7 +1429,7 @@ export class Game {
       p.hp = Math.min(p.maxHp, p.hp + heal);
       p.healFlash = 1;
       Audio.play('heal');
-      this.texts.push({ x: p.x, y: p.y - 40, v: '+' + heal, color: '#7dff9b', t: 0, life: 1, vy: -50 });
+      this.texts.push({ x: p.x, y: p.y - 40, v: '+' + heal, color: '#7dff9b', t: 0, life: 1, vy: -50, kind: 'normal' });
     } else if (g.type === 'magnet') {
       for (const q of this.pickups) if (q.type === 'gem') q.attract = true;
       Audio.play('magnet');
@@ -1579,7 +1684,10 @@ export class Game {
       t.t += dt;
       t.y += t.vy * dt;
       t.vy *= Math.pow(0.05, dt);
-      if (t.t >= t.life) this.texts.splice(i, 1);
+      if (t.t >= t.life) {
+        this.texts.splice(i, 1);
+        if (t.target !== undefined && this.textIndex.get(t.target) === t) this.textIndex.delete(t.target);
+      }
     }
   }
 
@@ -1711,6 +1819,9 @@ export class Game {
       stage: this.stage?.id,
       hero: this.hero?.id,
       levelQueue: this.levelQueue,
+      dmgMode: this.dmgMode,
+      texts: this.texts.length,
+      dmgStats: { ...this.dmgStats },
     };
   }
 
@@ -1763,6 +1874,8 @@ export class Game {
     },
     spawnAt: (id, x, y, elite = false) => this.spawnMob(id || 'fallen', { x, y, elite }),
     setZoom: (z) => this.setZoom(z),
+    dmgMode: (m) => (m === undefined ? this.dmgMode : this.setDamageMode(m)),
+    dmgTexts: () => this.texts.map((t) => ({ v: t.v, kind: t.kind || 'normal', crit: !!t.crit, count: t.count || 1, target: t.target })),
     zoomBy: (d) => this.zoomBy(d),
     zoom: () => this.zoom,
     step: (seconds, dt = 1 / 60) => {

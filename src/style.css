@@ -1269,6 +1269,61 @@ body[data-lowhp='1'] .fx-lowhp {
   gap: 8px;
   margin-top: 6px;
 }
+/* 데미지 표시 3모드 — 일시정지 카드 안 설정 */
+.dmg-setting {
+  margin: 2px 0 12px;
+  padding: 9px 10px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.32);
+  text-align: left;
+}
+.dmg-setting-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.dmg-setting-head span {
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: #cdb894;
+  font-weight: 700;
+}
+.dmg-setting-head small {
+  font-size: 9.5px;
+  color: #8f7f68;
+  text-align: right;
+  line-height: 1.3;
+}
+.dmg-mode-btns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.dmg-mode-btn {
+  padding: 7px 4px;
+  border: 1px solid rgba(214, 176, 110, 0.18);
+  border-radius: 7px;
+  background: linear-gradient(170deg, #16110d 0%, #0a0706 100%);
+  color: #b6a382;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.15s, color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.dmg-mode-btn.sel {
+  border-color: var(--gold, #d9a441);
+  color: #fff3d6;
+  background: linear-gradient(170deg, #241a12 0%, #0d0908 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 226, 180, 0.12), 0 0 14px -6px var(--gold, #d9a441);
+}
+.dmg-mode-btn:active {
+  transform: scale(0.98);
+}
 .over-sub {
   margin: 4px 0 0;
   font-size: 12px;

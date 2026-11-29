@@ -1,7 +1,18 @@
-# ⚔️ 디아블로 서바이버 (Diablo Survivor) v2.2
+# ⚔️ 디아블로 서바이버 (Diablo Survivor) v2.4
 
 탕탕특공대(뱀파이어 서바이버류) 스타일의 **다크 판타지 로그라이크 서바이버** 웹 게임.
 Vite + Vanilla JS + Canvas 2D + Web Audio API. 외부 음원·폰트 없이 합성 사운드와 기존 SD 일러스트만 사용한다.
+
+## v2.4 변경점 — 데미지 표시·전투 가독성
+
+- **데미지 숫자 종류 구분**: 일반(작고 깔끔한 흰 숫자) · 치명타(금색 그라디언트로 크게) · 강력 스킬(스킬 색 광채 + `▲` + 흰 코어) · 보스 피해(보랏빛 `◆` + 밝은 숫자). 일반 → 치명타 → 강력 스킬 → 보스 순으로 그려 중요한 피해가 묻히지 않고, 위로 올라가며 사라진다.
+- **반복 피해 병합 (`간략 표시`)**: 같은 대상에게 0.26초(도트 0.62초 · 연쇄 0.30초) 안에 다시 들어온 일반 피해는 새 객체를 만들지 않고 기존 숫자에 더한다(`count` 누적). 3배속에서도 숫자가 쏟아지지 않는다.
+- **표시 상한**: 간략 44개 · 전체 96개. 넘치면 **일반 숫자부터** 지워 치명타·강력 스킬·보스 피해를 남긴다. 일반 숫자가 들어갈 자리가 없으면 새 일반 표시를 포기한다.
+- **겹침 오프셋**: 같은 자리에 일반 숫자가 겹치면 위로 1칸(최대 3칸) 밀어 올리고, 중요 피해는 살짝 어긋나게 배치한다.
+- **중요 UI 가림 방지**: 보스 경고(`⚠ BOSS APPEAR`)·등장/처치 배너가 떠 있는 화면 띠에는 피해 숫자를 그리지 않는다.
+- **데미지 표시 3모드**: 일시정지 카드 → `데미지 표시` — `전체 표시`(모든 피해, 병합 없음) · `간략 표시`(기본값, 병합·상한) · `표시 끄기`(숫자 객체를 만들지 않아 가장 가볍다). 설정은 `localStorage(diablo-survivor-dmg-mode)`에 저장되어 새로고침·재실행 후에도 유지된다.
+- **피해 계산 불변**: 실제 데미지·누적 피해량·몬스터 HP·보스 체력·난이도 배율은 손대지 않는다(표시 전용 변경).
+- 검증: `scripts/verify-v24-dmg.mjs`(종류·병합·상한·3모드·저장·배너 가림·수치 불변 52개 체크), `scripts/measure-dmg-battle.mjs`(90초 이후·몬스터 200마리 이상 구간 전후 측정). 390×844 같은 조건 측정에서 화면 텍스트 평균 543개(최대 857) → 44개(최대 44), `drawTexts` 6.29ms → 0.55ms(전체 표시 96개 4.35ms, 표시 끄기 0ms). 1280×800은 337개(최대 430)·6.33ms → 44개·0.8ms.
 
 ## v2.3 변경점 — 메인 메뉴 반응형 레이아웃
 
@@ -59,6 +70,7 @@ npm run preview    # http://127.0.0.1:5242/diablo-survivor/
 | 공격 | 자동 |
 | 레벨업 선택 | 3지선다 카드 터치 (PC는 1·2·3 키) |
 | 일시정지 | 우측 상단 `Ⅱ` (ESC·P) |
+| 데미지 표시 | 일시정지 → `데미지 표시` (전체·간략·끄기, 저장됨) |
 | 배속 | 우측 상단 `1x` → `1.5x` → `2x` → `3x` |
 | 음소거 | 우측 상단 `♪` (설정은 localStorage에 저장) |
 
@@ -93,6 +105,8 @@ src/icons.js          인라인 SVG 아이콘(스킬 20종)
 src/style.css         다크 판타지 UI
 public/assets/        PNG 일러스트 22장 + 5영웅 걷기 시트 5장(1024×256)
 scripts/verify-v21.mjs  v2.1 headless 검증(165개 체크 + 스크린샷)
+scripts/verify-v24-dmg.mjs v2.4 데미지 표시 검증(종류·병합·상한·3모드·저장·가림)
+scripts/measure-dmg-battle.mjs v2.4 90초 이후 전투 텍스트/프레임 비용 측정
 scripts/verify-live-v21.mjs 라이브(GitHub Pages) 검증
 scripts/verify-v20.mjs  v2.0 회귀 검증(125개 체크)
 scripts/verify-live.mjs v2.0 라이브 검증
@@ -103,6 +117,9 @@ scripts/verify.mjs      v1.0 시절 검증(기록용, v2.0에서는 실패함)
 ## 검증
 
 ```bash
+node scripts/verify-v22.mjs        # v2.2 회귀 127개 체크(현재 2.4에서도 통과)
+node scripts/verify-v24-dmg.mjs    # v2.4 데미지 표시 52개 체크 + 스크린샷
+node scripts/measure-dmg-battle.mjs --label=after-brief --mode=brief   # 90초 이후 전투 측정
 node scripts/verify-v21.mjs        # v2.1 전체(걷기·배경·타격감 포함) 390×844 / 768×700
 node scripts/verify-live-v21.mjs   # 라이브 https://kim3ler3.github.io/diablo-survivor/ 검증
 node scripts/verify-v20.mjs        # v2.0 회귀 125개 체크

@@ -170,7 +170,7 @@ await page.reload({ waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
 await sleep(300);
 
-check('버전 2.2.0', (await js(() => window.__ds.version)) === '2.2.0', await js(() => window.__ds.version));
+check('버전 2.x', /^2\.\d+\.\d+$/.test(await js(() => window.__ds.version)), await js(() => window.__ds.version));
 check('홈 화면 표시', await js(() => !document.querySelector('#screen-home').classList.contains('hidden')));
 check('계정 바 표시 · 게스트 배지', await js(() => document.querySelector('#acct-badge').textContent === 'GUEST' && !document.querySelector('#account-bar').classList.contains('hidden')));
 check('게스트에겐 로그인 버튼 · 강화소 숨김', await js(() => !document.querySelector('#btn-login').classList.contains('hidden') && document.querySelector('#btn-shop').classList.contains('hidden')));
