@@ -9,8 +9,8 @@
     <meta name="theme-color" content="#0a0706" />
     <meta name="description" content="디아블로 서바이버 — 다크 판타지 로그라이크 서바이버" />
     <title>디아블로 서바이버</title>
-    <script type="module" crossorigin src="/diablo-survivor/assets/index-DpoE9hRV.js"></script>
-    <link rel="stylesheet" crossorigin href="/diablo-survivor/assets/index-DfpG5nUP.css">
+    <script type="module" crossorigin src="/diablo-survivor/assets/index-BXlMbsXT.js"></script>
+    <link rel="stylesheet" crossorigin href="/diablo-survivor/assets/index-Cu3fvvMt.css">
   </head>
   <body>
     <div id="app">
@@ -25,6 +25,10 @@
         <div class="hud-xp">
           <div class="hud-level"><span id="hud-level">1</span></div>
           <div class="hud-xp-track"><div id="hud-xp-fill" class="hud-xp-fill"></div></div>
+        </div>
+        <div id="hud-hp" class="hud-hp">
+          <div class="hud-hp-track"><div id="hud-hp-fill" class="hud-hp-fill"></div></div>
+          <span id="hud-hp-txt" class="hud-hp-txt">HP 100 / 100</span>
         </div>
         <div class="hud-top">
           <div class="hud-stage">
@@ -67,6 +71,18 @@
 
       <section id="screen-home" class="screen">
         <div class="home-wrap">
+          <div id="account-bar" class="account-bar">
+            <div class="acct-left">
+              <span id="acct-badge" class="acct-badge">GUEST</span>
+              <span id="acct-name" class="acct-name">로그인하면 금전·강화·기록이 저장된다</span>
+            </div>
+            <div class="acct-right">
+              <span id="acct-gold" class="acct-gold hidden"><i>금전</i><b>0</b></span>
+              <button id="btn-shop" class="acct-btn strong hidden">영구 강화소</button>
+              <button id="btn-login" class="acct-btn">로그인</button>
+              <button id="btn-logout" class="acct-btn hidden">로그아웃</button>
+            </div>
+          </div>
           <header class="home-head">
             <div class="home-kicker">DARK SURVIVORS</div>
             <h1 class="home-title">디아블로<span>서바이버</span></h1>
@@ -136,9 +152,47 @@
           <h2 id="over-title" class="screen-title">사망</h2>
           <p id="over-sub" class="over-sub"></p>
           <div class="over-stats" id="over-stats"></div>
+          <div id="over-reward" class="over-reward hidden"></div>
           <div class="pause-buttons">
             <button id="btn-retry" class="btn-primary">다시 도전</button>
             <button id="btn-home" class="btn-ghost">영웅 선택으로</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="modal-account" class="modal hidden" role="dialog" aria-modal="true">
+        <div class="modal-card account-card">
+          <div id="acct-kicker" class="levelup-kicker">ACCOUNT</div>
+          <h2 id="acct-title" class="screen-title">로그인</h2>
+          <p id="acct-sub" class="acct-sub">로그인하면 영구 금전 · 강화 · 최고 기록이 이 계정에 저장된다.</p>
+          <form id="acct-form" class="acct-form" autocomplete="off" novalidate>
+            <label class="acct-field">
+              <span>아이디</span>
+              <input id="acct-id" name="acct-id" type="text" maxlength="12" inputmode="text" autocapitalize="off" spellcheck="false" placeholder="한글·영문·숫자 2~12자" />
+            </label>
+            <label class="acct-field">
+              <span>비밀번호</span>
+              <input id="acct-pw" name="acct-pw" type="password" maxlength="32" placeholder="4자 이상" />
+            </label>
+            <p id="acct-msg" class="acct-msg"></p>
+            <div class="acct-actions">
+              <button type="submit" id="acct-submit" class="btn-primary">로그인</button>
+              <button type="button" id="acct-close" class="btn-ghost">닫기</button>
+            </div>
+            <button type="button" id="acct-switch" class="acct-switch">처음이라면 → 회원가입</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="modal-shop" class="modal hidden" role="dialog" aria-modal="true">
+        <div class="modal-card shop-card">
+          <div class="levelup-kicker">PERMANENT FORGE</div>
+          <h2 class="screen-title">영구 강화소</h2>
+          <p id="shop-sub" class="shop-sub">1강당 +1% · 1강당 50금전 · 항목별 100강까지</p>
+          <div id="shop-list" class="shop-list"></div>
+          <div class="shop-foot">
+            <span id="shop-gold" class="shop-gold"><i>보유 금전</i><b>0</b></span>
+            <button id="btn-shop-close" class="btn-ghost">닫기</button>
           </div>
         </div>
       </div>
