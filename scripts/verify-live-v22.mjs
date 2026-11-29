@@ -208,6 +208,68 @@ await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout:
 await sleep(300);
 check('라이브 새로고침 후 로그인·금전 유지', (await acct()).id === 'live22' && (await acct()).gold === goldBefore - 50, JSON.stringify((await acct()).gold));
 
+// ---------- 14. 연속 플레이 gemCount (2번째 판에서 보석이 1개로 뭉치지 않는지) ----------
+// 2단계 수정(gemCount 초기화)이 라이브 배포본에서도 적용됐는지 확인한다.
+await js(() => {
+  window.__ds.ui.setDifficulty('easy');
+  window.__ds.ui.selectHero('amazon');
+  window.__ds.game.phase = 'menu';
+  window.__ds.ui.startGame('forest');
+});
+await sleep(500);
+await ensurePlaying();
+await js(() => window.__ds.game.debug.god());
+const liveRun1 = await js(() => {
+  const g = window.__ds.game;
+  g.phase = 'paused';
+  for (let iy = 0; iy < 5; iy++) for (let ix = 0; ix < 6; ix++) g.dropGem(205 + ix * 260, 205 + iy * 270, 5);
+  const out = { gemCount: g.gemCount, gems: g.pickups.filter((x) => x.type === 'gem').length };
+  g.phase = 'playing';
+  return out;
+});
+check('라이브 1번째 판 보석 30개 개별 생성', liveRun1.gemCount === 30 && liveRun1.gems === 30, JSON.stringify(liveRun1));
+const liveEnd1 = await js(() => {
+  window.__ds.game.debug.quit();
+  return { gemCount: window.__ds.game.gemCount, gems: window.__ds.game.pickups.filter((x) => x.type === 'gem').length };
+});
+check('라이브 1번째 판 종료 시 gemCount = 남은 보석 수', liveEnd1.gemCount === liveEnd1.gems, JSON.stringify(liveEnd1));
+await sleep(350);
+await js(() => document.querySelector('#btn-retry').click());
+await sleep(450);
+await ensurePlaying();
+await js(() => window.__ds.game.debug.god());
+const liveRun2 = await js(() => {
+  const g = window.__ds.game;
+  const startCount = g.gemCount;
+  const startGems = g.pickups.filter((x) => x.type === 'gem').length;
+  g.phase = 'paused';
+  for (const [x, y] of [
+    [620, 520],
+    [920, 520],
+    [1220, 520],
+  ])
+    g.dropGem(x, y, 3);
+  const gems = g.pickups.filter((x) => x.type === 'gem');
+  const out = { startCount, startGems, gemCount: g.gemCount, gems: gems.length, xps: gems.map((x) => x.xp) };
+  g.phase = 'playing';
+  return out;
+});
+check('라이브 2번째 판 시작 gemCount = 0', liveRun2.startCount === 0 && liveRun2.startGems === 0, JSON.stringify(liveRun2));
+check('라이브 2번째 판 보석 3개 개별 드롭(1개 병합 아님)', liveRun2.gemCount === 3 && liveRun2.gems === 3 && liveRun2.xps.every((v) => v === 3), JSON.stringify(liveRun2));
+const liveXp = await js(() => {
+  const g = window.__ds.game;
+  g.player.xp = 0;
+  g.player.xpNext = 1000;
+  const t = g.pickups.filter((x) => x.type === 'gem')[0];
+  const gain = t.xp;
+  g.player.x = t.x;
+  g.player.y = t.y;
+  g.debug.step(0.25);
+  return { gain, xp: g.player.xp, gems: g.pickups.filter((x) => x.type === 'gem').length, gemCount: g.gemCount };
+});
+check('라이브 2번째 판 경험치 획득 정상', liveXp.xp === liveXp.gain && liveXp.gems === 2 && liveXp.gemCount === 2, JSON.stringify(liveXp));
+await shot('live-gems-run2');
+
 const errs = logs.filter((l) => (l.startsWith('[error]') || l.startsWith('[pageerror]') || l.startsWith('[reqfail]')) && !l.includes('net::ERR_ABORTED'));
 check('라이브 콘솔 에러 0건', errs.length === 0, errs.slice(0, 5).join(' | '));
 
