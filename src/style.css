@@ -144,7 +144,7 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
+  gap: 7px;
   width: 100%;
   max-width: 880px;
   height: 100%;
@@ -272,7 +272,7 @@ body {
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto auto auto;
   gap: 4px 12px;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border: 1px solid var(--line-soft);
   border-radius: 8px;
   background: linear-gradient(180deg, rgba(28, 20, 15, 0.9), rgba(10, 8, 6, 0.9));
@@ -401,7 +401,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 8px 6px;
+  padding: 7px 6px;
   border: 1px solid rgba(214, 176, 110, 0.1);
   border-radius: 8px;
   background: rgba(10, 7, 6, 0.5);
@@ -442,7 +442,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 6px;
+  padding: 7px 6px;
   border: 1px solid rgba(214, 176, 110, 0.12);
   border-radius: 8px;
   background: linear-gradient(180deg, rgba(26, 18, 13, 0.7), rgba(9, 7, 5, 0.7));
@@ -1981,4 +1981,399 @@ body[data-lowhp='1'] .fx-lowhp {
   font-style: normal;
   font-size: 9.5px;
   color: #9c8a72;
+}
+
+/* ==========================================================================
+   v2.3 — 메인 메뉴 반응형 레이아웃
+   · ~1023px  : 기존 세로 흐름 유지 (그룹 래퍼는 display:contents 로 흐름에 개입하지 않음)
+   · 1024px~  : 상단(계정 바 + 로고/타이틀) / 좌 영웅 목록 / 우 영웅 상세 / 하단 난이도·시작
+   · 영웅 상세는 어떤 높이에서도 줄어들지 않아 겹침이 생기지 않는다
+   ========================================================================== */
+
+/* 그룹 래퍼 — 좁은 화면에서는 레이아웃에 관여하지 않는다 */
+.home-main,
+.home-bottom,
+.home-heroes,
+.home-detail-col {
+  display: contents;
+}
+
+/* 상세 카드가 flex 로 압축되어 내용이 삐져나오던 문제 제거 */
+.hero-detail {
+  flex: 0 0 auto;
+}
+
+/* ---------- 태블릿 · 폴드 펼침(768×700) : 한 화면에 맞추는 압축 모드 ---------- */
+@media (min-width: 620px) and (max-width: 1023px) and (max-height: 820px) {
+  .home-wrap {
+    gap: 8px;
+    padding-top: max(10px, env(safe-area-inset-top));
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+  .home-head {
+    padding-top: 0;
+  }
+  .home-title {
+    font-size: clamp(28px, 5.6vw, 40px);
+    margin: 0;
+  }
+  .home-sub {
+    display: none;
+  }
+  .home-select-label {
+    margin-top: 0;
+  }
+  .hero-list {
+    gap: 8px;
+  }
+  .hero-card {
+    padding: 4px 2px 3px;
+  }
+  .hero-card-img {
+    max-height: 52px;
+  }
+  .hero-card-name {
+    font-size: 12px;
+  }
+  .hero-card-title {
+    font-size: 8.5px;
+  }
+  .hero-detail {
+    padding: 8px 12px;
+    gap: 3px 12px;
+  }
+  .hd-portrait {
+    width: 62px;
+    height: 78px;
+  }
+  .hd-name {
+    font-size: 20px;
+  }
+  .hd-bars {
+    display: none;
+  }
+  .home-arsenal {
+    padding: 6px;
+  }
+  .home-steps {
+    display: none;
+  }
+  .diff-select {
+    gap: 3px;
+  }
+  .diff-btn {
+    padding: 5px 4px 6px;
+  }
+  .home-foot {
+    gap: 5px;
+  }
+  .home-record,
+  .home-hint {
+    font-size: 10px;
+  }
+}
+
+/* ---------- PC (1024px~) : 2단 메인 메뉴 ---------- */
+@media (min-width: 1024px) {
+  .home-wrap {
+    max-width: 1200px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(min-content, 1fr) auto;
+    grid-template-areas:
+      'acct'
+      'head'
+      'main'
+      'bottom';
+    align-content: space-between;
+    gap: 14px 20px;
+    padding: max(16px, env(safe-area-inset-top)) 26px calc(16px + env(safe-area-inset-bottom));
+  }
+  .home-wrap > .account-bar {
+    grid-area: acct;
+  }
+  .home-wrap > .home-head {
+    grid-area: head;
+  }
+
+  /* 상단 로고 · 타이틀 — 한 줄로 정리해 세로 공간을 남긴다 */
+  .home-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding-top: 0;
+  }
+  .home-head .home-kicker {
+    font-size: 9.5px;
+    letter-spacing: 0.5em;
+  }
+  .home-title {
+    margin: 0;
+    font-size: clamp(32px, 3.5vw, 44px);
+    line-height: 1.05;
+  }
+  .home-title span {
+    display: inline;
+    margin-left: 0.16em;
+    font-size: 0.6em;
+    letter-spacing: 0.14em;
+  }
+  .home-sub {
+    display: block;
+    margin-top: 1px;
+    font-size: 11.5px;
+  }
+
+  /* 좌: 영웅 목록 / 우: 영웅 상세 */
+  .home-main {
+    grid-area: main;
+    display: grid;
+    grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+    gap: 20px;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  .home-heroes {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    min-width: 0;
+  }
+  .home-heroes .home-select-label {
+    margin: 0;
+    padding-left: 2px;
+    text-align: left;
+    font-size: 10px;
+    letter-spacing: 0.26em;
+  }
+  .hero-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .hero-card {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 14px;
+    padding: 7px 14px;
+    text-align: left;
+  }
+  /* 넓은 카드에서 아우라가 가로로 늘어나던 것을 초상화 뒤로 모은다 */
+  .hero-card-glow {
+    inset: 0 auto 0 0;
+    width: 128px;
+    background: radial-gradient(58% 62% at 42% 50%, var(--aura), transparent 72%);
+    opacity: 0.16;
+  }
+  .hero-card-img {
+    grid-row: 1 / span 2;
+    width: 58px;
+    height: 70px;
+    max-height: none;
+  }
+  .hero-card-name {
+    grid-column: 2;
+    font-size: 16px;
+    letter-spacing: 0.02em;
+  }
+  .hero-card-title {
+    grid-column: 2;
+    display: block;
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+  }
+  .hero-card.sel {
+    transform: none;
+  }
+  .hero-card.sel::after {
+    content: '';
+    position: absolute;
+    right: 18px;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    margin-top: -4px;
+    transform: rotate(45deg);
+    background: var(--gold-bright);
+    box-shadow: 0 0 10px rgba(255, 220, 150, 0.85);
+  }
+  .hero-card.sel .hero-card-glow {
+    opacity: 0.22;
+  }
+
+  .home-detail-col {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 0;
+    min-width: 0;
+  }
+  .home-detail-col .hero-detail {
+    flex: 1 1 auto;
+    grid-template-columns: 152px minmax(0, 1fr);
+    gap: 7px 20px;
+    padding: 18px 20px;
+    align-content: center;
+  }
+  .hd-portrait {
+    width: 152px;
+    height: 190px;
+  }
+  .hd-name {
+    font-size: 27px;
+  }
+  .hd-name span {
+    font-size: 11.5px;
+  }
+  .hd-perk {
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .hd-skills {
+    gap: 5px;
+    margin-top: 2px;
+  }
+  .hd-skill {
+    padding: 3px 9px 3px 5px;
+  }
+  .hd-skill b {
+    font-size: 11.5px;
+  }
+  .hd-bars {
+    display: grid;
+    gap: 7px 18px;
+    margin-top: 6px;
+  }
+  .hd-bar {
+    grid-template-columns: 30px minmax(0, 1fr);
+    font-size: 10.5px;
+  }
+  .hd-bar i {
+    height: 7px;
+  }
+  .home-arsenal {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .arsenal-label {
+    font-size: 10px;
+  }
+  .arsenal-chip b {
+    font-size: 10.5px;
+  }
+
+  /* 하단: 난이도 선택 · 조작 안내 · 게임 시작 */
+  .home-bottom {
+    grid-area: bottom;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(300px, 1.05fr);
+    gap: 18px;
+    align-items: center;
+  }
+  .diff-select {
+    justify-content: center;
+    gap: 6px;
+  }
+  .diff-label {
+    font-size: 10px;
+  }
+  .diff-btns {
+    gap: 9px;
+  }
+  .diff-btn {
+    justify-content: center;
+    gap: 2px;
+    padding: 9px 6px 10px;
+  }
+  .diff-btn b {
+    font-size: 16px;
+  }
+  .diff-btn small {
+    font-size: 10px;
+  }
+  .home-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+  }
+  .home-steps .step {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 5px 10px;
+    text-align: left;
+  }
+  .home-steps .step br {
+    display: none;
+  }
+  .home-steps b {
+    flex: 0 0 auto;
+    font-size: 13px;
+  }
+  .home-steps span {
+    font-size: 10.5px;
+    line-height: 1.35;
+  }
+  .home-foot {
+    justify-content: center;
+    gap: 4px;
+    padding-top: 0;
+  }
+  .home-record,
+  .home-hint {
+    font-size: 10.5px;
+  }
+  #btn-start {
+    min-height: 58px;
+    font-size: 21px;
+  }
+}
+
+/* ---------- 아주 넓은 PC: 카드·상세를 조금 더 키워 여백을 채운다 ---------- */
+@media (min-width: 1440px) and (min-height: 820px) {
+  .home-wrap {
+    max-width: 1300px;
+  }
+  .hero-card {
+    grid-template-columns: 62px minmax(0, 1fr);
+    padding: 11px 16px;
+  }
+  .hero-card-img {
+    width: 62px;
+    height: 74px;
+  }
+  .hero-card-name {
+    font-size: 17px;
+  }
+  .home-detail-col .hero-detail {
+    grid-template-columns: 148px minmax(0, 1fr);
+  }
+  .hd-portrait {
+    width: 148px;
+    height: 186px;
+  }
+}
+
+/* ---------- PC 이면서 세로가 짧은 화면(1024×768 등): 위아래 간격만 조여 한 화면 유지 ---------- */
+@media (min-width: 1024px) and (max-height: 800px) {
+  .home-wrap {
+    row-gap: 10px;
+  }
+  .hero-list {
+    gap: 7px;
+  }
+  .home-detail-col {
+    gap: 8px;
+  }
+  .home-record,
+  .home-hint {
+    font-size: 10px;
+  }
 }
