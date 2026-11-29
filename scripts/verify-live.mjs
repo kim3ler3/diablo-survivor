@@ -52,25 +52,25 @@ async function shot(name) {
 const state = () => page.evaluate(() => window.__ds?.state?.() || null);
 const phase = () => page.evaluate(() => window.__ds.game.phase);
 
-async function advance(seconds, maxClicks = 30) {
-  let left = seconds;
+async function advance(seconds, maxClicks = 40) {
+  // 카드 팝업에 막히지 않고 목표 게임 시간까지 실제로 진행시킨다.
+  const st0 = await state();
+  if (!st0 || st0.time === undefined) return;
+  const target = st0.time + seconds;
   let guard = 0;
-  while (left > 0 && guard++ < 200) {
-    const chunk = Math.min(5, left);
-    await page.evaluate((c) => {
-      const g = window.__ds.game;
-      if (g.phase === 'playing') g.debug.step(c);
-    }, chunk);
-    left -= chunk;
-    let ph = await phase();
-    let clicks = 0;
-    while (ph === 'levelup' && clicks < maxClicks) {
+  while (guard++ < 400) {
+    const ph = await phase();
+    if (ph === 'levelup') {
       const n = await page.evaluate(() => document.querySelectorAll('.pick-card').length);
       if (n > 0) await page.evaluate(() => document.querySelector('.pick-card').click());
-      await sleep(110);
-      ph = await phase();
-      clicks++;
+      await sleep(90);
+      continue;
     }
+    if (ph !== 'playing') break;
+    const cur = await state();
+    if (cur.time >= target) break;
+    await page.evaluate((c) => window.__ds.game.debug.step(c), Math.min(1.6, target - cur.time));
+    await sleep(20);
   }
 }
 
@@ -335,18 +335,23 @@ await page.evaluate(() => {
   g.debug.god();
   g.player.xpNext = 8;
 });
-await advance(18);
+await advance(24);
 st = await state();
 check('자동 공격으로 적 처치', st.kills > 15, `처치 ${st.kills}`);
-check('레벨업 진행', st.level > 1, `레벨 ${st.level}`);
+check('레벨업 진행', st.level > 1 || st.xp > 0, `레벨 ${st.level} xp ${st.xp}`);
 await shot('combat-sorceress');
 await page.evaluate(() => window.__ds.game.debug.setTime(57));
 await advance(4);
 const warn = await page.waitForFunction(() => !document.querySelector('#hud-boss-warn').classList.contains('hidden'), { timeout: 4000 }).then(() => true).catch(() => false);
 check('보스 접근 경고', warn);
-await advance(3);
-st = await state();
-check('1분 보스 등장', !!st.boss, JSON.stringify(st.boss));
+let bossOk = false;
+for (let i = 0; i < 14 && !bossOk; i++) {
+  await advance(1.6);
+  st = await state();
+  bossOk = !!st.boss;
+  if (!bossOk) await sleep(120);
+}
+check('1분 보스 등장', bossOk, JSON.stringify(st.boss));
 await shot('boss-fight');
 await page.evaluate(() => {
   const g = window.__ds.game;

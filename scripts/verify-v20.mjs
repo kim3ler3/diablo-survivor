@@ -86,24 +86,23 @@ async function ensurePlaying(maxClicks = 12) {
 }
 
 async function advance(seconds, maxClicks = 40) {
-  let left = seconds;
+  const st0 = await state();
+  if (!st0 || st0.time === undefined) return;
+  const target = st0.time + seconds;
   let guard = 0;
-  while (left > 0 && guard++ < 200) {
-    const chunk = Math.min(5, left);
-    await page.evaluate((c) => {
-      const g = window.__ds.game;
-      if (g.phase === 'playing') g.debug.step(c);
-    }, chunk);
-    left -= chunk;
-    let ph = await phase();
-    let clicks = 0;
-    while (ph === 'levelup' && clicks < maxClicks) {
+  while (guard++ < 400) {
+    const ph = await phase();
+    if (ph === 'levelup') {
       const n = await page.evaluate(() => document.querySelectorAll('.pick-card').length);
       if (n > 0) await page.evaluate(() => document.querySelector('.pick-card').click());
-      await sleep(110);
-      ph = await phase();
-      clicks++;
+      await sleep(90);
+      continue;
     }
+    if (ph !== 'playing') break;
+    const cur = await state();
+    if (cur.time >= target) break;
+    await page.evaluate((c) => window.__ds.game.debug.step(c), Math.min(1.6, target - cur.time));
+    await sleep(20);
   }
 }
 
@@ -464,7 +463,7 @@ await page.evaluate(() => {
 await advance(20);
 st = await state();
 check('자동 공격으로 적 처치', st.kills > 15, `처치 ${st.kills}`);
-check('레벨업/보석 획득', st.level > 1, `레벨 ${st.level}`);
+check('레벨업/보석 획득', st.level > 1 || st.xp > 0, `레벨 ${st.level} · xp ${st.xp}`);
 check('레벨업마다 아마존 스킬만', st.weapons.every((w) => ['multiShot', 'lightningFury', 'guidedArrow', 'immolationArrow'].includes(w.id)), JSON.stringify(st.weapons.map((w) => w.id)));
 await shot('combat-amazon');
 

@@ -775,7 +775,7 @@ body[data-lowhp='1'] .fx-lowhp {
 }
 .hud-slots {
   position: absolute;
-  top: calc(104px + env(safe-area-inset-top));
+  top: calc(126px + env(safe-area-inset-top));
   left: 8px;
   display: grid;
   grid-template-columns: repeat(2, 32px);
@@ -783,7 +783,7 @@ body[data-lowhp='1'] .fx-lowhp {
 }
 .hud-zoom {
   position: absolute;
-  top: calc(104px + env(safe-area-inset-top));
+  top: calc(126px + env(safe-area-inset-top));
   right: 8px;
   display: flex;
   flex-direction: column;
