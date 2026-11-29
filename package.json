@@ -15,6 +15,7 @@
     "verify:v21": "node scripts/verify-v21.mjs",
     "verify:live:v21": "node scripts/verify-live-v21.mjs",
     "verify:v25": "node scripts/verify-v25-boss.mjs",
+    "verify:v25:progress": "node scripts/verify-v25-progress.mjs",
     "verify:v24": "node scripts/verify-v24-dmg.mjs"
   },
   "devDependencies": {

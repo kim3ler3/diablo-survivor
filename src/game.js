@@ -109,6 +109,8 @@ export class Game {
     this.bossWarn = 0;
     this.finalPhase = false;
     this.finalBossId = null;
+    // 최종 보스 처치 성공 여부 — 진행도 100%의 유일한 조건(처치 전에는 99% 상한)
+    this.finalBossDefeated = false;
     this.boss = null;
     // v2.5 — 보스 대기열·상태 (한 번에 한 마리만 활성)
     this.bossQueue = [];
@@ -1422,6 +1424,7 @@ export class Game {
       this.toast(e.def.name + ' 처치!', '전리품을 획득하라', '#ffd98a');
       const final = e.isFinal || (this.finalPhase && e.def.id === this.stage.final);
       if (final) {
+        this.finalBossDefeated = true;
         this.bossQueue.length = 0;
         this.nextBossNotice = null;
         this.bossStatus = 'killed';
@@ -2165,16 +2168,17 @@ export class Game {
     Audio.play('click');
   }
 
-  // 한 판 진행도(%) — 클리어 기준 100%. 승리하면 언제 끝났든 100%.
-  runProgress(victory = false) {
-    if (victory) return 100;
+  // 한 판 진행도(%) — 최종 보스 처치 성공(finalBossDefeated)일 때만 100%.
+  // 그 전(최종 보스 등장 전·대기열 대기·전투 중·사망·중도 나가기)에는 시간이 180초를 넘겨도 99%가 상한.
+  runProgress() {
+    if (this.finalBossDefeated) return 100;
     if (!this.stage || !this.stage.duration) return 0;
-    return clamp(Math.floor((this.time / this.stage.duration) * 100), 0, 100);
+    return clamp(Math.min(99, Math.floor((this.time / this.stage.duration) * 100)), 0, 99);
   }
 
   runInfo(reason) {
     const victory = reason === 'victory';
-    const pct = this.runProgress(victory);
+    const pct = this.runProgress();
     return {
       victory,
       quit: reason === 'quit',
@@ -2271,6 +2275,7 @@ export class Game {
       bossRings: this.bossRings.length,
       bossTelegraphs: this.telegraphs.filter((t) => t.bossId !== undefined).length,
       finalPhase: this.finalPhase,
+      finalBossDefeated: this.finalBossDefeated,
       bossAlert: this.bossAlert ? +this.bossAlert.t.toFixed(2) : 0,
       shake: +this.cam.shake.toFixed(2),
       particles: this.particles.length,
@@ -2352,7 +2357,11 @@ export class Game {
       return +(this.player.lastTaken || 0).toFixed(3);
     },
     quit: () => this.quitRun(),
-    complete: () => this.endRun(true),
+    complete: () => {
+      // 테스트용 즉시 클리어 — 실제 승리 경로와 같은 상태(최종 보스 처치)를 세운다
+      this.finalBossDefeated = true;
+      return this.endRun(true);
+    },
     speed: (v) => {
       if (v !== undefined) this.speed = v;
       return this.speed;
