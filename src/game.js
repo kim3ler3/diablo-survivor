@@ -2187,7 +2187,8 @@ export class Game {
       level: this.player ? this.player.level : 1,
       kills: this.kills,
       gold: this.gold,
-      time: Math.min(this.time, this.stage.duration),
+      // 실제 생존 시간 — stage.duration(180초)로 자르지 않고 결과 화면·기록에 그대로 쓴다
+      time: this.time,
       rawTime: this.time,
       stage: this.stage,
       hero: this.hero,
