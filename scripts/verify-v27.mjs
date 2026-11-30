@@ -110,7 +110,7 @@ await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout:
 await sleep(450);
 
 note('\n========== A. 로드 · 버전 ==========');
-check('버전 2.7.0', (await js(() => window.__ds.version)) === '2.7.0', await js(() => window.__ds.version));
+check('버전 2.7.0 이후(2.8.0-base 포함)', ['2.7.0', '2.8.0-base'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
 const summary0 = await js(() => window.__ds.content.summary());
 note(`content 기본 모드: ${summary0.mode}`);
 check('콘텐츠 모드 기본 = active(출시 콘텐츠)', summary0.mode === 'active');
@@ -267,7 +267,7 @@ check(
   DISABLED_WEAPONS.filter((id) => allCards.some((c) => c.split(':')[1] === id)).join(',') || '없음',
 );
 
-// 무기 슬롯 상한(4) 안에서 활성 무기 4종 획득
+// v2.8 — 무기 슬롯 상한 3칸: 활성 무기는 3종까지 획득되고 4종째는 차단된다
 const slotTest = await js(() => {
   const ds = window.__ds;
   ds.ui.toHome();
@@ -281,8 +281,8 @@ const slotTest = await js(() => {
   return { added, disabledAdd, disabledMax, wpns: g.getSnapshot().weapons.map((w) => w.id) };
 });
 check(
-  '활성 무기 추가 3종 성공 → 4슬롯',
-  slotTest.added.every(Boolean) && slotTest.wpns.length === 4 && ACTIVE_WEAPONS.amazon.every((id) => slotTest.wpns.includes(id)),
+  '활성 무기 추가 2종 성공 → 3슬롯 · 4종째 차단',
+  slotTest.added[0] === true && slotTest.added[1] === true && slotTest.added[2] === false && slotTest.wpns.length === 3,
   slotTest.wpns.join(','),
 );
 check('비활성 무기 addWeapon 차단', slotTest.disabledAdd === false && !slotTest.wpns.includes('boneSpear'));

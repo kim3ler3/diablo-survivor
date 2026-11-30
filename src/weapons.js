@@ -1,9 +1,9 @@
 // 디아블로 서바이버 — 직업별 고유 스킬 발동 로직 (5직업 × 4스킬 + 전용 초월)
-import { WEAPONS } from './data.js';
+import { WEAPONS, MAX_WEAPONS } from './data.js';
 import { Audio } from './audio.js';
 
-// 직업당 고유 스킬 4종이므로 무기 슬롯도 4칸
-export const maxWeaponSlots = 4;
+// 무기 슬롯 상한 — v2.8부터 3칸(MAX_WEAPONS). 값은 data.js 한 곳에서만 정의한다.
+export const maxWeaponSlots = MAX_WEAPONS;
 const TAU = Math.PI * 2;
 const dist2 = (ax, ay, bx, by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -22,18 +22,29 @@ const PROJ_STEP = {
   corpseExplosion: 0.5,
 };
 
-export function createWeapon(id) {
+// v2.8 — 무기 상태 초기화 공통 구조
+// 모든 무기가 공유하는 상태를 한 곳에서 만들고, 무기별 커스텀 상태(예: lastKills, charge 등)는
+// createWeapon(id, extra)의 extra로 넘겨 "필드가 빠져 NaN이 되는" 문제를 막는다.
+const weaponBaseState = () => ({
+  lv: 1,
+  evo: false,
+  orbit: Math.random() * TAU, // 회전/궤도 시작각
+  hamT: 0, // 블레시드 해머 궤도 숨쉬기
+  throwT: 1.2, // 망치 투척 타이머
+  novaT: 0, // 노바(초월) 타이머
+  shockT: 1.4, // 충격파(초월) 타이머
+  hitTimes: new Map(), // 대상별 마지막 타격 시각(연속 타격형)
+});
+
+export function createWeapon(id, extra = {}) {
+  const def = WEAPONS[id];
+  const first = def?.levels?.[0] || {};
   return {
     id,
-    lv: 1,
-    evo: false,
-    cd: 0.2 + Math.random() * 0.15,
-    orbit: Math.random() * TAU,
-    hamT: 0,
-    throwT: 1.2,
-    novaT: 0,
-    shockT: 1.4,
-    hitTimes: new Map(),
+    ...weaponBaseState(),
+    // 쿨다운형 무기만 난수 지연으로 시작한다. 쿨다운이 없는 지속형(휠윈드·신규 지속형)은 0 → NaN 방지
+    cd: Number.isFinite(first.cd) ? 0.2 + Math.random() * 0.15 : 0,
+    ...extra,
   };
 }
 
@@ -223,6 +234,8 @@ export function updateWeapon(game, wpn, dt) {
   if (wpn.id === 'whirlwind') return fireWhirlwind(game, wpn, s, def, dt);
   if (wpn.id === 'blessedHammer') return fireBlessedHammer(game, wpn, s, def, dt);
 
+  // 쿨다운이 정의되지 않은 무기(신규 지속형 등)는 여기서 멈춘다 — NaN 쿨다운으로 매 프레임 발동하는 사고 방지
+  if (!(s.cd > 0)) return;
   wpn.cd -= dt;
   if (wpn.cd > 0) return;
   wpn.cd = s.cd;

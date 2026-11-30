@@ -165,7 +165,7 @@ await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout:
 // v2.7 — 이 스크립트는 5직업 데이터 무결성 회귀 검증이므로 전체 콘텐츠 모드로 실행한다
 await page.evaluate(() => window.__ds && window.__ds.content && window.__ds.content.testMode(true));
 await page.waitForFunction(() => [...document.querySelectorAll('.hero-card-img')].every((i) => i.complete && i.naturalWidth > 200), { timeout: 5000 }).catch(() => {}); // 재렌더된 직업 카드 이미지 로드 대기
-check('버전 2.x', /^2\.\d+\.\d+$/.test(await page.evaluate(() => window.__ds.version)), await page.evaluate(() => window.__ds.version));
+check('버전 2.x', /^2\.\d+\.\d+(-[0-9a-z.]+)?$/.test(await page.evaluate(() => window.__ds.version)), await page.evaluate(() => window.__ds.version));
 check('홈 화면 표시', await page.evaluate(() => !document.querySelector('#screen-home').classList.contains('hidden')));
 const heroCount = await page.evaluate(() => document.querySelectorAll('.hero-card').length);
 check('영웅 5종 카드', heroCount === 5, `카드 ${heroCount}개`);
@@ -374,14 +374,18 @@ const poolReport = await page.evaluate(() => {
       w.evo = false;
     }
     for (const id of ['attackPower', 'attackSpeed', 'moveSpeed', 'magnet', 'vitality', 'projectiles']) g.debug.givePassive(id, 1);
+    // v2.8 — 무기 슬롯이 3칸이라 4종을 동시에 보유할 수 없다. 스킬 하나씩만 보유한 상태로
+    // Lv.5 + 짝 패시브 Lv.1(위에서 6종 모두 지급)을 만들어 초월 카드가 뜨는지 확인한다.
     for (const id of window.__ds.heroSkills(h).map((x) => x.id)) {
-      if (!g.wpns.find((w) => w.id === id)) g.addWeapon(id, true);
-      const w = g.wpns.find((x) => x.id === id);
-      w.lv = 5;
-      w.evo = false;
-    }
-    for (let i = 0; i < 60; i++) {
-      for (const c of g.buildChoices(3)) if (c.kind === 'evolve') evoIds.add(c.weaponId);
+      g.wpns.length = 0;
+      g.addWeapon(id, true);
+      for (const w of g.wpns) {
+        w.lv = 5;
+        w.evo = false;
+      }
+      for (let i = 0; i < 40; i++) {
+        for (const c of g.buildChoices(3)) if (c.kind === 'evolve') evoIds.add(c.weaponId);
+      }
     }
     out[h] = {
       ids: [...ids].sort(),

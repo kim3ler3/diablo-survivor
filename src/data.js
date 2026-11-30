@@ -504,10 +504,17 @@ export const WEAPONS = {
 export const WEAPON_IDS = Object.keys(WEAPONS);
 /** 직업의 전체 무기(데이터 보존 확인용 — 비활성 직업 포함 20종) */
 export const allWeaponsFor = (heroId) => WEAPON_IDS.filter((id) => WEAPONS[id].owner === heroId);
-/** 무기가 출시 콘텐츠에 포함되는지 — 소유 직업이 활성일 때만 등장·획득할 수 있다 */
+/**
+ * 무기가 출시 콘텐츠에 포함되는지 — 두 조건을 함께 판정한다(v2.8 통합).
+ *  1) 소유 직업이 활성인가 (isHeroEnabled)
+ *  2) 무기 자체가 활성인가 — 항목에 선택적으로 `enabled: false`를 주면 차단된다(플래그가 없으면 활성)
+ * 카드·보물상자·도감·직업 상세·시작 무기 검증이 모두 이 함수 하나를 경유한다.
+ */
 export const isWeaponEnabled = (id) => {
   const w = WEAPONS[id];
-  return !!w && isHeroEnabled(w.owner);
+  if (!w) return false;
+  if (!isHeroEnabled(w.owner)) return false;
+  return contentMode === 'all' ? true : w.enabled !== false;
 };
 /** 활성 직업의 무기 풀(신규 플레이에 등장하는 무기). 풀 구조는 v2.6과 같다. */
 export const weaponsFor = (heroId) => (isHeroEnabled(heroId) ? allWeaponsFor(heroId).filter((id) => isWeaponEnabled(id)) : []);
@@ -565,6 +572,11 @@ export const PASSIVES = {
   },
 };
 export const PASSIVE_IDS = Object.keys(PASSIVES);
+
+// ---------- 슬롯 상한 (v2.8 기반 정리) ----------
+// 무기 3칸 · 패시브 6칸 = HUD 최대 9칸. 값은 상수 하나로만 관리한다.
+export const MAX_WEAPONS = 3;
+export const MAX_PASSIVES = PASSIVE_IDS.length; // 6 (패시브 종류 수 = 슬롯 상한)
 
 // ---------- 몬스터 ----------
 export const MOBS = {

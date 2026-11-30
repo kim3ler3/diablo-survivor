@@ -1,7 +1,7 @@
 // 디아블로 서바이버 — 게임 코어 (상태 · 스폰 · 전투 · 픽업 · 레벨업)
-import { HEROES, WEAPONS, PASSIVES, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, heroById, isHeroEnabled, isWeaponEnabled, DEFAULT_HERO_ID } from './data.js';
+import { HEROES, WEAPONS, PASSIVES, PASSIVE_IDS, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, heroById, isHeroEnabled, isWeaponEnabled, MAX_WEAPONS, DEFAULT_HERO_ID } from './data.js';
 import { Audio } from './audio.js';
-import { createWeapon, updateWeapon, weaponStats, maxWeaponSlots } from './weapons.js';
+import { createWeapon, updateWeapon, weaponStats } from './weapons.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -247,10 +247,11 @@ export class Game {
 
   // ---------- 무기/패시브 ----------
   addWeapon(id, silent = false) {
-    // v2.7 — 비활성 직업의 무기는 신규 획득 불가(데이터는 보존)
+    // v2.7 — 비활성 직업의 무기·비활성 무기는 신규 획득 불가(데이터는 보존)
     if (!isWeaponEnabled(id)) return false;
-    if (this.wpns.length >= maxWeaponSlots && !this.wpns.find((w) => w.id === id)) return false;
     if (this.wpns.find((w) => w.id === id)) return false;
+    // v2.8 — 무기 슬롯 상한 3칸(MAX_WEAPONS). 4번째 무기는 획득되지 않는다
+    if (this.wpns.length >= MAX_WEAPONS) return false;
     this.wpns.push(createWeapon(id));
     if (!silent) Audio.play('click');
     return true;
@@ -2027,8 +2028,8 @@ export class Game {
         });
       }
     }
-    // 신규 무기
-    if (this.wpns.length < maxWeaponSlots) {
+    // 신규 무기 — 슬롯 상한(3칸)에 여유가 있을 때만 카드가 뜬다
+    if (this.wpns.length < MAX_WEAPONS) {
       const owned = new Set(this.wpns.map((w) => w.id));
       const pool = classIds.filter((id) => !owned.has(id));
       for (const id of pool) {
@@ -2322,6 +2323,8 @@ export class Game {
       chests: this.pickups.filter((x) => x.type === 'chest').length,
       projectiles: this.projectiles.length,
       weapons: this.wpns.map((w) => ({ id: w.id, lv: w.lv, evo: w.evo })),
+      maxWeapons: MAX_WEAPONS,
+      maxPassives: PASSIVE_IDS.length,
       passives: { ...this.passives },
       boss: this.boss ? { id: this.boss.def.id, hp: Math.round(this.boss.hp), maxHp: Math.round(this.boss.maxHp), ai: this.boss.ai, attack: this.boss.cur ? this.boss.cur.name : null, vuln: this.boss.vulnMul } : null,
       bossIndex: this.bossIndex,
@@ -2407,6 +2410,8 @@ export class Game {
       for (const e of this.enemies) if (!e.boss) this.damageEnemy(e, 99999, { color: '#fff' });
     },
     choices: (prefer) => this.buildChoices(3, prefer),
+    // v2.8 — 신규 무기 상태 초기화 공통 구조 확인용
+    makeWeapon: (id, extra) => createWeapon(id, extra),
     choose: (c) => this.applyCard(c),
     shake: (a = 14, d = 0.4) => this.shake(a, d),
     particles: () => this.particles.length,

@@ -320,7 +320,10 @@ body {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
+  align-content: flex-start;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 .hd-skill {
   display: inline-flex;
@@ -330,11 +333,18 @@ body {
   border-radius: 11px;
   border: 1px solid color-mix(in srgb, var(--c) 38%, #2a1e15);
   background: rgba(0, 0, 0, 0.38);
+  /* v2.8 — 직업 무기가 6종이 되어도 줄바꿈·찌그러짐 없이 들어가게 한다 */
+  min-width: 0;
+  max-width: 100%;
 }
 .hd-skill b {
   font-size: 10px;
   font-weight: 600;
   color: #d7c3a1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .hd-skill i {
   font-style: normal;
@@ -418,6 +428,8 @@ body {
   border: 1px solid rgba(214, 176, 110, 0.1);
   border-radius: 8px;
   background: rgba(10, 7, 6, 0.5);
+  min-width: 0;
+  max-width: 100%;
 }
 .arsenal-label {
   width: 100%;
@@ -435,11 +447,18 @@ body {
   border: 1px solid color-mix(in srgb, var(--c) 32%, #2a1e15);
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.35);
+  /* v2.8 — 초월 안내가 6종이 되어도 한 줄이 넘치지 않게 한다 */
+  min-width: 0;
+  max-width: 100%;
 }
 .arsenal-chip b {
   font-size: 9.5px;
   font-weight: 600;
   color: #c6b191;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .home-arsenal svg {
   flex: 0 0 auto;
@@ -895,7 +914,8 @@ body[data-lowhp='1'] .fx-lowhp {
   top: calc(148px + env(safe-area-inset-top));
   left: 8px;
   display: grid;
-  grid-template-columns: repeat(2, 32px);
+  /* v2.8 — 무기 3칸(1행) + 패시브 최대 6칸 = 최대 9칸을 3열로 표시 */
+  grid-template-columns: repeat(3, 32px);
   gap: 4px;
 }
 .hud-zoom {

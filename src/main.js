@@ -1,6 +1,6 @@
 // 디아블로 서바이버 — 부트스트랩 · 화면 UI · 입력
 import './style.css';
-import { HEROES, STAGES, WEAPONS, WEAPON_IDS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, allWeaponsFor, heroById, isHeroEnabled, isWeaponEnabled, activeHeroes, heroesWhereEnabled, resolveHeroId, contentModeOf, setContentMode, DEFAULT_HERO_ID, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById } from './data.js';
+import { HEROES, STAGES, WEAPONS, WEAPON_IDS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, allWeaponsFor, heroById, isHeroEnabled, isWeaponEnabled, activeHeroes, heroesWhereEnabled, resolveHeroId, contentModeOf, setContentMode, DEFAULT_HERO_ID, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, MAX_WEAPONS, MAX_PASSIVES } from './data.js';
 import { Renderer } from './render.js';
 import { Game } from './game.js';
 import { Audio } from './audio.js';
@@ -531,47 +531,83 @@ function fmtTime(sec) {
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 }
 
-function buildSlots() {
-  const box = $('#hud-slots');
-  box.innerHTML = '';
-  for (let i = 0; i < 6; i++) {
-    const d = document.createElement('div');
-    d.className = 'slot empty';
-    d.dataset.i = i;
-    box.appendChild(d);
+// v2.8 — HUD 슬롯: 무기 MAX_WEAPONS칸 + 패시브 MAX_PASSIVES칸(최대 9칸)을 모두 그린다.
+// 무기 칸은 3개를 항상 자리로 보여 주고(빈 칸 포함), 패시브 칸은 보유한 만큼만 늘린다.
+// 슬롯 DOM은 필요한 수만큼만 추가해 9칸이 넘치지 않는다.
+function ensureSlot(box, i, group) {
+  let el = box.children[i];
+  if (!el) {
+    el = document.createElement('div');
+    el.dataset.i = String(i);
+    box.appendChild(el);
   }
+  if (el.dataset.group !== group) el.dataset.group = group;
+  return el;
 }
 
-function updateSlots() {
-  const sig = game.wpns.map((w) => w.id + w.lv + (w.evo ? 'e' : '')).join(',') + '|' + Object.entries(game.passives).map(([k, v]) => k + v).join(',');
-  if (sig === slotSig) return;
-  slotSig = sig;
+function buildSlots() {
   const box = $('#hud-slots');
-  const items = [];
+  if (!box) return;
+  box.innerHTML = '';
+  box.dataset.max = String(MAX_WEAPONS + MAX_PASSIVES);
+  for (let i = 0; i < MAX_WEAPONS; i++) {
+    const d = document.createElement('div');
+    d.className = 'slot empty';
+    d.dataset.i = String(i);
+    d.dataset.group = 'weapon';
+    box.appendChild(d);
+  }
+  box.dataset.count = String(MAX_WEAPONS);
+  slotSig = '';
+  updateSlots(true);
+}
+
+function updateSlots(force = false) {
+  const box = $('#hud-slots');
+  if (!box) return;
+  // 무기 칸(항상 MAX_WEAPONS칸) → 패시브 칸(보유한 만큼) 순서로 배치한다
+  const wItems = [];
   for (const w of game.wpns) {
     const def = WEAPONS[w.id];
+    if (!def) continue;
     const name = w.evo ? def.evo.name : def.name;
     const color = w.evo ? def.evo.color : def.color;
-    items.push({ html: iconSvg(def.icon, color, 22), lv: w.evo ? '★' : w.lv, color, title: `${name} Lv.${w.lv}`, evo: w.evo });
+    wItems.push({ html: iconSvg(def.icon, color, 22), lv: w.evo ? '★' : w.lv, color, title: `${name} Lv.${w.lv}`, evo: w.evo, group: 'weapon' });
   }
+  const pItems = [];
   for (const [id, lv] of Object.entries(game.passives)) {
     const def = PASSIVES[id];
-    items.push({ html: iconSvg(def.icon, def.color, 20), lv, color: def.color, title: `${def.name} Lv.${lv}`, passive: true });
+    if (!def) continue;
+    pItems.push({ html: iconSvg(def.icon, def.color, 20), lv, color: def.color, title: `${def.name} Lv.${lv}`, passive: true, group: 'passive' });
   }
-  const slots = box.children;
-  for (let i = 0; i < slots.length; i++) {
-    const el = slots[i];
-    const it = items[i];
+  const wSlots = Math.max(MAX_WEAPONS, wItems.length);
+  const need = wSlots + pItems.length;
+  const sig = need + '|' + wItems.map((it) => `${it.title}:${it.lv}`).join(',') + '|' + pItems.map((it) => `${it.title}:${it.lv}`).join(',');
+  if (!force && sig === slotSig) return;
+  slotSig = sig;
+  while (box.children.length > need) box.removeChild(box.lastElementChild);
+  for (let i = 0; i < need; i++) {
+    const group = i < wSlots ? 'weapon' : 'passive';
+    const it = i < wSlots ? wItems[i] : pItems[i - wSlots];
+    const el = ensureSlot(box, i, group);
     if (!it) {
-      el.className = 'slot empty';
-      el.innerHTML = '';
+      if (el.className !== 'slot empty') {
+        el.className = 'slot empty';
+        el.innerHTML = '';
+        el.removeAttribute('title');
+        el.style.removeProperty('--c');
+      }
       continue;
     }
-    el.className = 'slot' + (it.evo ? ' evo' : '') + (it.passive ? ' passive' : '');
+    const cls = 'slot' + (it.evo ? ' evo' : '') + (it.passive ? ' passive' : '');
+    if (el.className !== cls) el.className = cls;
     el.style.setProperty('--c', it.color);
     el.innerHTML = `<span class="slot-icon">${it.html}</span><span class="slot-lv">${it.lv}</span>`;
     el.title = it.title;
   }
+  box.dataset.count = String(need);
+  box.dataset.weapons = String(wItems.length);
+  box.dataset.passives = String(pItems.length);
 }
 
 function updateHud(force = false) {
@@ -1175,15 +1211,19 @@ async function boot() {
     walkFrames: 4,
     state: () => game.getSnapshot(),
     accountState: () => Account.state(),
-    version: '2.7.0',
+    version: '2.8.0-base',
+    // v2.8 — 슬롯 상한(검증·HUD 공통 기준). 무기 3 · 패시브 6 = 최대 9칸
+    slots: { maxWeapons: MAX_WEAPONS, maxPassives: MAX_PASSIVES, maxSlots: MAX_WEAPONS + MAX_PASSIVES },
     content: {
       mode: () => contentModeOf(),
       selected: () => selectedHero,
       summary: () => ({
         mode: contentModeOf(),
         selected: selectedHero,
+        maxWeapons: MAX_WEAPONS,
+        maxPassives: MAX_PASSIVES,
         heroes: HEROES.map((h) => ({ id: h.id, name: h.name, enabled: h.enabled !== false, active: isHeroEnabled(h.id) })),
-        weapons: WEAPON_IDS.map((id) => ({ id, owner: WEAPONS[id].owner, active: isWeaponEnabled(id), passive: WEAPONS[id].passive, evoId: WEAPONS[id].evo.id })),
+        weapons: WEAPON_IDS.map((id) => ({ id, owner: WEAPONS[id].owner, active: isWeaponEnabled(id), enabled: WEAPONS[id].enabled !== false, passive: WEAPONS[id].passive, evoId: WEAPONS[id].evo.id })),
       }),
       // enabled: true 한 줄로 복구되는지 — 플래그 목록을 복사해 활성 목록을 다시 계산한다(순수 플래그 검증)
       reactivate: (ids = ['paladin', 'necromancer']) => heroesWhereEnabled(HEROES.map((h) => (ids.includes(h.id) ? { ...h, enabled: true } : h))).map((h) => h.id),
@@ -1194,6 +1234,13 @@ async function boot() {
         renderHeroes();
         return mode;
       },
+      // 검증 스크립트 전용 — 무기 항목의 enabled 플래그를 메모리에서만 바꿔 차단 동작을 확인한다(저장 안 됨)
+      setWeaponFlag: (id, on = false) => {
+        const w = WEAPONS[id];
+        if (!w) return null;
+        w.enabled = on !== false;
+        return w.enabled;
+      },
       allWeaponsFor: (id) => allWeaponsFor(id),
     },
     zoom: {
@@ -1203,6 +1250,18 @@ async function boot() {
       by: (d) => game.zoomBy(d),
     },
     heroSkills: (id) => weaponsFor(id).map((k) => ({ id: k, name: WEAPONS[k].name, evo: WEAPONS[k].evo.name })),
+    // HUD 슬롯 상태(검증용) — 개수·배치·칸 크기를 DOM에서 읽어 온다
+    hudSlots: () => {
+      const box = $('#hud-slots');
+      if (!box) return null;
+      return {
+        count: Number(box.dataset.count || 0),
+        max: Number(box.dataset.max || 0),
+        weapons: Number(box.dataset.weapons || 0),
+        passives: Number(box.dataset.passives || 0),
+        items: [...box.children].map((el) => ({ group: el.dataset.group, empty: el.classList.contains('empty'), title: el.title || '' })),
+      };
+    },
   };
   loadingEl.classList.add('done');
   setTimeout(() => loadingEl.remove(), 600);
