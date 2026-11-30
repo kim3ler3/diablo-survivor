@@ -475,7 +475,8 @@ await advance(20);
 st = await state();
 check('자동 공격으로 적 처치', st.kills > 15, `처치 ${st.kills}`);
 check('레벨업/보석 획득', st.level > 1 || st.xp > 0, `레벨 ${st.level} · xp ${st.xp}`);
-check('레벨업마다 아마존 스킬만', st.weapons.every((w) => ['multiShot', 'lightningFury', 'guidedArrow', 'immolationArrow'].includes(w.id)), JSON.stringify(st.weapons.map((w) => w.id)));
+// v2.8.2 — 아마존 활성 6종(가이드·이몰레이션은 비활성). 무기 풀은 6종이므로 카드도 그 안에서만 나온다.
+check('레벨업마다 아마존 스킬만', st.weapons.every((w) => ['multiShot', 'lightningFury', 'returningChakram', 'shardburst', 'arrowstorm', 'piercer'].includes(w.id)), JSON.stringify(st.weapons.map((w) => w.id)));
 await shot('combat-amazon');
 
 await page.evaluate(() => window.__ds.game.debug.setTime(57));

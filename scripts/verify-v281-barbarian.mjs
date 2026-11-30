@@ -63,7 +63,8 @@ const BARB_EVO = {
   decisiveStrike: ['doomstroke', '최후의 일격'],
   groundStomp: ['quakeStep', '지진의 발'],
 };
-const BARB_PASSIVE = { whirlwind: 'attackSpeed', doubleThrow: 'projectiles', hammerOfAncients: 'attackPower', seismicSlam: 'moveSpeed', decisiveStrike: 'vitality', groundStomp: 'vitality' };
+// v2.8.4 PHASE B — 선조의 망치 짝 패시브만 분노 → 질풍(3/3/3/3/3/3 재배치). 나머지 5종은 그대로.
+const BARB_PASSIVE = { whirlwind: 'attackSpeed', doubleThrow: 'projectiles', hammerOfAncients: 'moveSpeed', seismicSlam: 'moveSpeed', decisiveStrike: 'vitality', groundStomp: 'vitality' };
 check('바바리안 활성 무기 정확히 6종(시작 무기 포함)', JSON.stringify(dataMod.weaponsFor('barbarian')) === JSON.stringify(BARB6), dataMod.weaponsFor('barbarian').join(','));
 check('시작 무기 = whirlwind', dataMod.heroById('barbarian').weapon === 'whirlwind', dataMod.heroById('barbarian').weapon);
 check(
@@ -240,7 +241,7 @@ async function setVP(vp) {
 // ---------- B. 로드·데이터 노출 ----------
 note('\n========== B. 로드 · 콘텐츠 노출 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.1 이상(2.8.2·2.8.3)', ['2.8.1', '2.8.2', '2.8.3'].includes(version), version);
+check('버전 2.8.1 이상(2.8.2·2.8.3·2.8.4)', ['2.8.1', '2.8.2', '2.8.3', '2.8.4'].includes(version), version);
 const summary = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
 check('활성 무기 18종(바바리안 6 · 아마존 6 · 소서리스 6)', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));

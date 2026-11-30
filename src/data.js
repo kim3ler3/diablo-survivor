@@ -138,7 +138,9 @@ export const WEAPONS = {
     icon: 'javelin',
     color: '#c9b6ff',
     flavor: '자벨린을 던져 꽂히면 번개 창이 갈라져 주변을 태운다.',
-    passive: 'attackSpeed',
+    // v2.8.4 PHASE B — 신속 → 영혼 자석. 사거리 980의 최장거리 견제기라 처치가 화면 밖에서 일어나고,
+    // 보석이 멀리 떨어져 떨어진다. 흡수 범위(+18%/Lv)가 이 무기의 실제 손실(멀리 떨어진 보석)을 직접 줄여 준다.
+    passive: 'magnet',
     evo: { id: 'titanRevenge', name: '타이탄의 복수', color: '#e4d8ff', flavor: '티탄의 창이 폭풍을 부르고, 번개가 사방으로 갈라진다.' },
     levels: [
       { dmg: 26, cd: 1.55, speed: 900, pierce: 2, split: 5, splitDmg: 0.7, splitRange: 200 },
@@ -456,7 +458,9 @@ export const WEAPONS = {
     icon: 'maul',
     color: '#ffb35c',
     flavor: '선조의 거대한 망치가 전방을 세 번 내리쳐 대지를 울린다.',
-    passive: 'attackPower',
+    // v2.8.4 PHASE B — 분노 → 질풍. 사거리 150~186의 전방 3연타라 적이 그 밖에 있으면 통째로 빗나간다.
+    // 이동속도(+6%/Lv)가 조준 거리 확보(접근·재배치)를 직접 돕는다.
+    passive: 'moveSpeed',
     evo: { id: 'verdictOfThree', name: '세 영웅의 심판', color: '#ffd98a', flavor: '세 영웅의 망치가 전방과 좌우를 동시에 내리친다.' },
     levels: [
       { dmg: 62, cd: 1.5, range: 150, arc: 1.4, hits: 3, swing: 0.26, knock: 30, critChance: 0.14 },
@@ -800,6 +804,18 @@ export const PASSIVES = {
   },
 };
 export const PASSIVE_IDS = Object.keys(PASSIVES);
+
+// ---------- 패시브 연결 (v2.8.4 PHASE B — 3/3/3/3/3/3) ----------
+// 활성 18종이 패시브 6종과 정확히 3종씩 연결된다. 초월 조건은 그대로 '무기 Lv.5 + 짝 패시브 Lv.1'.
+// 배치는 "그 패시브가 그 무기의 실제 손실을 줄여 주는가"를 기준으로 묶었다.
+//   분노(attackPower)  한 방이 큰 무기        → piercer · frozenOrb · meteor
+//   신속(attackSpeed)  쿨다운으로 dps가 정해짐 → whirlwind · blizzard · chainLightning
+//   연사(projectiles)  개수 필드가 있는 무기    → multiShot · shardburst · doubleThrow
+//   불굴(vitality)     붙어서 싸우는 근접       → decisiveStrike · groundStomp · frostburst
+//   질풍(moveSpeed)    사거리 안으로 들어가야 함 → returningChakram · seismicSlam · hammerOfAncients
+//   영혼 자석(magnet)  화면 밖에서 처치(보석이 멀리) → arrowstorm · emberWyrm · lightningFury
+// 같은 패시브 3종을 모으면 패시브 Lv.1 한 번으로 세 무기의 초월이 모두 열린다(빌드 축).
+export const passivePairs = (id) => ACTIVE_WEAPON_IDS.filter((w) => WEAPONS[w].passive === id);
 
 // ---------- 슬롯 상한 (v2.8 기반 정리) ----------
 // 무기 3칸 · 패시브 6칸 = HUD 최대 9칸. 값은 상수 하나로만 관리한다.

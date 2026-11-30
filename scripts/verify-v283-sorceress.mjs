@@ -117,9 +117,12 @@ check('팔라딘·네크로맨서 데이터 보존(비활성 직업 2종)', data
 
 // 기존 콘텐츠 무변경(JSON 완전 일치) — 바바리안·아마존 12종 + 소서리스 기존 4종
 const stableIds = [...dataMod.weaponsFor('barbarian'), ...dataMod.weaponsFor('amazon'), 'frozenOrb', 'blizzard', 'chainLightning', 'meteor'];
-const stableJson = JSON.stringify(stableIds.map((id) => dataMod.WEAPONS[id]));
+// v2.8.4 PHASE B — 선조의 망치의 짝 패시브만 attackPower → moveSpeed로 의도 변경(수치·초월은 그대로).
+const PHASE_B_IDS = new Set(['hammerOfAncients', 'lightningFury']);
+const stableJson = JSON.stringify(stableIds.map((id) => (PHASE_B_IDS.has(id) ? { ...dataMod.WEAPONS[id], passive: prev.WEAPONS[id].passive } : dataMod.WEAPONS[id])));
 const prevJson = JSON.stringify(stableIds.map((id) => prev.WEAPONS[id]));
 check('바바리안·아마존·소서리스 기존 16종 데이터가 v2.8.2 백업과 완전 일치', stableJson === prevJson, `${stableIds.length}종`);
+check('PHASE B — 바꾼 짝 패시브는 2종뿐(선조의 망치 분노→질풍 · 라이트닝 퓨리 신속→영혼 자석)', dataMod.WEAPONS.hammerOfAncients.passive === 'moveSpeed' && dataMod.WEAPONS.lightningFury.passive === 'magnet' && prev.WEAPONS.hammerOfAncients.passive === 'attackPower' && prev.WEAPONS.lightningFury.passive === 'attackSpeed', `망치 ${prev.WEAPONS.hammerOfAncients.passive}→${dataMod.WEAPONS.hammerOfAncients.passive} · 퓨리 ${prev.WEAPONS.lightningFury.passive}→${dataMod.WEAPONS.lightningFury.passive}`);
 check('보스 6종·몬스터 10종·스테이지 3종·난이도·영웅이 v2.8.2 백업과 완전 일치', JSON.stringify([dataMod.BOSSES, dataMod.MOBS, dataMod.STAGES, dataMod.DIFFICULTIES, dataMod.HEROES, dataMod.PASSIVES]) === JSON.stringify([prev.BOSSES, prev.MOBS, prev.STAGES, prev.DIFFICULTIES, prev.HEROES, prev.PASSIVES]));
 check('영구강화·경험치 기준 무변경(xpNeeded 동일)', JSON.stringify(dataMod.xpNeeded(1)) === JSON.stringify(prev.xpNeeded(1)) && JSON.stringify([1, 5, 12, 27].map((l) => dataMod.xpNeeded(l))) === JSON.stringify([1, 5, 12, 27].map((l) => prev.xpNeeded(l))));
 
@@ -308,7 +311,7 @@ async function setVP(vp) {
 // ---------- B. 로드 · 콘텐츠 노출 ----------
 note('\n========== B. 로드 · 콘텐츠 노출 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.3', version === '2.8.3', version);
+check('버전 2.8.4(2.8.3 포함)', ['2.8.3', '2.8.4'].includes(version), version);
 const summary = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
 check('활성 무기 18종', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));
@@ -780,7 +783,9 @@ const wyrmEvo = await wyrmCap(5, true);
 note(`  Lv.1 최대 설치 ${wyrm1.maxTowers}기 · Lv.5 ${wyrm5.maxTowers}기 · 초월 ${wyrmEvo.maxTowers}기 (설치 위치 ${JSON.stringify(wyrm5.placement)})`);
 check('히드라 — 설치 수 상한 지켜짐(Lv.1 1기 · Lv.5 2기 · 초월 2기)', wyrm1.maxTowers <= 1 && wyrm5.maxTowers <= 2 && wyrmEvo.maxTowers <= 2 && wyrm1.maxTowers >= 1 && wyrm5.maxTowers === 2, `${wyrm1.maxTowers}/${wyrm5.maxTowers}/${wyrmEvo.maxTowers}`);
 check('히드라 — 설치물은 hazards 항목(새 엔티티 배열 없음) · shoot 훅 · src=emberWyrm', wyrm5.placement && wyrm5.placement.shoot === true && wyrm5.placement.src === 'emberWyrm', JSON.stringify(wyrm5.placement));
-check('히드라 — 설치 위치는 플레이어 주변(무리 방향 170px 이내)', wyrm5.placement && wyrm5.placement.d <= 175 && wyrm5.placement.d >= 100, `거리 ${wyrm5.placement?.d}px`);
+// 설치 코드는 place = min(170, max(80, 무리 거리)) — 최소 80px(캐릭터에 가려지지 않게)이 설계값이다.
+// 무리가 코앞(80 이하)일 때는 정확히 80이 나오므로 하한은 78로 둔다(상한 175 유지).
+check('히드라 — 설치 위치는 플레이어 주변(무리 방향 80~170px)', wyrm5.placement && wyrm5.placement.d <= 175 && wyrm5.placement.d >= 78, `거리 ${wyrm5.placement?.d}px`);
 check('히드라 — 탄환 피해 집계 100%(무기 피해 = 총 피해)', Math.abs(wyrm5.total - wyrm5.dmg) <= 2 && wyrm5.hits > 0, `${wyrm5.dmg} / ${wyrm5.total} (${wyrm5.hits}타)`);
 check('히드라 초월 — 탄환 피해 집계 100%', Math.abs(wyrmEvo.total - wyrmEvo.dmg) <= 2 && wyrmEvo.hits > 0, `${wyrmEvo.dmg} / ${wyrmEvo.total} (${wyrmEvo.hits}타)`);
 

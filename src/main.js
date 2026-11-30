@@ -166,7 +166,7 @@ function renderArsenal() {
       .map((id) => WEAPONS[id])
       .map(
         (w) =>
-          `<span class="arsenal-chip" style="--c:${w.evo.color}" title="${w.name} → ${w.evo.name} — ${w.evo.flavor}">${iconSvg(w.icon, w.evo.color, 16)}<b>${w.evo.name}</b></span>`
+          `<span class="arsenal-chip" style="--c:${w.evo.color}" title="${w.name} → ${w.evo.name} — ${w.evo.flavor} · 짝 패시브: ${PASSIVES[w.passive].name} Lv.1">${iconSvg(w.icon, w.evo.color, 16)}<b>${w.evo.name}</b></span>`
       )
       .join('');
 }

@@ -68,7 +68,8 @@ const AMZ_EVO = {
   arrowstorm: ['skyRequiem', '하늘의 장송곡'],
   piercer: ['arrowOfTheEnd', '종말의 화살'],
 };
-const AMZ_PASSIVE = { multiShot: 'projectiles', lightningFury: 'attackSpeed', returningChakram: 'moveSpeed', shardburst: 'projectiles', arrowstorm: 'magnet', piercer: 'attackPower' };
+// v2.8.4 PHASE B — 라이트닝 퓨리 짝 패시브만 신속 → 영혼 자석(3/3/3/3/3/3 재배치). 나머지 5종은 그대로.
+const AMZ_PASSIVE = { multiShot: 'projectiles', lightningFury: 'magnet', returningChakram: 'moveSpeed', shardburst: 'projectiles', arrowstorm: 'magnet', piercer: 'attackPower' };
 check('아마존 활성 무기 정확히 6종(시작 무기 포함)', JSON.stringify(dataMod.weaponsFor('amazon')) === JSON.stringify(AMZ6), dataMod.weaponsFor('amazon').join(','));
 check('시작 무기 = multiShot(멀티플 샷)', dataMod.heroById('amazon').weapon === 'multiShot', dataMod.heroById('amazon').weapon);
 check(
@@ -80,7 +81,7 @@ check(
   Object.entries(AMZ_EVO).every(([id, [evoId, name]]) => dataMod.WEAPONS[id].evo.id === evoId && dataMod.WEAPONS[id].evo.name === name),
   Object.entries(AMZ_EVO).map(([id, [, n]]) => `${id}:${n}`).join(' · '),
 );
-check('짝 패시브 배치(연사·신속·질풍·연사·영혼 자석·분노)', Object.entries(AMZ_PASSIVE).every(([id, p]) => dataMod.WEAPONS[id].passive === p), AMZ6.map((id) => `${id}:${dataMod.WEAPONS[id].passive}`).join(' · '));
+check('짝 패시브 배치(연사·영혼 자석·질풍·연사·영혼 자석·분노)', Object.entries(AMZ_PASSIVE).every(([id, p]) => dataMod.WEAPONS[id].passive === p), AMZ6.map((id) => `${id}:${dataMod.WEAPONS[id].passive}`).join(' · '));
 check(
   'guidedArrow·immolationArrow 비활성 — 데이터·초월·수치 보존',
   dataMod.WEAPONS.guidedArrow.enabled === false &&
@@ -104,9 +105,11 @@ check('슬롯 상한 유지(무기 3 · 패시브 6)', dataMod.MAX_WEAPONS === 3
 const prev = await import('file://' + PREV);
 // v2.8.3 — 소서리스에 파열·히드라가 추가됐으므로, 비교 대상은 v2.8.1에 존재하던 4종만 잡는다(신규 2종은 이 스크립트의 비교 범위 밖).
 const stableIds = [...dataMod.weaponsFor('barbarian'), 'frozenOrb', 'blizzard', 'chainLightning', 'meteor', 'frenzy', 'warCry', 'blessedHammer', 'fistOfHeavens', 'holyBolt', 'holyShock', 'boneSpear', 'poisonNova', 'corpseExplosion', 'teeth'];
-const stableJson = JSON.stringify(stableIds.map((id) => dataMod.WEAPONS[id]));
+// v2.8.4 PHASE B — 선조의 망치의 짝 패시브만 attackPower → moveSpeed로 의도 변경. 수치·초월은 그대로여야 한다.
+const stableJson = JSON.stringify(stableIds.map((id) => (id === 'hammerOfAncients' ? { ...dataMod.WEAPONS[id], passive: prev.WEAPONS[id].passive } : dataMod.WEAPONS[id])));
 const prevJson = JSON.stringify(stableIds.map((id) => prev.WEAPONS[id]));
 check('타 직업 무기 20종 데이터가 v2.8.1과 완전히 동일(JSON)', stableJson === prevJson, `${stableJson.length} bytes 비교`);
+check('PHASE B — 선조의 망치 짝 패시브만 분노→질풍(수치·초월·Lv.1~5 동일)', dataMod.WEAPONS.hammerOfAncients.passive === 'moveSpeed' && prev.WEAPONS.hammerOfAncients.passive === 'attackPower' && JSON.stringify(dataMod.WEAPONS.hammerOfAncients.levels) === JSON.stringify(prev.WEAPONS.hammerOfAncients.levels) && JSON.stringify(dataMod.WEAPONS.hammerOfAncients.evoStats) === JSON.stringify(prev.WEAPONS.hammerOfAncients.evoStats), `${prev.WEAPONS.hammerOfAncients.passive}→${dataMod.WEAPONS.hammerOfAncients.passive}`);
 check('패시브 6종 수치·문구 동일', JSON.stringify(dataMod.PASSIVES) === JSON.stringify(prev.PASSIVES));
 check('보스 6·몬스터 10·스테이지 3·난이도 3 동일', JSON.stringify([dataMod.BOSSES, dataMod.MOBS, dataMod.STAGES, dataMod.DIFFICULTIES]) === JSON.stringify([prev.BOSSES, prev.MOBS, prev.STAGES, prev.DIFFICULTIES]));
 check('경험치 곡선 동일', dataMod.xpNeeded(1) === prev.xpNeeded(1) && [5, 13, 27, 40].every((l) => dataMod.xpNeeded(l) === prev.xpNeeded(l)));
@@ -301,7 +304,7 @@ async function setVP(vp) {
 // ---------- B. 로드 · 콘텐츠 노출 ----------
 note('\n========== B. 로드 · 콘텐츠 노출 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.3', version === '2.8.3', version);
+check('버전 2.8.4(2.8.3 포함)', ['2.8.3', '2.8.4'].includes(version), version);
 const summary = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
 check('활성 무기 18종', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));

@@ -2177,7 +2177,8 @@ export class Game {
           id: def.evo.id,
           weaponId: def.id,
           title: def.evo.name,
-          sub: def.name + ' 초월',
+          // v2.8.4 PHASE B — 초월 카드에서 어떤 패시브가 조건인지 바로 보이게 한다(짝 패시브 재배치 대응)
+          sub: `${def.name} 초월 · ${PASSIVES[def.passive].name} Lv.1`,
           desc: def.evo.flavor,
           icon: def.icon,
           color: def.evo.color,
