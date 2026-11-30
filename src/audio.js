@@ -49,6 +49,10 @@ const SFX_CD = {
   quake: 130,
   chakram: 110,
   arrowRain: 220,
+  // v2.8.3 — 파열(서릿폭발) · 히드라(설치·발사)
+  frostburst: 150,
+  hydra: 140,
+  hydraSpit: 110,
 };
 
 const lastPlay = new Map();
@@ -561,6 +565,91 @@ export const Audio = {
       o.start(t + d);
       o.stop(t + d + 0.08);
     });
+  },
+
+  // v2.8.3 — 파열(서릿폭발): 날카로운 얼음 깨짐 + 낮게 퍼지는 냉기
+  _sfx_frostburst() {
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.playbackRate.value = 1.7;
+    const f = ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.setValueAtTime(1400, t);
+    f.frequency.exponentialRampToValueAtTime(5200, t + 0.26);
+    const g = this._env(t, 0.004, 0.05, 0.3, 0.13);
+    src.connect(f);
+    f.connect(g);
+    src.start(t);
+    src.stop(t + 0.4);
+    // 유리 깨짐 같은 짧은 고음 3개
+    [0, 0.035, 0.08].forEach((d, i) => {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(2400 - i * 260, t + d);
+      o.frequency.exponentialRampToValueAtTime(1200 - i * 120, t + d + 0.12);
+      const og = this._env(t + d, 0.002, 0.005, 0.12, 0.05);
+      o.connect(og);
+      o.start(t + d);
+      o.stop(t + d + 0.16);
+    });
+    // 낮게 깔리는 냉기 웅웅
+    const b = ctx.createOscillator();
+    b.type = 'sine';
+    b.frequency.setValueAtTime(190, t);
+    b.frequency.exponentialRampToValueAtTime(90, t + 0.34);
+    const bg = this._env(t, 0.01, 0.06, 0.3, 0.08);
+    b.connect(bg);
+    b.start(t);
+    b.stop(t + 0.4);
+  },
+
+  // v2.8.3 — 히드라 설치음(낮게 부뜨는 불씨)
+  _sfx_hydra() {
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(420, t);
+    o.frequency.exponentialRampToValueAtTime(150, t + 0.3);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1500, t);
+    lp.frequency.exponentialRampToValueAtTime(600, t + 0.3);
+    const g = this._env(t, 0.01, 0.04, 0.26, 0.1);
+    o.connect(lp);
+    lp.connect(g);
+    o.start(t);
+    o.stop(t + 0.34);
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.playbackRate.value = 0.8;
+    const nf = ctx.createBiquadFilter();
+    nf.type = 'bandpass';
+    nf.frequency.setValueAtTime(900, t);
+    nf.Q.value = 1.2;
+    const ng = this._env(t, 0.02, 0.03, 0.22, 0.07);
+    src.connect(nf);
+    nf.connect(ng);
+    src.start(t);
+    src.stop(t + 0.3);
+  },
+
+  // v2.8.3 — 히드라 화염탄 발사음(짧은 휙 + 불티)
+  _sfx_hydraSpit() {
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.playbackRate.value = 1.9;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(2600, t);
+    f.frequency.exponentialRampToValueAtTime(800, t + 0.14);
+    f.Q.value = 1.4;
+    const g = this._env(t, 0.003, 0.015, 0.11, 0.085);
+    src.connect(f);
+    f.connect(g);
+    src.start(t);
+    src.stop(t + 0.16);
   },
 
   _sfx_freeze() {

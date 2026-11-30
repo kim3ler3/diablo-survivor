@@ -1141,6 +1141,159 @@ export class Renderer {
       const kind = hz.kind || (hz.color.startsWith('#7b') ? 'poison' : 'fire');
       const ice = kind === 'ice';
       const poison = kind === 'poison';
+      if (kind === 'hydra') {
+        // v2.8.3 히드라 — 장판이 아니라 '설치물'로 보이게: 마법진 + 불씨 몸통 + 세 갈래 목
+        ctx.save();
+        const pop = Math.min(1, hz.t / 0.3);
+        const sc = 0.62 + pop * 0.38;
+        const sway = Math.sin(hz.t * 3.1) * 0.07;
+        // 구조선은 뜨거운 주황 고정(초월은 조금 밝게) — 창백한 색으로 그리면 흰 덩어리처럼 보인다
+        const col = hz.evo ? '#ffc069' : '#ff8f42';
+        const glow = hz.color || '#ffb066';
+        ctx.globalAlpha = Math.max(0, Math.min(1, k));
+        // 바닥 그림자 · 소환진
+        ctx.fillStyle = 'rgba(10,6,4,0.42)';
+        ctx.beginPath();
+        ctx.ellipse(hz.x, hz.y + 6, 28 * sc, 12 * sc, 0, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = hexA(col, 0.55);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(hz.x, hz.y + 5, 25 * sc, 10 * sc, 0, 0, TAU);
+        ctx.stroke();
+        // 몸통 — 어두운 실루엣 위에 불씨 테두리(작은 크기에서도 '설치물'로 읽히게)
+        const bodyTop = hz.y - 30 * sc;
+        ctx.fillStyle = '#2b1207';
+        ctx.strokeStyle = hexA(col, 0.95);
+        ctx.lineWidth = 2 * sc + 0.6;
+        ctx.beginPath();
+        ctx.moveTo(hz.x - 12 * sc, hz.y + 4 * sc);
+        ctx.quadraticCurveTo(hz.x - 16 * sc, hz.y - 18 * sc, hz.x - 7 * sc, bodyTop + 6 * sc);
+        ctx.quadraticCurveTo(hz.x, bodyTop, hz.x + 7 * sc, bodyTop + 6 * sc);
+        ctx.quadraticCurveTo(hz.x + 16 * sc, hz.y - 18 * sc, hz.x + 12 * sc, hz.y + 4 * sc);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 몸통 안쪽 불씨 줄무늬
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = hexA(col, 0.55);
+        ctx.lineWidth = 1.6 * sc;
+        for (let i = -1; i <= 1; i++) {
+          ctx.beginPath();
+          ctx.moveTo(hz.x + i * 5 * sc, hz.y + 2 * sc);
+          ctx.quadraticCurveTo(hz.x + i * 6 * sc, hz.y - 12 * sc, hz.x + i * 3 * sc, hz.y - 22 * sc);
+          ctx.stroke();
+        }
+        ctx.restore();
+        // 목 3개 + 머리 — 어두운 목 위에 불씨 테두리, 머리는 삼각형 실루엣
+        const heads = [[-0.85, 22], [-0.28, 27], [0.62, 20]];
+        for (let i = 0; i < heads.length; i++) {
+          const [ang, len] = heads[i];
+          const a = -Math.PI / 2 + ang + sway * (i === 1 ? -0.9 : 0.9);
+          const bx = hz.x + (i - 1) * 4.5 * sc;
+          const by = hz.y - 26 * sc;
+          const hx = bx + Math.cos(a) * len * sc;
+          const hy = by + Math.sin(a) * len * sc;
+          const cx = bx + Math.cos(a) * len * 0.55 * sc;
+          const cy = by + Math.sin(a) * len * 0.55 * sc - 4 * sc;
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = '#2b1207';
+          ctx.lineWidth = 6 * sc;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.quadraticCurveTo(cx, cy, hx, hy);
+          ctx.stroke();
+          ctx.strokeStyle = hexA(col, 0.95);
+          ctx.lineWidth = 2.2 * sc;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.quadraticCurveTo(cx, cy, hx, hy);
+          ctx.stroke();
+          // 머리(쐐기형) + 눈
+          const ha = a;
+          ctx.save();
+          ctx.translate(hx, hy);
+          ctx.rotate(ha);
+          ctx.fillStyle = '#2b1207';
+          ctx.strokeStyle = hexA(col, 0.95);
+          ctx.lineWidth = 1.6 * sc + 0.4;
+          ctx.beginPath();
+          ctx.moveTo(7 * sc, 0);
+          ctx.lineTo(-5 * sc, -4.4 * sc);
+          ctx.lineTo(-3 * sc, 0);
+          ctx.lineTo(-5 * sc, 4.4 * sc);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffe6b0';
+          ctx.beginPath();
+          ctx.arc(1.6 * sc, -1.4 * sc, 1.3 * sc, 0, TAU);
+          ctx.fill();
+          ctx.restore();
+        }
+        // 피어오르는 불티 + 입김
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 5; i++) {
+          const fy = hz.y - 34 * sc - ((hz.t * 24 + i * 13) % 30);
+          const fx = hz.x + Math.sin(hz.t * 2.2 + i * 1.7) * 9 * sc;
+          ctx.fillStyle = `rgba(255,190,110,${0.5 * Math.max(0, 1 - ((hz.t * 24 + i * 13) % 30) / 30)})`;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 1.6 * sc, 0, TAU);
+          ctx.fill();
+        }
+        // 몸통 뒤 은은한 열기(과하지 않게)
+        const halo = ctx.createRadialGradient(hz.x, hz.y - 18 * sc, 2, hz.x, hz.y - 18 * sc, 26 * sc);
+        halo.addColorStop(0, hexA(glow, 0.22));
+        halo.addColorStop(1, 'rgba(120,30,0,0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(hz.x, hz.y - 18 * sc, 26 * sc, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        ctx.restore();
+        continue;
+      }
+      if (kind === 'frost') {
+        // v2.8.3 파열 잔류 서리 — 각진 얼음 균열판(블리자드의 부드러운 원형 장판과 구분)
+        ctx.save();
+        ctx.globalAlpha = 0.92 * Math.max(0, k);
+        const fg = ctx.createRadialGradient(hz.x, hz.y, hz.r * 0.1, hz.x, hz.y, hz.r);
+        fg.addColorStop(0, 'rgba(206,242,255,0.32)');
+        fg.addColorStop(0.68, 'rgba(120,190,255,0.2)');
+        fg.addColorStop(1, 'rgba(40,110,200,0.02)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.ellipse(hz.x, hz.y, hz.r, hz.r * 0.72, 0, 0, TAU);
+        ctx.fill();
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU + 0.32;
+          ctx.beginPath();
+          for (let s = 0; s <= 4; s++) {
+            const t2 = s / 4;
+            const rr = hz.r * (0.16 + t2 * 0.8);
+            const jit = Math.sin(i * 3.7 + s * 2.1) * hz.r * 0.07;
+            const px = hz.x + Math.cos(a) * rr - Math.sin(a) * jit;
+            const py = hz.y + Math.sin(a) * rr * 0.72 + Math.cos(a) * jit * 0.72;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = hexA(hz.color || '#e2f8ff', 0.5 + Math.sin(hz.t * 5 + i) * 0.16);
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * TAU + hz.t * 0.5;
+          const rr = hz.r * (0.3 + ((i * 0.37) % 0.6));
+          ctx.fillStyle = `rgba(226,248,255,${0.55 * Math.max(0, k)})`;
+          ctx.beginPath();
+          ctx.arc(hz.x + Math.cos(a) * rr, hz.y + Math.sin(a) * rr * 0.72 - 2, 1.8, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+        continue;
+      }
       if (kind === 'arrowfield') {
         // 화살비(지속 낙하) — 범위 고리 + 그 안에 실제로 떨어지는 화살(피해 범위 = 이 원)
         ctx.save();
@@ -1983,6 +2136,23 @@ export class Renderer {
         ctx.moveTo(6, 0);
         ctx.lineTo(-2, 0);
         ctx.stroke();
+      } else if (pr.kind === 'hydraShell') {
+        // v2.8.3 히드라 화염탄 — 작은 불덩이(그라디언트 없이 단색 층으로 그려 비용을 억제)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = hexA(pr.color || '#ffb066', 0.32);
+        ctx.beginPath();
+        ctx.arc(0, 0, pr.r * 2.1, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,186,104,0.95)';
+        ctx.beginPath();
+        ctx.arc(0, 0, pr.r * 0.86, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#fff4d6';
+        ctx.beginPath();
+        ctx.arc(0, 0, pr.r * 0.42, 0, TAU);
+        ctx.fill();
+        ctx.restore();
       } else if (pr.kind === 'orb' || pr.kind === 'shard') {
         const r = pr.r;
         ctx.save();
@@ -2688,6 +2858,64 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(e.x, e.y, R * 1.08, a0, a1);
         ctx.stroke();
+        ctx.restore();
+      } else if (e.type === 'frostNova') {
+        // v2.8.3 파열 — 자기 중심에서 사방으로 퍼지는 서릿조각 + 6갈래 눈송이 테
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const kk = clamp(e.t / e.life, 0, 1);
+        const f = 1 - kk;
+        const R = (e.radius || 160) * (0.3 + kk * 0.78);
+        const col = e.color || '#a8e4ff';
+        const ng = ctx.createRadialGradient(e.x, e.y, 2, e.x, e.y, R);
+        ng.addColorStop(0, `rgba(226,250,255,${0.55 * f})`);
+        ng.addColorStop(0.55, hexA(col, 0.3 * f));
+        ng.addColorStop(1, 'rgba(60,120,220,0)');
+        ctx.fillStyle = ng;
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, R, R * 0.66, 0, 0, TAU);
+        ctx.fill();
+        // 6갈래 서릿조각(각 갈래는 3단)
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU + 0.26;
+          const len = R * (0.72 + (i % 2) * 0.28);
+          ctx.strokeStyle = hexA(col, 0.85 * f);
+          ctx.lineWidth = 3.2 * f + 1;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(e.x + Math.cos(a) * R * 0.12, e.y + Math.sin(a) * R * 0.12 * 0.7);
+          ctx.lineTo(e.x + Math.cos(a) * len, e.y + Math.sin(a) * len * 0.7);
+          ctx.stroke();
+          for (const sgn of [-1, 1]) {
+            const ba = a + sgn * 0.6;
+            const bl = len * 0.34;
+            ctx.lineWidth = 1.8 * f + 0.6;
+            ctx.beginPath();
+            ctx.moveTo(e.x + Math.cos(a) * len * 0.62, e.y + Math.sin(a) * len * 0.62 * 0.7);
+            ctx.lineTo(e.x + Math.cos(ba) * (len * 0.62 + bl), e.y + Math.sin(ba) * (len * 0.62 + bl) * 0.7);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      } else if (e.type === 'hydraSpit') {
+        // v2.8.3 히드라 발사 불티 — 입에서 뻗는 짧은 화염 쐐기
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const kk = clamp(e.t / e.life, 0, 1);
+        const f = 1 - kk;
+        ctx.translate(e.x, e.y);
+        ctx.rotate(e.angle || 0);
+        ctx.fillStyle = hexA(e.color || '#ffb066', 0.7 * f);
+        ctx.beginPath();
+        ctx.moveTo(0, -5 * f - 1);
+        ctx.lineTo(20 + 10 * kk, 0);
+        ctx.lineTo(0, 5 * f + 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = `rgba(255,244,214,${0.85 * f})`;
+        ctx.beginPath();
+        ctx.arc(2, 0, 3.4 * (1 - kk * 0.5), 0, TAU);
+        ctx.fill();
         ctx.restore();
       } else if (e.type === 'stompWave') {
         // 발 구르기 — 지면을 따라 퍼지는 납작한 이중 파형 + 가장자리 먼지

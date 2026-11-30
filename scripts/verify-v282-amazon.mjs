@@ -94,15 +94,16 @@ check(
     dataMod.WEAPONS.guidedArrow.levels[4].homing === 5.0 &&
     dataMod.WEAPONS.immolationArrow.levels[4].burn === 3.0,
 );
-check('무기 정의 28종(기존 20 + v2.8.1 4 + v2.8.2 4)', Object.keys(dataMod.WEAPONS).length === 28, `${Object.keys(dataMod.WEAPONS).length}종`);
-check('활성 무기 16종(바바리안 6 + 아마존 6 + 소서리스 4)', dataMod.ACTIVE_WEAPON_IDS.length === 16, dataMod.ACTIVE_WEAPON_IDS.join(','));
-check('직업별 활성 구성 = 6/6/4', dataMod.weaponsFor('barbarian').length === 6 && dataMod.weaponsFor('amazon').length === 6 && dataMod.weaponsFor('sorceress').length === 4);
+check('무기 정의 30종(기존 20 + v2.8.1 4 + v2.8.2 4 + v2.8.3 2)', Object.keys(dataMod.WEAPONS).length === 30, `${Object.keys(dataMod.WEAPONS).length}종`);
+check('활성 무기 18종(바바리안 6 + 아마존 6 + 소서리스 6)', dataMod.ACTIVE_WEAPON_IDS.length === 18, dataMod.ACTIVE_WEAPON_IDS.join(','));
+check('직업별 활성 구성 = 6/6/6', dataMod.weaponsFor('barbarian').length === 6 && dataMod.weaponsFor('amazon').length === 6 && dataMod.weaponsFor('sorceress').length === 6);
 check('비활성 무기는 4종(frenzy·warCry·guidedArrow·immolationArrow)', Object.values(dataMod.WEAPONS).filter((w) => w.enabled === false).map((w) => w.id).sort().join(',') === 'frenzy,guidedArrow,immolationArrow,warCry');
 check('슬롯 상한 유지(무기 3 · 패시브 6)', dataMod.MAX_WEAPONS === 3 && dataMod.MAX_PASSIVES === 6);
 
 // v2.8.1 백업 데이터와 비교 — 타 직업 무기·보스·몬스터·난이도·경험치가 한 글자도 바뀌지 않았다
 const prev = await import('file://' + PREV);
-const stableIds = [...dataMod.weaponsFor('barbarian'), ...dataMod.weaponsFor('sorceress'), 'frenzy', 'warCry', 'blessedHammer', 'fistOfHeavens', 'holyBolt', 'holyShock', 'boneSpear', 'poisonNova', 'corpseExplosion', 'teeth'];
+// v2.8.3 — 소서리스에 파열·히드라가 추가됐으므로, 비교 대상은 v2.8.1에 존재하던 4종만 잡는다(신규 2종은 이 스크립트의 비교 범위 밖).
+const stableIds = [...dataMod.weaponsFor('barbarian'), 'frozenOrb', 'blizzard', 'chainLightning', 'meteor', 'frenzy', 'warCry', 'blessedHammer', 'fistOfHeavens', 'holyBolt', 'holyShock', 'boneSpear', 'poisonNova', 'corpseExplosion', 'teeth'];
 const stableJson = JSON.stringify(stableIds.map((id) => dataMod.WEAPONS[id]));
 const prevJson = JSON.stringify(stableIds.map((id) => prev.WEAPONS[id]));
 check('타 직업 무기 20종 데이터가 v2.8.1과 완전히 동일(JSON)', stableJson === prevJson, `${stableJson.length} bytes 비교`);
@@ -300,10 +301,10 @@ async function setVP(vp) {
 // ---------- B. 로드 · 콘텐츠 노출 ----------
 note('\n========== B. 로드 · 콘텐츠 노출 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.2', version === '2.8.2', version);
+check('버전 2.8.3', version === '2.8.3', version);
 const summary = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
-check('활성 무기 16종', summary.weapons.filter((w) => w.active).length === 16, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));
+check('활성 무기 18종', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));
 check(
   '아마존 활성 6종 = 시작 무기 + 신규 4종',
   JSON.stringify(summary.weapons.filter((w) => w.owner === 'amazon' && w.active).map((w) => w.id)) === JSON.stringify(AMZ6),
@@ -474,7 +475,7 @@ for (const id of AMZ6) {
   check(`${id} 피해 집계 정합성(자기 기여도 = 총 피해)`, rows.every((r) => r.ratio >= 0.99) && evo.ratio >= 0.99, JSON.stringify({ lv5: rows[4].ratio, evo: evo.ratio }));
 }
 
-// 전 무기 집계 감사(28종, Lv.5, 8초)
+// 전 무기 집계 감사(30종, Lv.5, 8초)
 const allIds = Object.keys(await js(() => window.__ds.content.summary().weapons.reduce((a, w) => ((a[w.id] = 1), a), {})));
 const audit = [];
 for (const id of allIds) {
@@ -499,7 +500,7 @@ for (const id of allIds) {
   audit.push(r);
 }
 const badAudit = audit.filter((r) => r.ratio < 0.99 || r.total <= 0);
-check('전 무기(28종) 피해 집계 99% 이상 — 누락 0건', badAudit.length === 0, badAudit.map((b) => `${b.id}:${b.ratio}`).join(',') || audit.map((a) => `${a.id}:${Math.round(a.ratio * 100)}%`).join(' '));
+check('전 무기(30종) 피해 집계 99% 이상 — 누락 0건', badAudit.length === 0, badAudit.map((b) => `${b.id}:${b.ratio}`).join(',') || audit.map((a) => `${a.id}:${Math.round(a.ratio * 100)}%`).join(' '));
 
 // 피해원별 집계 — 라이트닝 퓨리(직접/분열) · 확산탄(직접/폭발/파편)
 const partsAudit = await js(() => {

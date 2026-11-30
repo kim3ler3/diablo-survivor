@@ -355,6 +355,55 @@ export const WEAPONS = {
     ],
     evoStats: { dmg: 196, cd: 0.92, count: 5, radius: 132, delay: 0.42, burn: 3.6 },
   },
+  // ---- v2.8.3 신규 2종 (소서리스) ----
+  // 파열 — 자기 중심 즉발 원형 폭발 + 빙결/둔화(근접 자폭·생존기).
+  //   블리자드(원거리 지정 지속 장판)와 역할이 겹치지 않도록 '내 발밑에서 터지는 서릿폭발'로 한정하고,
+  //   남는 서리(field)는 초월에서만 2.4초로 짧게 남긴다(블리자드 장판 2.0~2.8초와 범위·연출 모두 다름).
+  //   자해 없음 — areaDamage는 적만 대상으로 하고 잔류 서리는 friendly:true.
+  frostburst: {
+    id: 'frostburst',
+    owner: 'sorceress',
+    name: '파열',
+    kind: '냉기',
+    icon: 'frostBurst',
+    color: '#a8e4ff',
+    flavor: '발밑의 공기가 갈라지며 서릿조각이 터져 나와, 붙어 온 적을 얼려 세운다.',
+    passive: 'vitality',
+    evo: { id: 'glacierBurst', name: '빙하의 파열', color: '#e2f8ff', flavor: '터져 나온 서리가 녹지 않고 남아, 밟은 자리마다 얼음이 갈라진다.' },
+    levels: [
+      { dmg: 32, cd: 3.4, radius: 142, freeze: 0.45, slow: 0.5, slowDur: 1.4, knock: 62, bossStunMul: 0.45 },
+      { dmg: 37, cd: 3.15, radius: 150, freeze: 0.5, slow: 0.52, slowDur: 1.5, knock: 64, bossStunMul: 0.45 },
+      { dmg: 43, cd: 2.9, radius: 158, freeze: 0.55, slow: 0.54, slowDur: 1.6, knock: 66, bossStunMul: 0.45 },
+      { dmg: 50, cd: 2.65, radius: 168, freeze: 0.6, slow: 0.56, slowDur: 1.7, knock: 68, bossStunMul: 0.45 },
+      { dmg: 58, cd: 2.4, radius: 178, freeze: 0.68, slow: 0.58, slowDur: 1.8, knock: 70, bossStunMul: 0.45 },
+    ],
+    evoStats: {
+      dmg: 92, cd: 1.85, radius: 208, freeze: 0.95, slow: 0.72, slowDur: 2.4, knock: 84, bossStunMul: 0.5,
+      fieldLife: 2.4, fieldTick: 0.45, fieldDmg: 14, fieldRadius: 132, fieldFreeze: 0.2,
+    },
+  },
+  // 히드라 — 설치형 자동 사격탑. 새 엔티티 배열 없이 기존 hazards에 shoot 훅으로 구현한다.
+  //   hazards 항목이 곧 탑이며, 수명 동안 shootEvery 마다 사거리 안 최근접 적에게 화염탄을 쏜다.
+  //   설치 수 상한 = towers(동시 설치 최대). 투사체는 src='emberWyrm'로 발사되어 피해가 100% 이 무기로 집계된다.
+  emberWyrm: {
+    id: 'emberWyrm',
+    owner: 'sorceress',
+    name: '히드라',
+    kind: '소환',
+    icon: 'hydra',
+    color: '#ffb066',
+    flavor: '불씨뱀을 세워 두면, 그것이 제멋대로 고개를 들어 적을 태운다.',
+    passive: 'magnet',
+    evo: { id: 'twinFangs', name: '쌍둥이 비늘', color: '#ffdca8', flavor: '두 마리 불씨뱀이 나란히 몸을 세우고, 쉴 새 없이 불을 뱉는다.' },
+    levels: [
+      { dmg: 20, cd: 5.2, life: 5.5, shootEvery: 0.95, range: 600, speed: 540, shells: 1, towers: 1, pierce: 1 },
+      { dmg: 23, cd: 4.95, life: 5.9, shootEvery: 0.9, range: 620, speed: 555, shells: 1, towers: 1, pierce: 1 },
+      { dmg: 26, cd: 4.7, life: 6.3, shootEvery: 0.85, range: 640, speed: 570, shells: 1, towers: 2, pierce: 1 },
+      { dmg: 30, cd: 4.45, life: 6.7, shootEvery: 0.8, range: 665, speed: 585, shells: 1, towers: 2, pierce: 2 },
+      { dmg: 34, cd: 4.2, life: 7.1, shootEvery: 0.75, range: 690, speed: 600, shells: 2, towers: 2, pierce: 2 },
+    ],
+    evoStats: { dmg: 56, cd: 3.5, life: 10, shootEvery: 0.5, range: 760, speed: 660, shells: 2, towers: 2, pierce: 2 },
+  },
 
   // ===== 🪓 바바리안 =====
   whirlwind: {

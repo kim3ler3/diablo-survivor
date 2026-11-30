@@ -86,6 +86,8 @@ export function weaponStats(game, wpn) {
   // v2.8.2 — 개수 필드가 count가 아닌 무기(화살비 장판 화살 수·확산탄 파편 수)도 '연사' 패시브를 받는다
   if (base.arrows) s.arrows = base.arrows + Math.floor(proj / 2);
   if (base.fragments) s.fragments = base.fragments + Math.floor(proj / 3);
+  // v2.8.3 — 히드라의 한 번 사격당 화염탄 수(탑 개수를 늘리면 화면이 폭주하므로 절반씩만 붙인다)
+  if (base.shells) s.shells = base.shells + Math.floor(proj / 2);
   if (wpn.id === 'meteor' && base.count) s.countInt = Math.max(1, Math.round(s.count));
   return s;
 }
@@ -277,6 +279,57 @@ function fireStomp(game, wpn, s, def, last = false) {
   game.effects.push({ type: 'shockRing', x: p.x, y: p.y, t: 0, life: 0.34, color, from: Math.max(10, radius * 0.35), to: radius });
   game.shake(last ? 12 : 7, last ? 0.4 : 0.26);
   Audio.play('quake');
+}
+
+/**
+ * 파열 — 자기 중심 즉발 서릿폭발(근접 자폭·생존 빙결기).
+ * · 블리자드와 구분: 블리자드는 '적 무리에 지정하는 원거리 지속 장판', 파열은 '내 발밑에서 즉발로 터지는 빙결'.
+ * · 자해 없음: 적만 대상이고, 초월의 잔류 서리는 friendly 장판이라 영웅을 해치지 않는다.
+ * · 초월(빙하의 파열)만 2.4초 잔류 서리를 남긴다 — 기본형에는 장판이 없다.
+ */
+function fireFrostburst(game, wpn, s, def) {
+  const p = game.player;
+  const r = s.radius;
+  const color = wpn.evo ? def.evo.color : def.color;
+  let hit = 0;
+  for (const e of game.enemies) {
+    if (e.dead) continue;
+    const rr = r + e.r;
+    if (dist2(p.x, p.y, e.x, e.y) > rr * rr) continue;
+    game.damageEnemy(e, s.dmg, { color, critChance: 0.08, knock: s.knock, heavy: true, src: wpn.id, tag: 'direct' });
+    // 빙결 — 이동·접촉을 멈추는 기존 기절 상태를 쓴다. 보스는 bossStunMul 만큼만(패턴은 계속된다).
+    if (s.freeze) {
+      const st = e.boss ? s.freeze * (s.bossStunMul === undefined ? 1 : s.bossStunMul) : s.freeze;
+      if (st > 0) e.stun = Math.max(e.stun, st);
+    }
+    if (s.slow) {
+      e.slow = Math.max(e.slow, s.slow);
+      e.slowT = Math.max(e.slowT, (s.slowDur || 1.4) + (e.boss ? 0 : s.freeze || 0));
+    }
+    hit++;
+  }
+  game.effects.push({ type: 'frostNova', x: p.x, y: p.y, t: 0, life: 0.5, color, radius: r });
+  game.effects.push({ type: 'shockRing', x: p.x, y: p.y, t: 0, life: 0.32, color, from: Math.max(10, r * 0.3), to: r });
+  game.shake(wpn.evo ? 8 : 5, 0.24);
+  Audio.play(wpn.evo ? 'frostburst' : 'freeze');
+  if (wpn.evo && s.fieldLife) {
+    game.addHazard({
+      kind: 'frost',
+      x: p.x,
+      y: p.y,
+      r: s.fieldRadius || r * 0.74,
+      life: s.fieldLife,
+      tickEvery: s.fieldTick || 0.4,
+      tickDmg: s.fieldDmg || 0,
+      slow: s.slow,
+      slowDur: s.slowDur,
+      freeze: s.fieldFreeze || 0,
+      friendly: true,
+      color: def.evo.color,
+      src: wpn.id,
+    });
+  }
+  return hit;
 }
 
 function pickCluster(game, p, range, sample) {
@@ -674,6 +727,64 @@ export function updateWeapon(game, wpn, dt) {
       });
       game.effects.push({ type: 'frostField', x: tx, y: ty, t: 0, life: s.duration, color: def.color, radius: s.radius });
       Audio.play('freeze');
+      return;
+    }
+
+    case 'frostburst': {
+      fireFrostburst(game, wpn, s, def);
+      return;
+    }
+
+    case 'emberWyrm': {
+      // 설치 위치 — 가장 밀집한 무리 쪽 170px 앞(무리가 없으면 바라보는 방향 130px)
+      const c = pickCluster(game, p, 620, 6);
+      let tx;
+      let ty;
+      if (c) {
+        const dx = c.x - p.x;
+        const dy = c.y - p.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const place = Math.min(170, Math.max(80, d));
+        tx = p.x + (dx / d) * place;
+        ty = p.y + (dy / d) * place;
+      } else {
+        const a = Number.isFinite(p.dir) ? p.dir : -Math.PI / 2;
+        tx = p.x + Math.cos(a) * 130;
+        ty = p.y + Math.sin(a) * 130;
+      }
+      tx = clamp(tx, 30, WORLD.w - 30);
+      ty = clamp(ty, 30, WORLD.h - 30);
+      // 설치 수 상한 — 넘으면 가장 오래된 탑을 걷어낸다(무한 증식 방지)
+      const mine = game.hazards.filter((h) => h.kind === 'hydra' && h.src === wpn.id);
+      const cap = Math.max(1, Math.round(s.towers || 1));
+      while (mine.length >= cap && mine.length) {
+        const old = mine.shift();
+        const idx = game.hazards.indexOf(old);
+        if (idx >= 0) game.hazards.splice(idx, 1);
+      }
+      game.addHazard({
+        kind: 'hydra',
+        x: tx,
+        y: ty,
+        r: 26,
+        life: s.life,
+        friendly: true,
+        color: wpn.evo ? def.evo.color : def.color,
+        src: wpn.id,
+        tickEvery: 5,
+        tickDmg: 0,
+        evo: !!wpn.evo,
+        shoot: {
+          every: s.shootEvery,
+          dmg: s.dmg,
+          range: s.range,
+          speed: s.speed,
+          shells: Math.max(1, Math.round(s.shells || 1)),
+          pierce: s.pierce || 1,
+        },
+      });
+      game.effects.push({ type: 'ring', x: tx, y: ty, t: 0, life: 0.42, color: def.color, from: 6, to: 46 });
+      Audio.play('hydra');
       return;
     }
 

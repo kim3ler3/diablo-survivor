@@ -95,7 +95,7 @@ const ACTIVE_HEROES = [
 const DISABLED_HEROES = ['paladin', 'necromancer'];
 const ACTIVE_WEAPONS = {
   amazon: ['multiShot', 'lightningFury', 'returningChakram', 'shardburst', 'arrowstorm', 'piercer'],
-  sorceress: ['frozenOrb', 'blizzard', 'chainLightning', 'meteor'],
+  sorceress: ['frozenOrb', 'blizzard', 'chainLightning', 'meteor', 'frostburst', 'emberWyrm'],
   barbarian: ['whirlwind', 'doubleThrow', 'hammerOfAncients', 'seismicSlam', 'decisiveStrike', 'groundStomp'],
 };
 const DISABLED_WEAPONS = ['frenzy', 'warCry', 'guidedArrow', 'immolationArrow', 'blessedHammer', 'fistOfHeavens', 'holyBolt', 'holyShock', 'boneSpear', 'poisonNova', 'corpseExplosion', 'teeth'];
@@ -110,7 +110,7 @@ await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout:
 await sleep(450);
 
 note('\n========== A. 로드 · 버전 ==========');
-check('버전 2.7.0 이후(2.8.0-base 포함)', ['2.7.0', '2.8.0-base', '2.8.1', '2.8.2'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
+check('버전 2.7.0 이후(2.8.0-base 포함)', ['2.7.0', '2.8.0-base', '2.8.1', '2.8.2', '2.8.3'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
 const summary0 = await js(() => window.__ds.content.summary());
 note(`content 기본 모드: ${summary0.mode}`);
 check('콘텐츠 모드 기본 = active(출시 콘텐츠)', summary0.mode === 'active');
@@ -124,10 +124,10 @@ check(
   '비활성 직업 = 팔라딘·네크로맨서(데이터 보존)',
   DISABLED_HEROES.every((id) => summary0.heroes.find((h) => h.id === id)?.enabled === false),
 );
-check('무기 데이터 28종 보존(기존 20 + 신규 8)', summary0.weapons.length === 28, `무기 ${summary0.weapons.length}종`);
+check('무기 데이터 30종 보존(기존 20 + 신규 10)', summary0.weapons.length === 30, `무기 ${summary0.weapons.length}종`);
 check(
-  '활성 무기 16종(바바리안 6 + 아마존 6 + 소서리스 4)',
-  summary0.weapons.filter((w) => w.active).length === 16 && ACTIVE_WEAPON_IDS.every((id) => summary0.weapons.find((w) => w.id === id)?.active),
+  '활성 무기 18종(바바리안 6 + 아마존 6 + 소서리스 6)',
+  summary0.weapons.filter((w) => w.active).length === 18 && ACTIVE_WEAPON_IDS.every((id) => summary0.weapons.find((w) => w.id === id)?.active),
   summary0.weapons.filter((w) => w.active).map((w) => w.id).join(','),
 );
 check(
@@ -390,7 +390,7 @@ const on = await js(() => {
     paladinSkills: window.__ds.heroSkills('paladin').length,
   };
 });
-check('testMode(all) → 직업 5종·무기 24종 활성(비활성 4종은 all에서도 차단)', on.mode === 'all' && on.activeHeroes === 5 && on.activeWeapons === 24, `${on.mode} hero ${on.activeHeroes} / weapon ${on.activeWeapons}`);
+check('testMode(all) → 직업 5종·무기 26종 활성(비활성 4종은 all에서도 차단)', on.mode === 'all' && on.activeHeroes === 5 && on.activeWeapons === 26, `${on.mode} hero ${on.activeHeroes} / weapon ${on.activeWeapons}`);
 check('재활성화 시 홈 카드 5장', on.cards.length === 5, on.cards.join(','));
 check('재활성화 시 팔라딘 고유 스킬 4종', on.paladinSkills === 4, String(on.paladinSkills));
 const paladinRun = await js(() => {

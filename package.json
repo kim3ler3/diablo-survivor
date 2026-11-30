@@ -1,9 +1,9 @@
 {
   "name": "diablo-survivor",
   "private": true,
-  "version": "2.8.2",
+  "version": "2.8.3",
   "type": "module",
-  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v2.8.2 아마존 무기 6종·초월 6종: 회전 표창·확산탄·화살비·관통 사격)",
+  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v2.8.3 소서리스 무기 6종·초월 6종: 파열·히드라 추가)",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5241",
     "build": "vite build",
@@ -22,7 +22,8 @@
     "verify:v27:reactivate": "node scripts/verify-v27.mjs",
     "verify:v28:base": "node scripts/verify-v28-base.mjs",
     "verify:v281": "node scripts/verify-v281-barbarian.mjs",
-    "verify:v282": "node scripts/verify-v282-amazon.mjs"
+    "verify:v282": "node scripts/verify-v282-amazon.mjs",
+    "verify:v283": "node scripts/verify-v283-sorceress.mjs"
   },
   "devDependencies": {
     "vite": "^7.1.3"

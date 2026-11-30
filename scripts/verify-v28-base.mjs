@@ -77,7 +77,7 @@ check('기존 20종 Lv.1~5 수치·영웅·패시브가 v2.7.0과 완전히 동�
 check('초월·초월수치가 19종 그대로(변경은 doubleThrow 1종만)', evoHash === BASELINE_EVO_HASH, `${evoHash.slice(0, 16)}… / 기준 ${BASELINE_EVO_HASH.slice(0, 16)}…`);
 check('비활성 2종은 enabled 플래그만 바뀌고 초월·수치 보존', dataMod.WEAPONS.frenzy.enabled === false && dataMod.WEAPONS.frenzy.levels.length === 5 && dataMod.WEAPONS.frenzy.evo.name === '광전사의 분노' && dataMod.WEAPONS.frenzy.evoStats.dmg === 112 && dataMod.WEAPONS.warCry.enabled === false && dataMod.WEAPONS.warCry.evo.name === '전투의 함성' && dataMod.WEAPONS.warCry.evoStats.dmg === 104);
 check('doubleThrow 초월만 의도된 변경(수치 동일 + returnDmgMul)', dataMod.WEAPONS.doubleThrow.evo.name === '쌍둥이 회오리' && dataMod.WEAPONS.doubleThrow.evoStats.dmg === 44 && dataMod.WEAPONS.doubleThrow.evoStats.count === 6 && dataMod.WEAPONS.doubleThrow.evoStats.returnDmgMul === 1 && dataMod.WEAPONS.doubleThrow.levels[4].dmg === 28);
-check('무기 28종(기존 20 + v2.8.1 신규 4 + v2.8.2 신규 4)', Object.keys(dataMod.WEAPONS).length === 28, `${Object.keys(dataMod.WEAPONS).length}종`);
+check('무기 30종(기존 20 + v2.8.1 4 + v2.8.2 4 + v2.8.3 2)', Object.keys(dataMod.WEAPONS).length === 30, `${Object.keys(dataMod.WEAPONS).length}종`);
 check('패시브 6종 유지', Object.keys(dataMod.PASSIVES).length === 6, `${Object.keys(dataMod.PASSIVES).length}종`);
 check('직업 5종 유지(활성 3 / 비활성 2)', dataMod.HEROES.length === 5 && dataMod.HEROES.filter((h) => h.enabled !== false).length === 3);
 check('슬롯 상수 = 무기 3 · 패시브 6', dataMod.MAX_WEAPONS === 3 && dataMod.MAX_PASSIVES === 6, `MAX_WEAPONS ${dataMod.MAX_WEAPONS} · MAX_PASSIVES ${dataMod.MAX_PASSIVES}`);
@@ -138,23 +138,23 @@ await sleep(450);
 
 note('\n========== B. 로드 · 버전 · 슬롯 상수 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.2(또는 2.8.0-base·2.8.1)', ['2.8.0-base', '2.8.1', '2.8.2'].includes(version), version);
+check('버전 2.8.3(또는 2.8.0-base·2.8.1·2.8.2)', ['2.8.0-base', '2.8.1', '2.8.2', '2.8.3'].includes(version), version);
 const slotsApi = await js(() => window.__ds.slots);
 check('__ds.slots = 무기 3 · 패시브 6 · 최대 9', slotsApi.maxWeapons === 3 && slotsApi.maxPassives === 6 && slotsApi.maxSlots === 9, JSON.stringify(slotsApi));
 const summary0 = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active 유지', summary0.mode === 'active', summary0.mode);
-check('활성 무기 16종(아마존 6 · 바바리안 6 · 소서리스 4)', summary0.weapons.filter((w) => w.active).length === 16, summary0.weapons.filter((w) => w.active).map((w) => w.id).join(','));
+check('활성 무기 18종(아마존 6 · 바바리안 6 · 소서리스 6)', summary0.weapons.filter((w) => w.active).length === 18, summary0.weapons.filter((w) => w.active).map((w) => w.id).join(','));
 const ACTIVE_BY_HERO = {
   amazon: ['multiShot', 'lightningFury', 'returningChakram', 'shardburst', 'arrowstorm', 'piercer'],
-  sorceress: ['frozenOrb', 'blizzard', 'chainLightning', 'meteor'],
+  sorceress: ['frozenOrb', 'blizzard', 'chainLightning', 'meteor', 'frostburst', 'emberWyrm'],
   barbarian: ['whirlwind', 'doubleThrow', 'hammerOfAncients', 'seismicSlam', 'decisiveStrike', 'groundStomp'],
 };
 check(
   '직업별 활성 무기 구성(바바리안 6종 · 아마존 6종 · 소서리스 4종)',
   Object.entries(ACTIVE_BY_HERO).every(([hero, ids]) => ids.every((id) => summary0.weapons.find((w) => w.id === id)?.active === true)) &&
-    summary0.weapons.filter((w) => w.active).length === 16,
+    summary0.weapons.filter((w) => w.active).length === 18,
 );
-check('무기 28종 summary 노출 + enabled 필드', summary0.weapons.length === 28 && summary0.weapons.every((w) => typeof w.enabled === 'boolean'));
+check('무기 30종 summary 노출 + enabled 필드', summary0.weapons.length === 30 && summary0.weapons.every((w) => typeof w.enabled === 'boolean'));
 
 // ---------- C. 무기 enabled 플래그 통합 ----------
 note('\n========== C. 무기 enabled 플래그 통합 ==========');

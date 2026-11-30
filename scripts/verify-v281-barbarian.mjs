@@ -93,7 +93,7 @@ check(
     dataMod.WEAPONS.frenzy.levels[4].hits === 2 &&
     dataMod.WEAPONS.warCry.levels[4].stun === 0.78,
 );
-check('무기 정의 28종(기존 20 + v2.8.1 신규 4 + v2.8.2 신규 4)', Object.keys(dataMod.WEAPONS).length === 28, `${Object.keys(dataMod.WEAPONS).length}종`);
+check('무기 정의 30종(기존 20 + v2.8.1 4 + v2.8.2 4 + v2.8.3 2)', Object.keys(dataMod.WEAPONS).length === 30, `${Object.keys(dataMod.WEAPONS).length}종`);
 check('비활성 무기는 frenzy·warCry·guidedArrow·immolationArrow 4종', Object.values(dataMod.WEAPONS).filter((w) => w.enabled === false).map((w) => w.id).sort().join(',') === 'frenzy,guidedArrow,immolationArrow,warCry', Object.values(dataMod.WEAPONS).filter((w) => w.enabled === false).map((w) => w.id).join(','));
 check('슬롯 상한 유지(무기 3 · 패시브 6)', dataMod.MAX_WEAPONS === 3 && dataMod.MAX_PASSIVES === 6);
 check('팔라딘·네크로맨서 데이터 보존(비활성 직업 2종)', dataMod.HEROES.filter((h) => h.enabled === false).map((h) => h.id).join(',') === 'paladin,necromancer');
@@ -240,10 +240,10 @@ async function setVP(vp) {
 // ---------- B. 로드·데이터 노출 ----------
 note('\n========== B. 로드 · 콘텐츠 노출 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.1 또는 2.8.2', version === '2.8.1' || version === '2.8.2', version);
+check('버전 2.8.1 이상(2.8.2·2.8.3)', ['2.8.1', '2.8.2', '2.8.3'].includes(version), version);
 const summary = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
-check('활성 무기 16종(바바리안 6 · 아마존 6 · 소서리스 4)', summary.weapons.filter((w) => w.active).length === 16, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));
+check('활성 무기 18종(바바리안 6 · 아마존 6 · 소서리스 6)', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));
 check(
   '바바리안 활성 6종 = 시작 무기 + 신규 5종',
   JSON.stringify(summary.weapons.filter((w) => w.owner === 'barbarian' && w.active).map((w) => w.id)) === JSON.stringify(BARB6),
@@ -428,7 +428,7 @@ for (const id of allIds) {
   audit.push(r);
 }
 const bad = audit.filter((r) => r.ratio < 0.99 || r.total <= 0);
-check('전 무기(28종) 피해 집계 99% 이상 — 누락 0건', bad.length === 0, bad.map((b) => `${b.id}:${b.ratio}`).join(',') || audit.map((a) => `${a.id}:${r2(a.ratio)}`).join(' '));
+check('전 무기(30종) 피해 집계 99% 이상 — 누락 0건', bad.length === 0, bad.map((b) => `${b.id}:${b.ratio}`).join(',') || audit.map((a) => `${a.id}:${r2(a.ratio)}`).join(' '));
 function r2(v) {
   return (v * 100).toFixed(0) + '%';
 }

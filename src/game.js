@@ -1924,7 +1924,7 @@ export class Game {
         hz.tick = hz.tickEvery || 0.5;
         const dmg = hz.tickDmg !== undefined ? hz.tickDmg : (hz.dps || 0) * 0.5;
         // 보스가 깔은 장판은 적을 해치지 않는다(아군 피해 방지)
-        if (!hz.enemySide) {
+        if (!hz.enemySide && (dmg > 0 || hz.slow || hz.freeze)) {
           for (const e of this.enemies) {
             if (e.dead) continue;
             if (dist2(hz.x, hz.y, e.x, e.y) < (hz.r + e.r) * (hz.r + e.r)) {
@@ -1939,6 +1939,52 @@ export class Game {
         }
         if (!hz.friendly && dist2(p.x, p.y, hz.x, hz.y) < (hz.r * 0.8 + p.r) * (hz.r * 0.8 + p.r)) {
           this.hurtPlayer(hz.dps || 4, hz);
+        }
+      }
+      // ---- v2.8.3 허드라(설치형 자동 사격탑) ----
+      // 새 엔티티 배열 없이 hazards에 shoot 훅만 둔다. 수명·정리 규칙은 기존 장판 루프를 그대로 쓴다.
+      if (hz.shoot && !hz.enemySide) {
+        hz.shootT = (hz.shootT === undefined ? 0.25 : hz.shootT) - dt;
+        if (hz.shootT <= 0) {
+          const cfg = hz.shoot;
+          hz.shootT = cfg.every || 0.8;
+          const mr = (cfg.range || 600) * (cfg.range || 600);
+          const near = [];
+          for (const e of this.enemies) {
+            if (e.dead || e.spawnT > 0.05) continue;
+            const d2 = dist2(hz.x, hz.y, e.x, e.y);
+            if (d2 <= mr) near.push({ e, d2 });
+          }
+          if (near.length) {
+            near.sort((a, b) => a.d2 - b.d2);
+            const n = Math.max(1, cfg.shells || 1);
+            const sx = hz.x;
+            const sy = hz.y - 20;
+            for (let k = 0; k < n; k++) {
+              const t = near[k % near.length].e;
+              const ang = Math.atan2(t.y - sy, t.x - sx);
+              this.fireProjectile({
+                kind: 'hydraShell',
+                x: sx,
+                y: sy,
+                vx: Math.cos(ang) * (cfg.speed || 560),
+                vy: Math.sin(ang) * (cfg.speed || 560),
+                r: 9,
+                dmg: cfg.dmg,
+                pierce: cfg.pierce || 1,
+                life: 1.8,
+                angle: ang,
+                color: hz.color,
+                src: hz.src || null,
+                tag: 'direct',
+                critChance: 0.06,
+                trail: true,
+              });
+            }
+            const t0 = near[0].e;
+            this.effects.push({ type: 'hydraSpit', x: sx, y: sy, t: 0, life: 0.22, color: hz.color, angle: Math.atan2(t0.y - sy, t0.x - sx) });
+            Audio.play('hydraSpit');
+          }
         }
       }
       if (hz.t >= hz.life) {
@@ -2412,6 +2458,9 @@ export class Game {
     for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].kind === 'crack') this.hazards.splice(i, 1);
     // 화살비가 남긴 낙하 장판도 같은 규칙으로 정리한다(사망·재시작·스테이지 변경 뒤 잔류 금지)
     for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].kind === 'arrowfield') this.hazards.splice(i, 1);
+    // v2.8.3 — 파열의 잔류 서리·허드라 설치물과 그 화염탄도 이 판에서 함께 정리한다(잔류 0)
+    for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].kind === 'frost' || this.hazards[i].kind === 'hydra') this.hazards.splice(i, 1);
+    for (let i = this.projectiles.length - 1; i >= 0; i--) if (this.projectiles[i].kind === 'hydraShell' || this.projectiles[i].src === 'emberWyrm') this.projectiles.splice(i, 1);
     // 무기 런타임 상태(발 구르기 연속 충격파 대기열 등)도 함께 정리 — 사망·중도나가기 뒤에 남지 않게
     for (const w of this.wpns || []) resetWeaponRuntime(w);
     this.bossQueue.length = 0;
