@@ -508,7 +508,7 @@ await installHelpers();
 if (doCore) {
   note('\n========== B. 카드 · 초월 시뮬레이션 ==========');
   const version = await js(() => window.__ds.version);
-  check('버전 2.8.4~2.8.6', ['2.8.4', '2.8.5', '2.8.6'].includes(version), version);
+  check('버전 2.8.4~2.8.6', ['2.8.4', '2.8.5', '2.8.6', '2.8.7'].includes(version), version);
   const maxed = await js(() => window.__t.maxedCards());
   check('만렙 이후 카드에 무기·패시브가 뜨지 않는다(회복/금화만)', maxed.every((k) => k === 'heal' || k === 'gold'), maxed.join(','));
 

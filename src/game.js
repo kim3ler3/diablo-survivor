@@ -3,6 +3,7 @@ import { HEROES, WEAPONS, PASSIVES, PASSIVE_IDS, MOBS, BOSSES, STAGES, WORLD, xp
 import { Audio } from './audio.js';
 import { createWeapon, updateWeapon, weaponStats, resetWeaponRuntime } from './weapons.js';
 import { FX, WEAPON_FX } from './fx.js';
+import { EnemyGrid, CandidatePool, byId } from './spatial.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -19,6 +20,11 @@ const DMG_CAP = { full: 96, brief: 44 };
 const DMG_MERGE = { normal: 0.26, dot: 0.62, chain: 0.3 };
 
 let ENTITY_ID = 1;
+
+// v2.8.7 PHASE F — 밀집 완화 격자 크기(56px). 월드 경계를 살짝 넘는 좌표도 버킷 안으로 클램프한다.
+const SEP_CELL = 56;
+const SEP_COLS = Math.ceil(WORLD.w / SEP_CELL) + 2;
+const SEP_ROWS = Math.ceil(WORLD.h / SEP_CELL) + 2;
 
 // v2.5 — 보스 공격 후 빈틈(recovery) 동안 받는 피해 배율
 const BOSS_RECOVER_VULN = 1.25;
@@ -67,6 +73,11 @@ export class Game {
     this.runSettledInfo = null;
     // v2.8.6 PHASE E — 연출 예산/진단(전투 수치와 무관)
     this.fxStats = { cast: 0, hitMark: 0, hitMarkSkipped: 0, shakeCapped: 0, shakeGated: 0 };
+    // v2.8.7 PHASE F — 적 공간 인덱스(위치가 바뀔 때만 다시 만든다) + 후보 버퍼 풀(질의 중첩 대비)
+    this._grid = null;
+    this._qpool = new CandidatePool(12);
+    this._sepBuckets = null;
+    this._particlePool = [];
     this.reset();
   }
 
@@ -92,6 +103,7 @@ export class Game {
     this.hero = null;
     this.player = null;
     this.enemies = [];
+    this._grid = null;
     this.projectiles = [];
     this.pickups = [];
     this.effects = [];
@@ -470,42 +482,61 @@ export class Game {
   }
 
   // ---------- 파티클 · 화면 흔들림 ----------
+  /**
+   * v2.8.7 PHASE F — 파티클 객체 풀.
+   * 초당 수백 개가 태어나고 죽는 파티클을 매번 새 객체로 만들지 않고, 수명이 끝난 객체를 회수해 다시 쓴다
+   * (GC 로 넘어가는 단명 객체 수를 줄인다). 쓰는 필드만 초기화하므로 이전 값이 남지 않는다.
+   */
   spawnParticle(type, x, y, opts = {}) {
-    if (this.particles.length > 320) this.particles.splice(0, this.particles.length - 320);
-    this.particles.push({
-      type,
-      x,
-      y,
-      vx: 0,
-      vy: 0,
-      r: 2.5,
-      len: 6,
-      ang: 0,
-      spin: 0,
-      t: 0,
-      life: 0.4,
-      color: '#ffe9b0',
-      a: 0.9,
-      ...opts,
-    });
+    const list = this.particles;
+    if (list.length > 320) {
+      const dropped = list.splice(0, list.length - 320);
+      for (let i = 0; i < dropped.length; i++) this._particlePool.push(dropped[i]);
+    }
+    let pt = this._particlePool.pop();
+    if (!pt) pt = { type: '', x: 0, y: 0, vx: 0, vy: 0, r: 0, len: 0, ang: 0, spin: 0, t: 0, life: 0, color: '', a: 0 };
+    pt.type = type;
+    pt.x = x;
+    pt.y = y;
+    pt.vx = 0;
+    pt.vy = 0;
+    pt.r = 2.5;
+    pt.len = 6;
+    pt.ang = 0;
+    pt.spin = 0;
+    pt.t = 0;
+    pt.life = 0.4;
+    pt.color = '#ffe9b0';
+    pt.a = 0.9;
+    // 옵션은 객체를 새로 만들지 않고 제자리에서 덮어쓴다(스프레드 복사 = 새 객체)
+    for (const k in opts) pt[k] = opts[k];
+    list.push(pt);
+    return pt;
   }
 
   updateParticles(dt) {
     const list = this.particles;
+    // v2.8.7 PHASE F — 감쇠 계수는 dt 만의 함수다. 파티클마다 Math.pow 를 2~3번 부르던 것을 한 번으로 줄인다.
+    const dustK = Math.pow(0.12, dt);
+    const dustKy = Math.pow(0.35, dt);
+    const airK = Math.pow(0.05, dt);
     for (let i = list.length - 1; i >= 0; i--) {
       const pt = list[i];
       pt.t += dt;
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       if (pt.type === 'dust') {
-        pt.vx *= Math.pow(0.12, dt);
-        pt.vy = pt.vy * Math.pow(0.35, dt) - 5 * dt;
+        pt.vx *= dustK;
+        pt.vy = pt.vy * dustKy - 5 * dt;
       } else {
-        pt.vx *= Math.pow(0.05, dt);
-        pt.vy = pt.vy * Math.pow(0.05, dt) + 260 * dt;
+        pt.vx *= airK;
+        pt.vy = pt.vy * airK + 260 * dt;
         pt.ang += pt.spin * dt;
       }
-      if (pt.t >= pt.life) list.splice(i, 1);
+      if (pt.t >= pt.life) {
+        list.splice(i, 1);
+        if (this._particlePool.length < 512) this._particlePool.push(pt);
+      }
     }
   }
 
@@ -686,6 +717,7 @@ export class Game {
     };
     e.maxHp = e.hp;
     this.enemies.push(e);
+    this.markEnemiesDirty();
     return e;
   }
 
@@ -803,6 +835,7 @@ export class Game {
       moveMul: 1,
     };
     this.enemies.push(e);
+    this.markEnemiesDirty();
     this.boss = e;
     this.bossKilledT = 0;
     this.bossSpawnDelay = 0;
@@ -823,8 +856,21 @@ export class Game {
   // ---------- 적 ----------
   updateEnemies(dt) {
     const p = this.player;
-    const grid = new Map();
+    // 적이 움직이기 시작하므로 이전 스텝의 공간 인덱스는 이 시점부터 무효다.
+    if (this._grid) this._grid.dirty = true;
+    // v2.8.7 PHASE F — 밀집 완화용 격자는 **숫자 키 + 재사용 버킷**으로 만든다.
+    //   (기존: '12,7' 같은 문자열 키를 Map 에 계속 만들어 매 스텝 수천 개의 임시 문자열/엔트리를 만들었다)
     const cell = 56;
+    const cols = SEP_COLS;
+    // 감쇠 계수는 dt 만의 함수 — 적마다 Math.pow 를 두 번씩 부르지 않는다(값은 완전히 같다)
+    const knockDecay = Math.pow(0.02, dt);
+    let buckets = this._sepBuckets;
+    if (!buckets) {
+      buckets = this._sepBuckets = new Array(cols * SEP_ROWS);
+      for (let i = 0; i < buckets.length; i++) buckets[i] = [];
+    } else {
+      for (let i = 0; i < buckets.length; i++) if (buckets[i].length) buckets[i].length = 0;
+    }
     for (const e of this.enemies) {
       if (e.dead) continue;
       e.spawnT = Math.max(0, e.spawnT - dt);
@@ -864,8 +910,8 @@ export class Game {
       }
       e.x += e.knockX * dt;
       e.y += e.knockY * dt;
-      e.knockX *= Math.pow(0.02, dt);
-      e.knockY *= Math.pow(0.02, dt);
+      e.knockX *= knockDecay;
+      e.knockY *= knockDecay;
       e.x = clamp(e.x, 20, WORLD.w - 20);
       e.y = clamp(e.y, 20, WORLD.h - 20);
       e.angle = Math.atan2(dy, dx);
@@ -876,23 +922,28 @@ export class Game {
         e.atkT = 0.85;
         this.hurtPlayer(e.dmg, e);
       }
-      const gx = Math.floor(e.x / cell);
-      const gy = Math.floor(e.y / cell);
-      const key = gx + ',' + gy;
-      let bucket = grid.get(key);
-      if (!bucket) grid.set(key, (bucket = []));
-      bucket.push(e);
+      let gx = (e.x / cell) | 0;
+      let gy = (e.y / cell) | 0;
+      if (gx < 0) gx = 0;
+      else if (gx >= cols) gx = cols - 1;
+      if (gy < 0) gy = 0;
+      else if (gy >= SEP_ROWS) gy = SEP_ROWS - 1;
+      buckets[gy * cols + gx].push(e);
     }
 
     // 밀집 완화 (그리드 이웃끼리)
     for (const e of this.enemies) {
-      const gx = Math.floor(e.x / cell);
-      const gy = Math.floor(e.y / cell);
+      const gx = (e.x / cell) | 0;
+      const gy = (e.y / cell) | 0;
       for (let ox = -1; ox <= 1; ox++) {
         for (let oy = -1; oy <= 1; oy++) {
-          const b = grid.get(gx + ox + ',' + (gy + oy));
-          if (!b) continue;
-          for (const o of b) {
+          const bx = gx + ox;
+          const by = gy + oy;
+          if (bx < 0 || by < 0 || bx >= cols || by >= SEP_ROWS) continue;
+          const b = buckets[by * cols + bx];
+          if (!b.length) continue;
+          for (let bi = 0; bi < b.length; bi++) {
+            const o = b[bi];
             if (o.id <= e.id) continue;
             const dx = o.x - e.x;
             const dy = o.y - e.y;
@@ -921,6 +972,8 @@ export class Game {
         if (e === this.boss) this.boss = null;
       }
     }
+    // 밀집 완화가 위치를 더 밀었고 시체도 정리됐다 — 이 스텝 뒤의 질의는 다시 만든 그리드를 쓴다.
+    if (this._grid) this._grid.dirty = true;
   }
 
   // ---------- 보스 전투 패턴 (전조 → 발동 → 빈틈) ----------
@@ -1126,6 +1179,8 @@ export class Game {
       default:
         break;
     }
+    // 보스도 매 스텝 움직인다 — 이 스텝 뒤 질의(다음 스텝의 무기 조준)가 옛 위치를 쓰지 않게 무효화
+    this.markEnemiesDirty();
   }
 
   beginBossRecover(b) {
@@ -1236,11 +1291,45 @@ export class Game {
     for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].bossId === b.id) this.hazards.splice(i, 1);
   }
 
+  // ---------- 적 공간 인덱스 (v2.8.7 PHASE F) ----------
+  /** 적 위치·구성이 바뀌면 그리드를 무효화한다(다음 질의에서 한 번만 다시 만든다) */
+  markEnemiesDirty() {
+    if (this._grid) this._grid.dirty = true;
+  }
+
+  ensureEnemyGrid() {
+    let g = this._grid;
+    if (!g) g = this._grid = new EnemyGrid(WORLD.w, WORLD.h);
+    if (g.dirty) g.build(this.enemies);
+    return g;
+  }
+
+  /**
+   * (x,y) 주변 pad 반경의 적 후보를 **id 오름차순**으로 돌려준다.
+   *  · pad 는 "실제로 닿을 수 있는 최대 거리"(질의 반경 + 최대 적 반지름)를 넘겨야 한다.
+   *  · 반환 배열은 내부 버퍼를 재사용한다(질의가 중첩되면 다음 버퍼를 쓴다). 바로 그 자리에서만 쓴다.
+   */
+  enemyCandidates(x, y, pad) {
+    const grid = this.ensureEnemyGrid();
+    const out = this._qpool.take();
+    grid.query(x, y, pad, out);
+    if (out.length > 1) out.sort(byId);
+    return out;
+  }
+
+  /** 그리드가 기억하는 최대 적 반지름 — 후보 반경을 넉넉히 잡는 데 쓴다 */
+  get enemyMaxR() {
+    return this.ensureEnemyGrid().maxR;
+  }
+
   // ---------- 범위 판정 헬퍼 (직업 스킬 공용) ----------
   nearestEnemy(x, y, range, exclude) {
+    // 후보를 id 순으로 받으므로 "처음 나온 최소값" 규칙이 기존 enemies 배열 순회와 같다.
+    const cand = this.enemyCandidates(x, y, range + this.enemyMaxR);
     let best = null;
     let bd = range * range;
-    for (const e of this.enemies) {
+    for (let i = 0; i < cand.length; i++) {
+      const e = cand[i];
       if (e.dead || e.spawnT > 0.05) continue;
       if (exclude && exclude.has(e.id)) continue;
       const d2 = dist2(x, y, e.x, e.y);
@@ -1254,7 +1343,9 @@ export class Game {
 
   areaDamage(x, y, radius, dmg, opts = {}) {
     let n = 0;
-    for (const e of this.enemies) {
+    const cand = this.enemyCandidates(x, y, radius + this.enemyMaxR);
+    for (let ci = 0; ci < cand.length; ci++) {
+      const e = cand[ci];
       if (e.dead) continue;
       if (dist2(x, y, e.x, e.y) < (radius + e.r) * (radius + e.r)) {
         this.damageEnemy(e, dmg, opts);
@@ -1272,7 +1363,9 @@ export class Game {
   coneDamage(x, y, angle, range, arc, dmg, opts = {}) {
     let n = 0;
     const half = arc / 2;
-    for (const e of this.enemies) {
+    const cand = this.enemyCandidates(x, y, range + this.enemyMaxR);
+    for (let ci = 0; ci < cand.length; ci++) {
+      const e = cand[ci];
       if (e.dead) continue;
       const dx = e.x - x;
       const dy = e.y - y;
@@ -1674,6 +1767,7 @@ export class Game {
   // ---------- 투사체 ----------
   updateProjectiles(dt) {
     const list = this.projectiles;
+    const maxR = this.enemyMaxR; // 투사체 루프 동안 적 크기는 변하지 않는다 — 한 번만 읽는다
     for (let i = list.length - 1; i >= 0; i--) {
       const pr = list[i];
       // v2.8.4 — 최종 보스 처치로 endRun → cleanupRunFx가 이 배열을 비우면 남은 인덱스가 undefined가 된다.
@@ -1777,7 +1871,11 @@ export class Game {
       }
       let hit = false;
       if (!blocked) {
-        for (const e of this.enemies) {
+        // v2.8.7 PHASE F — 모든 투사체 × 모든 적(O(P×E)) → 주변 셀의 후보만 검사.
+        //   후보는 id 오름차순이라 관통 소모 순서·난수(치명타) 순서가 기존 루프와 같다.
+        const cand = this.enemyCandidates(pr.x, pr.y, pr.r + maxR + 4);
+        for (let ci = 0; ci < cand.length; ci++) {
+          const e = cand[ci];
           if (e.dead || pr.hits.has(e.id)) continue;
           const rr = e.r + pr.r;
           if (dist2(pr.x, pr.y, e.x, e.y) < rr * rr) {
@@ -1897,7 +1995,9 @@ export class Game {
 
   explode(x, y, radius, dmg, color = '#ff9a4a', opts = {}) {
     const src = opts.src || this.dmgSrc || null;
-    for (const e of this.enemies) {
+    const cand = this.enemyCandidates(x, y, radius + this.enemyMaxR);
+    for (let ci = 0; ci < cand.length; ci++) {
+      const e = cand[ci];
       if (e.dead) continue;
       if (dist2(x, y, e.x, e.y) < (radius + e.r) * (radius + e.r)) {
         this.damageEnemy(e, dmg, { color, critChance: 0.12, knock: 40, heavy: true, src, tag: opts.tag });
@@ -2040,6 +2140,7 @@ export class Game {
 
   updateHazards(dt) {
     const p = this.player;
+    const maxR = this.enemyMaxR;
     for (let i = this.hazards.length - 1; i >= 0; i--) {
       const hz = this.hazards[i];
       if (!hz) continue;
@@ -2050,7 +2151,9 @@ export class Game {
         const dmg = hz.tickDmg !== undefined ? hz.tickDmg : (hz.dps || 0) * 0.5;
         // 보스가 깔은 장판은 적을 해치지 않는다(아군 피해 방지)
         if (!hz.enemySide && (dmg > 0 || hz.slow || hz.freeze)) {
-          for (const e of this.enemies) {
+          const cand = this.enemyCandidates(hz.x, hz.y, hz.r + maxR);
+          for (let ci = 0; ci < cand.length; ci++) {
+            const e = cand[ci];
             if (e.dead) continue;
             if (dist2(hz.x, hz.y, e.x, e.y) < (hz.r + e.r) * (hz.r + e.r)) {
               this.damageEnemy(e, dmg, { color: hz.color, tag: 'dot', src: hz.src || null });
@@ -2078,9 +2181,14 @@ export class Game {
         if (hz.shootT <= 0) {
           const cfg = hz.shoot;
           hz.shootT = cfg.every || 0.8;
-          const mr = (cfg.range || 600) * (cfg.range || 600);
+          const rangeR = cfg.range || 600;
+          const mr = rangeR * rangeR;
+          // v2.8.7 PHASE F — 후보만 받아 거리순으로 정렬한다(전 적 순회 + 객체 배열 생성 제거).
+          //   동점이면 id 순(= 기존 배열 순서)이라 목표 선택이 같다.
+          const cand = this.enemyCandidates(hz.x, hz.y, rangeR + maxR);
           const near = [];
-          for (const e of this.enemies) {
+          for (let ci = 0; ci < cand.length; ci++) {
+            const e = cand[ci];
             if (e.dead || e.spawnT > 0.05) continue;
             const d2 = dist2(hz.x, hz.y, e.x, e.y);
             if (d2 <= mr) near.push({ e, d2 });
@@ -2183,6 +2291,7 @@ export class Game {
   updatePickups(dt) {
     const p = this.player;
     const pr = p.pickup || 78;
+    const damp = Math.pow(0.02, dt); // dt 만의 함수 — 픽업마다 다시 계산하지 않는다
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const g = this.pickups[i];
       g.t += dt;
@@ -2194,8 +2303,8 @@ export class Game {
         if (g.vx || g.vy) {
           g.x += g.vx * dt;
           g.y += g.vy * dt;
-          g.vx *= Math.pow(0.02, dt);
-          g.vy *= Math.pow(0.02, dt);
+          g.vx *= damp;
+          g.vy *= damp;
         }
         const pull = g.attract || d < pr;
         if (pull) {
@@ -2486,11 +2595,12 @@ export class Game {
   }
 
   updateTexts(dt) {
+    const decay = Math.pow(0.05, dt); // dt 만의 함수 — 숫자마다 다시 계산하지 않는다
     for (let i = this.texts.length - 1; i >= 0; i--) {
       const t = this.texts[i];
       t.t += dt;
       t.y += t.vy * dt;
-      t.vy *= Math.pow(0.05, dt);
+      t.vy *= decay;
       if (t.t >= t.life) {
         this.texts.splice(i, 1);
         if (t.target !== undefined && this.textIndex.get(t.target) === t) this.textIndex.delete(t.target);

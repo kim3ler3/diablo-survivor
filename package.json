@@ -1,9 +1,9 @@
 {
   "name": "diablo-survivor",
   "private": true,
-  "version": "2.8.6",
+  "version": "2.8.7",
   "type": "module",
-  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v2.8.6 PHASE E 무기 연출 · 전투 가독성 정리)",
+  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v2.8.7 PHASE F 전투 성능 최적화)",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5241",
     "build": "vite build",
@@ -26,6 +26,9 @@
     "verify:v283": "node scripts/verify-v283-sorceress.mjs",
     "verify:v284": "node scripts/verify-v284-audit.mjs",
     "verify:v285": "node scripts/verify-v285-balance.mjs",
+    "verify:v286": "node scripts/verify-v286-visuals.mjs",
+    "verify:v287": "node scripts/verify-v287-perf.mjs",
+    "perf:v287": "node scripts/perf-v287.mjs",
     "measure:v285": "node scripts/measure-v285.mjs",
     "measure:v285:node": "node scripts/measure-v285-node.mjs",
     "measure:weapons": "node scripts/measure-weapons-v285.mjs"

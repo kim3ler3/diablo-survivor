@@ -69,6 +69,7 @@ function loadImage(src) {
 
 export class Renderer {
   constructor(canvas) {
+    this._gradCache = new Map();
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.dpr = 1;
@@ -124,6 +125,20 @@ export class Renderer {
     // 5영웅 걷기 시트 로드 수(검증·디버그용)
     this.walkSheets = walkList.filter((src) => this.imgMap[src]).length;
     return list.length;
+  }
+
+  /**
+   * v2.8.7 PHASE F — 캔버스 그라디언트 캐시.
+   * 그라디언트 좌표는 '그릴 때의 변환'을 따라가므로(픽셀 동일 검증완료), 같은 모양의 투사체·표식은
+   * 한 번 만든 그라디언트를 계속 쓸 수 있다. 매 프레임 Skia 셰이더 객체를 새로 만들지 않는다.
+   */
+  cachedGrad(key, make) {
+    let g = this._gradCache.get(key);
+    if (!g) {
+      g = make();
+      this._gradCache.set(key, g);
+    }
+    return g;
   }
 
   getImg(src) {
@@ -2076,9 +2091,12 @@ export class Renderer {
         const col = pr.kind === 'windArrow' ? '#9bffbd' : '#f0d9a8';
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const gr = ctx.createLinearGradient(-len, 0, 6, 0);
-        gr.addColorStop(0, 'rgba(0,0,0,0)');
-        gr.addColorStop(1, pr.kind === 'windArrow' ? 'rgba(140,255,170,0.9)' : 'rgba(255,220,150,0.8)');
+        const gr = this.cachedGrad(pr.kind === 'windArrow' ? 'windArrowTrail' : 'arrowTrail', () => {
+          const g2 = ctx.createLinearGradient(-len, 0, 6, 0);
+          g2.addColorStop(0, 'rgba(0,0,0,0)');
+          g2.addColorStop(1, pr.kind === 'windArrow' ? 'rgba(140,255,170,0.9)' : 'rgba(255,220,150,0.8)');
+          return g2;
+        });
         ctx.fillStyle = gr;
         ctx.beginPath();
         ctx.moveTo(-len, -4);
@@ -2099,9 +2117,12 @@ export class Renderer {
         ctx.rotate(pr.angle);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const gl = ctx.createLinearGradient(-36, 0, 8, 0);
-        gl.addColorStop(0, 'rgba(255,220,140,0)');
-        gl.addColorStop(1, 'rgba(255,236,170,0.85)');
+        const gl = this.cachedGrad('homingTrail', () => {
+          const g2 = ctx.createLinearGradient(-36, 0, 8, 0);
+          g2.addColorStop(0, 'rgba(255,220,140,0)');
+          g2.addColorStop(1, 'rgba(255,236,170,0.85)');
+          return g2;
+        });
         ctx.fillStyle = gl;
         ctx.beginPath();
         ctx.moveTo(-36, -4.5);
@@ -2128,10 +2149,13 @@ export class Renderer {
         ctx.rotate(pr.angle);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const fg = ctx.createLinearGradient(-30, 0, 8, 0);
-        fg.addColorStop(0, 'rgba(255,80,20,0)');
-        fg.addColorStop(0.6, 'rgba(255,140,40,0.6)');
-        fg.addColorStop(1, 'rgba(255,230,160,0.9)');
+        const fg = this.cachedGrad('fireArrowTrail', () => {
+          const g2 = ctx.createLinearGradient(-30, 0, 8, 0);
+          g2.addColorStop(0, 'rgba(255,80,20,0)');
+          g2.addColorStop(0.6, 'rgba(255,140,40,0.6)');
+          g2.addColorStop(1, 'rgba(255,230,160,0.9)');
+          return g2;
+        });
         ctx.fillStyle = fg;
         ctx.beginPath();
         ctx.moveTo(-30, -5);
@@ -2632,14 +2656,29 @@ export class Renderer {
   }
 
   drawCharacters(ctx, game, view) {
-    const list = [];
+    // v2.8.7 PHASE F — 정렬용 항목을 매 프레임 새로 만들지 않는다(재사용 배열 + 항목 풀).
+    //   삽입 순서·정렬 규칙(y 오름차순)·그리는 순서는 이전과 같다(적 → 플레이어 → 기둥).
+    const list = this._charBuf || (this._charBuf = []);
+    const pool = this._charPool || (this._charPool = []);
+    list.length = 0;
+    let n = 0;
+    const push = (y, kind, e, b) => {
+      let it = pool[n];
+      if (!it) it = pool[n] = { y: 0, kind: '', e: null, b: null };
+      it.y = y;
+      it.kind = kind;
+      it.e = e;
+      it.b = b;
+      list.push(it);
+      n++;
+    };
     for (const e of game.enemies) {
       if (!this.inView(view, e.x, e.y, e.size)) continue;
-      list.push({ y: e.y, kind: 'enemy', e });
+      push(e.y, 'enemy', e, null);
     }
-    if (this.inView(view, game.player.x, game.player.y, 120)) list.push({ y: game.player.y, kind: 'player' });
+    if (this.inView(view, game.player.x, game.player.y, 120)) push(game.player.y, 'player', null, null);
     for (const b of game.barriers) {
-      if (this.inView(view, b.x, b.y, b.r + 60)) list.push({ y: b.y, kind: 'rock', b });
+      if (this.inView(view, b.x, b.y, b.r + 60)) push(b.y, 'rock', null, b);
     }
     list.sort((a, b) => a.y - b.y);
     for (const it of list) {

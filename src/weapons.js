@@ -106,10 +106,33 @@ export function orbitLayout(wpn, stats) {
   return out;
 }
 
+/**
+ * v2.8.7 PHASE F — 가장 가까운 적 count 마리.
+ *  · 후보는 공간 인덱스에서 받는다(전 적 순회 제거). 후보는 id 오름차순이라
+ *    동점일 때 "배열에서 먼저 나온 적"이 뽑히는 기존 규칙이 그대로 유지된다.
+ *  · count 가 1(가장 흔한 경우)이면 정렬 없이 최소값만 고른다.
+ */
 export function nearestEnemies(game, x, y, range, count, exclude) {
   const r2 = range * range;
+  const cand = game.enemyCandidates ? game.enemyCandidates(x, y, range + game.enemyMaxR) : game.enemies;
+  if (count <= 1) {
+    let best = null;
+    let bd = Infinity;
+    for (let i = 0; i < cand.length; i++) {
+      const e = cand[i];
+      if (e.dead || e.spawnT > 0.05) continue;
+      if (exclude && exclude.has(e.id)) continue;
+      const d2 = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y);
+      if (d2 <= r2 && d2 < bd) {
+        bd = d2;
+        best = e;
+      }
+    }
+    return best ? [best] : [];
+  }
   const found = [];
-  for (const e of game.enemies) {
+  for (let i = 0; i < cand.length; i++) {
+    const e = cand[i];
     if (e.dead || e.spawnT > 0.05) continue;
     if (exclude && exclude.has(e.id)) continue;
     const d2 = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y);
@@ -146,7 +169,9 @@ function pickConeTarget(game, p, angle, range, arc) {
   const half = arc / 2;
   let best = null;
   let bestScore = Infinity;
-  for (const e of game.enemies) {
+  const cand = game.enemyCandidates ? game.enemyCandidates(p.x, p.y, range + (game.enemyMaxR || 20)) : game.enemies;
+  for (let ci = 0; ci < cand.length; ci++) {
+    const e = cand[ci];
     if (e.dead || e.spawnT > 0.05) continue;
     const dx = e.x - p.x;
     const dy = e.y - p.y;
@@ -186,9 +211,13 @@ function fireWhirlwind(game, wpn, s, def, dt) {
   const now = game.time;
   const n = Math.round(s.blades);
   let hitNow = 0;
+  // v2.8.7 PHASE F — 띠(밴드) 안의 후보만 받아 검사한다(회전 날 수 × 전 적 순회 제거)
+  const bandPad = s.radius + s.band + (game.enemyMaxR || 20);
+  const cand = game.enemyCandidates ? game.enemyCandidates(p.x, p.y, bandPad) : game.enemies;
   for (let i = 0; i < n; i++) {
     const a = wpn.orbit + (i / n) * TAU;
-    for (const e of game.enemies) {
+    for (let ci = 0; ci < cand.length; ci++) {
+      const e = cand[ci];
       if (e.dead) continue;
       const d = Math.hypot(e.x - p.x, e.y - p.y);
       if (Math.abs(d - s.radius) > s.band + e.r) continue;
@@ -237,7 +266,10 @@ function fireBlessedHammer(game, wpn, s, def, dt) {
   for (const h of layout) {
     const hx = p.x + Math.cos(h.a) * h.r;
     const hy = p.y + Math.sin(h.a) * h.r - 16;
-    for (const e of game.enemies) {
+    // v2.8.7 PHASE F — 망치 하나당 주변 후보만(전 적 순회 제거)
+    const cand = game.enemyCandidates ? game.enemyCandidates(hx, hy, s.size * 0.62 + (game.enemyMaxR || 20)) : game.enemies;
+    for (let ci = 0; ci < cand.length; ci++) {
+      const e = cand[ci];
       if (e.dead) continue;
       const rr = e.r + s.size * 0.62;
       if (dist2(e.x, e.y, hx, hy) < rr * rr) {
@@ -324,7 +356,9 @@ function fireFrostburst(game, wpn, s, def) {
   const color = wpn.evo ? def.evo.color : def.color;
   castFx(game, wpn, def, p.x, p.y, p.dir ?? -Math.PI / 2, { radius: r, ring: true });
   let hit = 0;
-  for (const e of game.enemies) {
+  const cand = game.enemyCandidates ? game.enemyCandidates(p.x, p.y, r + (game.enemyMaxR || 20)) : game.enemies;
+  for (let ci = 0; ci < cand.length; ci++) {
+    const e = cand[ci];
     if (e.dead) continue;
     const rr = r + e.r;
     if (dist2(p.x, p.y, e.x, e.y) > rr * rr) continue;
@@ -386,8 +420,16 @@ function corpseTargets(game, count) {
   for (const c of game.corpses) {
     if (c.used) continue;
     let n = 0;
-    for (const e of game.enemies) {
-      if (!e.dead && dist2(c.x, c.y, e.x, e.y) < 140 * 140) n++;
+    if (game.enemyCandidates) {
+      const cand = game.enemyCandidates(c.x, c.y, 140 + (game.enemyMaxR || 20));
+      for (let ci = 0; ci < cand.length; ci++) {
+        const e = cand[ci];
+        if (!e.dead && dist2(c.x, c.y, e.x, e.y) < 140 * 140) n++;
+      }
+    } else {
+      for (const e of game.enemies) {
+        if (!e.dead && dist2(c.x, c.y, e.x, e.y) < 140 * 140) n++;
+      }
     }
     scored.push({ c, n });
   }
