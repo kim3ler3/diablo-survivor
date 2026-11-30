@@ -2,6 +2,7 @@
 import { HEROES, WEAPONS, PASSIVES, PASSIVE_IDS, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, heroById, isHeroEnabled, isWeaponEnabled, MAX_WEAPONS, DEFAULT_HERO_ID } from './data.js';
 import { Audio } from './audio.js';
 import { createWeapon, updateWeapon, weaponStats, resetWeaponRuntime } from './weapons.js';
+import { FX, WEAPON_FX } from './fx.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -64,6 +65,8 @@ export class Game {
     // 한 판 정산 가드 — 승리·패배·중도 나가기 어느 경로든 정산은 한 번만
     this.settled = false;
     this.runSettledInfo = null;
+    // v2.8.6 PHASE E — 연출 예산/진단(전투 수치와 무관)
+    this.fxStats = { cast: 0, hitMark: 0, hitMarkSkipped: 0, shakeCapped: 0, shakeGated: 0 };
     this.reset();
   }
 
@@ -152,6 +155,13 @@ export class Game {
     this.dmgSrc = null;
     // v2.8.4 — 파편 방출 식별자(같은 방출 1회당 대상 1타). 새 판에서 0부터 다시 센다.
     this.shardEmitSeq = 0;
+    // v2.8.6 PHASE E — 연출 상태(타격 표식 초당 상한 · 흔들림 간격)
+    this.fxStats = { cast: 0, hitMark: 0, hitMarkSkipped: 0, shakeCapped: 0, shakeGated: 0 };
+    this.hitMarkWindow = 0;
+    this.hitMarkCount = 0;
+    this.shakeGateT = 0;
+    this.lastShakeAt = -1;
+    this.dmgEvo = false;
   }
 
   setViewport(w, h) {
@@ -333,9 +343,11 @@ export class Game {
     this.updateBossQueue(dt);
     for (const w of this.wpns) {
       this.dmgSrc = w.id;
+      this.dmgEvo = !!w.evo;
       updateWeapon(this, w, dt);
     }
     this.dmgSrc = null;
+    this.dmgEvo = false;
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
     this.updateEnemyBullets(dt);
@@ -498,12 +510,26 @@ export class Game {
   }
 
   // 부드럽게 감쇠하는 카메라 셰이크 — 같은 프레임에 여러 번 불려도 강한 쪽을 택한다
-  shake(amp, dur = 0.3) {
-    const a = Math.min(26, Math.max(this.cam.shake || 0, amp));
-    this.cam.shake = a;
-    this.cam.shakeAmp = a;
-    this.cam.shakeDur = Math.max(this.cam.shakeDur || 0, dur);
+  // v2.8.6 PHASE E — 피해 한 번마다 화면이 계속 흔들리지 않게 상한(FX.shakeMax)과 최소 간격을 둔다.
+  //   · 강한 한 방(heavy)은 짧게 크게, 연속 타격은 작게 — 합쳐서 오래 흔들리지 않는다.
+  shake(amp, dur = 0.3, opts = {}) {
+    const cap = opts.boss ? FX.shakeMax + 2 : FX.shakeMax;
+    const a0 = Math.min(cap, amp);
+    if (a0 < amp) this.fxStats.shakeCapped++;
+    const cur = this.cam.shake || 0;
+    // 지금보다 약한 흔들림은 세지 않는다(이미 화면이 그만큼 흔들리고 있다). 더 센 한 방은 언제나 적용된다.
+    if (!opts.force && a0 <= cur) {
+      this.fxStats.shakeGated++;
+      return a0;
+    }
+    // 강타는 짧게(0.5초 상한) — 긴 흔들림은 어지럽고 판단을 방해한다
+    const d = Math.min(0.5, Math.max(0.05, dur));
+    this.cam.shake = Math.max(cur, a0);
+    this.cam.shakeAmp = this.cam.shake;
+    this.cam.shakeDur = Math.max(this.cam.shakeDur || 0, d);
     this.cam.shakeT = this.cam.shakeDur;
+    this.lastShakeAt = this.time || 0;
+    return this.cam.shake;
   }
 
   updateShake(dt) {
@@ -781,7 +807,7 @@ export class Game {
     this.bossKilledT = 0;
     this.bossSpawnDelay = 0;
     this.bossStatus = 'arriving';
-    this.shake(20, 0.75);
+    this.shake(20, 0.62, { boss: true, force: true });
     // 보스 출현 연출 — 1.8초 붉은 경고 배너 + 충격파 링
     this.bossAlert = { t: 0, life: 1.8, name: def.name, title: def.title };
     this.banner = null; // 경고 배너가 보스 이름을 대신한다(중복 표시 방지)
@@ -804,6 +830,8 @@ export class Game {
       e.spawnT = Math.max(0, e.spawnT - dt);
       e.flash = Math.max(0, e.flash - dt);
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      // v2.8.6 — 빙결 표시(빙결/기절을 화면에서 구분하기 위한 시각 전용 타이머)
+      if (e.freezeT > 0) e.freezeT = Math.max(0, e.freezeT - dt);
       // 독 도트
       if (e.poisonT > 0) {
         e.poisonT -= dt;
@@ -1266,6 +1294,38 @@ export class Game {
     return hz;
   }
 
+  /**
+   * v2.8.6 PHASE E — 시전 연출(무기별 표식). 시각 전용이며 피해·판정에 관여하지 않는다.
+   * 무기마다 다른 모양(WEAPON_FX.cast)을 플레이어 발밑에 짧게 그리고, 초월이면 한 겹 더 그린다.
+   */
+  castFx(weaponId, x, y, angle, opts = {}) {
+    const fx = WEAPON_FX[weaponId];
+    if (!fx) return null;
+    const e = {
+      type: 'cast',
+      src: weaponId,
+      shape: fx.cast,
+      silhouette: fx.silhouette,
+      x,
+      y,
+      angle: angle || 0,
+      t: 0,
+      life: (fx.castLife || 0.24) * (opts.evo ? 1.25 : 1),
+      color: opts.color || fx.color,
+      evo: !!opts.evo,
+      radius: opts.radius || 0,
+      arc: opts.arc || 0,
+      ring: !!opts.ring,
+      band: opts.band || 0,
+      last: !!opts.last,
+      target: opts.target || null,
+      hit: !!opts.hit,
+    };
+    this.effects.push(e);
+    this.fxStats.cast++;
+    return e;
+  }
+
   // ---------- 데미지 ----------
   /** 데미지 표시 모드 — 'full' | 'brief' | 'off' (표시만 바뀌고 피해 계산은 그대로) */
   setDamageMode(mode) {
@@ -1404,6 +1464,34 @@ export class Game {
     }
     const color = crit ? '#ffe36b' : opts.color || '#fff1d6';
     this.spawnDamageText(e, final, opts, crit, color);
+    // v2.8.6 PHASE E — 타격 순간의 표식(적 위에 남는 무기별 임팩트). 초당 상한을 넘기면 일반 타는 생략한다.
+    //   치명타·강타는 상한과 무관하게 항상 그린다(중요한 순간이 묻히지 않게).
+    if (this.time - (this.hitMarkWindow || 0) > 0.1) {
+      this.hitMarkWindow = this.time;
+      this.hitMarkCount = 0;
+    }
+    const wantMark = crit || !!opts.heavy || (this.hitMarkCount || 0) < FX.hitMarkPerSec * 0.1;
+    if (wantMark) {
+      const wfx = src ? WEAPON_FX[src] : null;
+      this.hitMarkCount = (this.hitMarkCount || 0) + 1;
+      this.effects.push({
+        type: 'hitMark',
+        shape: (wfx && wfx.impact) || 'spark',
+        x: e.x + Math.cos(dir) * e.r * 0.45,
+        y: e.y - e.size * 0.3 + Math.sin(dir) * e.r * 0.3,
+        dir,
+        crit: !!crit,
+        heavy: !!opts.heavy,
+        size: e.size,
+        src,
+        color,
+        t: 0,
+        life: crit ? 0.34 : opts.heavy ? 0.28 : 0.2,
+      });
+      this.fxStats.hitMark++;
+    } else {
+      this.fxStats.hitMarkSkipped++;
+    }
     // 피격 방향으로 튀는 파편
     const shards = crit ? 7 : 4;
     for (let i = 0; i < shards; i++) {
@@ -1453,6 +1541,8 @@ export class Game {
     e.hp = 0;
     e.flash = 0.12;
     this.effects.push({ type: 'executeBurst', x: e.x, y: e.y, t: 0, life: 0.42, color: opts.color || '#ffd6a0', radius: e.size });
+    // v2.8.6 — 처형 순간의 표식(짧은 암전 + 세로 칼날). 섬광이 아니라 '한 번 꺼지는' 연출로 강조한다.
+    this.effects.push({ type: 'executeFlash', x: e.x, y: e.y, t: 0, life: 0.36, color: opts.color || '#ffd6a0', radius: e.size });
     this.texts.push({ x: e.x, y: e.y - e.size * 0.55, v: '처형', color: '#ffb070', crit: true, kind: 'crit', t: 0, life: 0.9, vy: -84 });
     Audio.play('crit');
     this.killEnemy(e);
@@ -1719,7 +1809,9 @@ export class Game {
               // v2.8.4 — 보스는 빙결도 짧게만(패턴 정지는 없음). 이전에는 보스에도 전체 빙결이 걸려
               // 블리자드 초월 장판 안에서 보스가 사실상 영구 정지했다.
               const fz = pr.freeze;
-              e.stun = Math.max(e.stun, e.boss ? fz * BOSS_CC_MUL : fz);
+              const st = e.boss ? fz * BOSS_CC_MUL : fz;
+              e.stun = Math.max(e.stun, st);
+              e.freezeT = Math.max(e.freezeT || 0, st);
               e.slow = 1;
               e.slowT = Math.max(e.slowT, pr.freeze + 0.4);
             }
@@ -1788,6 +1880,9 @@ export class Game {
       color: '#ffd9a0',
       ...spec,
       src: spec.src || this.dmgSrc || null,
+      // v2.8.6 PHASE E — 초월 공격은 화면에서 한 겹 더(크기·잔상·고리)로 구분한다.
+      //   무기 업데이트 중이면 그 무기의 초월 여부를 그대로 물려받는다(분열·파편도 같은 무기).
+      evo: spec.evo === undefined ? !!this.dmgEvo : !!spec.evo,
       // 왕복형이 복귀 시 관통을 되돌리기 위해 발사 시점의 관통 수를 보존한다
       pierce0: spec.pierce === undefined ? 1 : spec.pierce,
       returnT: 0,
@@ -1965,7 +2060,9 @@ export class Game {
               }
               if (hz.freeze) {
                 // v2.8.4 — 장판 빙결도 보스에게는 짧게만(발 구르기 bossStunMul 0.25와 같은 기준)
-                e.stun = Math.max(e.stun, e.boss ? hz.freeze * BOSS_CC_MUL : hz.freeze);
+                const st = e.boss ? hz.freeze * BOSS_CC_MUL : hz.freeze;
+                e.stun = Math.max(e.stun, st);
+                e.freezeT = Math.max(e.freezeT || 0, st);
               }
             }
           }
@@ -2009,6 +2106,7 @@ export class Game {
                 angle: ang,
                 color: hz.color,
                 src: hz.src || null,
+                evo: !!hz.evo,
                 tag: 'direct',
                 critChance: 0.06,
                 trail: true,
@@ -2500,6 +2598,20 @@ export class Game {
   }
 
   // ---------- 테스트/디버그 ----------
+  /** 상태이상 인원수(검증·HUD 진단용) — 빙결/기절/둔화를 서로 다른 상태로 센다 */
+  statusCounts() {
+    let freeze = 0;
+    let stun = 0;
+    let slow = 0;
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      if ((e.freezeT || 0) > 0.05) freeze++;
+      else if ((e.stun || 0) > 0.05) stun++;
+      if ((e.slow || 0) > 0.2) slow++;
+    }
+    return { freeze, stun, slow };
+  }
+
   getSnapshot() {
     const p = this.player;
     if (!p) return { phase: this.phase };
@@ -2563,12 +2675,21 @@ export class Game {
       dmgMode: this.dmgMode,
       texts: this.texts.length,
       dmgStats: { ...this.dmgStats },
+      fx: {
+        cast: this.fxStats.cast,
+        hitMark: this.fxStats.hitMark,
+        hitMarkSkipped: this.fxStats.hitMarkSkipped,
+        shakeCapped: this.fxStats.shakeCapped,
+        shakeGated: this.fxStats.shakeGated,
+        effects: this.effects.length,
+        shake: +(this.cam.shake || 0).toFixed(2),
+        statuses: this.statusCounts ? this.statusCounts() : null,
+      },
     };
   }
 
   debug = {
-    addXp: (n) => this.addXp(n),
-    spawnBoss: (id) => this.spawnBoss(id || this.stage.bosses[0]),
+    addXp: (n) => this.addXp(n),    spawnBoss: (id) => this.spawnBoss(id || this.stage.bosses[0]),
     spawnScheduled: (index) => {
       this.bossIndex = Math.max(this.bossIndex, index + 1);
       return this.spawnBossEntry(this.makeBossEntry(index));

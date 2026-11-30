@@ -3,6 +3,9 @@
 // · AudioContext 는 첫 사용자 제스처에서만 만든다(모바일 자동재생 정책)
 // · 음소거는 localStorage 에 저장
 // · 효과음은 종류별 쿨다운 + 동시 발음 수 제한으로 겹칠 때 지저분해지지 않게 한다
+// · v2.8.6 PHASE E — 무기 18종에 각자의 효과음을 준다(SFX_SPEC). 같은 계열이 몰릴 때는
+//   계열별 동시 발음 상한과 120ms 창 전체 상한으로 소리가 뭉개지지 않게 막는다.
+import { SFX_SPEC, SFX_FAMILY_MAX, SFX_GLOBAL } from './fx.js';
 
 const STORE_KEY = 'diablo-survivor-muted';
 
@@ -54,10 +57,22 @@ const SFX_CD = {
   hydra: 140,
   hydraSpit: 110,
 };
+// v2.8.6 PHASE E — 무기별 효과음의 최소 간격(SFX_SPEC.cd)과 계열 묶음.
+// 기존 이름(shoot·meteor·hydra …)의 값은 그대로 두고 새 이름만 채운다.
+const SFX_FAMILY = {};
+for (const [name, spec] of Object.entries(SFX_SPEC)) {
+  if (SFX_CD[name] === undefined) SFX_CD[name] = spec.cd || 90;
+  if (spec.family) SFX_FAMILY[name] = spec.family;
+}
 
 const lastPlay = new Map();
 const activeVoices = [];
 const muteListeners = new Set();
+// 계열별 동시 발음 수 / 최근 발음 시각(전체 창 상한 계산용)
+const familyVoices = new Map();
+let recentPlays = [];
+// 진단 카운터 — 검증 스크립트가 '중첩 방지가 실제로 걸렸는지'를 읽는다
+const diag = { played: 0, blockedCd: 0, blockedFamily: 0, blockedGlobal: 0, blockedVoices: 0, maxConcurrent: 0, byName: {} };
 
 function readMuted() {
   try {
@@ -396,24 +411,129 @@ export const Audio = {
   },
 
   // ---------- 효과음 ----------
-  play(name, opts = {}) {
-    if (!ctx || muted) return;
-    const now = performance.now();
+  /**
+   * 소리 게이트 — 실제로 소리를 낼지 '이유'와 함께 판정한다(순수 함수, 검증용).
+   * 반환: 'ok' | 'cd'(같은 소리 최소 간격) | 'family'(계열 동시 발음 상한)
+   *       | 'global'(전체 120ms 창 상한) | 'voices'(전체 동시 발음 상한)
+   */
+  gate(name, now) {
     const spec = SFX_CD[name] || 30;
-    if (lastPlay.has(name) && now - lastPlay.get(name) < spec) return;
-    if (activeVoices.length > 26) return;
+    if (lastPlay.has(name) && now - lastPlay.get(name) < spec) return 'cd';
+    const fam = SFX_FAMILY[name];
+    if (fam) {
+      const max = SFX_FAMILY_MAX[fam] ?? 2;
+      if ((familyVoices.get(fam) || 0) >= max) return 'family';
+    }
+    if (activeVoices.length > SFX_GLOBAL.maxVoices) return 'voices';
+    recentPlays = recentPlays.filter((t) => now - t < SFX_GLOBAL.windowMs);
+    if (recentPlays.length >= SFX_GLOBAL.maxPerWindow) return 'global';
+    return 'ok';
+  },
+
+  /** 게이트를 통과한 소리만 낸다. 같은 소리·같은 계열·전체 창이 겹치면 조용히 건너뛴다. */
+  play(name, opts = {}) {
+    if (!ctx || muted) return false;
+    const now = performance.now();
+    const why = this.gate(name, now);
+    diag.byName[name] = diag.byName[name] || { played: 0, blocked: 0 };
+    if (why !== 'ok') {
+      if (why === 'cd') diag.blockedCd++;
+      else if (why === 'family') diag.blockedFamily++;
+      else if (why === 'global') diag.blockedGlobal++;
+      else diag.blockedVoices++;
+      diag.byName[name].blocked++;
+      return false;
+    }
+    const fn = this['_sfx_' + name] || (SFX_SPEC[name] ? this._synth : null);
+    if (!fn) return false;
     lastPlay.set(name, now);
-    const fn = this['_sfx_' + name];
-    if (!fn) return;
+    recentPlays.push(now);
+    const fam = SFX_FAMILY[name];
+    if (fam) {
+      const n = (familyVoices.get(fam) || 0) + 1;
+      familyVoices.set(fam, n);
+      setTimeout(() => {
+        const cur = familyVoices.get(fam) || 1;
+        if (cur <= 1) familyVoices.delete(fam);
+        else familyVoices.set(fam, cur - 1);
+      }, 260);
+    }
     const voice = { ends: ctx.currentTime + 1.4 };
     activeVoices.push(voice);
+    diag.played++;
+    diag.byName[name].played++;
+    diag.maxConcurrent = Math.max(diag.maxConcurrent, activeVoices.length);
     setTimeout(() => {
       const i = activeVoices.indexOf(voice);
       if (i >= 0) activeVoices.splice(i, 1);
     }, 1500);
     try {
-      fn.call(this, opts);
+      if (fn === this._synth) fn.call(this, SFX_SPEC[name], opts);
+      else fn.call(this, opts);
     } catch {}
+    return true;
+  },
+
+  /** 무기별 효과음 합성기 — SFX_SPEC 의 layer 목록을 그대로 소리로 만든다 */
+  _synth(spec, opts = {}) {
+    if (!spec || !spec.layers) return;
+    const t = ctx.currentTime + (opts.delay || 0);
+    const pitch = opts.pitch || 1;
+    const vol = (opts.gain || 1) * (spec.gain || 1);
+    for (const L of spec.layers) {
+      if (L.type === 'noise') {
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        src.playbackRate.value = L.rate || 1;
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.setValueAtTime((L.band[0] || 1000) * pitch, t);
+        f.frequency.exponentialRampToValueAtTime(Math.max(60, (L.band[1] || 500) * pitch), t + L.dur);
+        f.Q.value = L.q || 1.2;
+        const g = this._env(t, 0.004, L.dur * 0.3, L.dur * 0.7, (L.gain || 0.1) * vol);
+        src.connect(f);
+        f.connect(g);
+        src.start(t);
+        src.stop(t + L.dur + 0.05);
+      } else if (L.type === 'osc') {
+        const o = ctx.createOscillator();
+        o.type = L.wave || 'triangle';
+        o.frequency.setValueAtTime((L.f[0] || 500) * pitch, t);
+        o.frequency.exponentialRampToValueAtTime(Math.max(20, (L.f[1] || 200) * pitch), t + L.dur);
+        if (L.detune) o.detune.value = L.detune;
+        let node = o;
+        if (L.lp) {
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(L.lp[0], t);
+          lp.frequency.exponentialRampToValueAtTime(Math.max(80, L.lp[1]), t + L.dur);
+          o.connect(lp);
+          node = lp;
+        }
+        const g = this._env(t, 0.004, L.dur * 0.25, L.dur * 0.75, (L.gain || 0.08) * vol);
+        node.connect(g);
+        o.start(t);
+        o.stop(t + L.dur + 0.06);
+      }
+    }
+  },
+
+  /** 진단 카운터(검증용) */
+  diagnostics() {
+    return { ...diag, byName: JSON.parse(JSON.stringify(diag.byName)), active: activeVoices.length, families: Object.fromEntries(familyVoices) };
+  },
+  resetDiagnostics() {
+    diag.played = 0;
+    diag.blockedCd = 0;
+    diag.blockedFamily = 0;
+    diag.blockedGlobal = 0;
+    diag.blockedVoices = 0;
+    diag.maxConcurrent = 0;
+    diag.byName = {};
+    lastPlay.clear();
+    familyVoices.clear();
+    recentPlays = [];
+    return true;
   },
 
   _env(t, a, hold, r, vol, bus = sfxBus) {

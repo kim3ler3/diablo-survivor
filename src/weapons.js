@@ -1,6 +1,7 @@
 // 디아블로 서바이버 — 직업별 고유 스킬 발동 로직 (5직업 × 4스킬 + 전용 초월)
 import { WEAPONS, MAX_WEAPONS, WORLD } from './data.js';
 import { Audio } from './audio.js';
+import { WEAPON_FX } from './fx.js';
 
 // 무기 슬롯 상한 — v2.8부터 3칸(MAX_WEAPONS). 값은 data.js 한 곳에서만 정의한다.
 export const maxWeaponSlots = MAX_WEAPONS;
@@ -120,6 +121,23 @@ export function nearestEnemies(game, x, y, range, count, exclude) {
 
 const aim = (p, e, fallback) => (e ? Math.atan2(e.y - p.y, e.x - p.x) : fallback ?? p.dir ?? -Math.PI / 2);
 
+// ---------- v2.8.6 PHASE E: 연출 · 음향 연결 ----------
+// 수치·판정은 건드리지 않는다. 공격이 나가는 순간 '어떤 무기인지' 보이게 하는 표식과
+// 무기별 효과음만 붙인다(fx.js 의 WEAPON_FX 가 단일 기준).
+function castFx(game, wpn, def, x, y, angle, extra = {}) {
+  if (!game.castFx) return null;
+  return game.castFx(wpn.id, x, y, angle, {
+    evo: !!wpn.evo,
+    color: wpn.evo ? def.evo.color : def.color,
+    ...extra,
+  });
+}
+
+function weaponSfx(wpn, fallback) {
+  const fx = WEAPON_FX[wpn.id];
+  return (fx && fx.sfx) || fallback;
+}
+
 /**
  * 부채(콘) 안에서 '한 명'만 고른다 — 결정타 같은 단일 집중 무기용.
  * 부채 안의 적을 모두 같은 피해로 때리지 않기 위해, 각도·거리를 함께 점수화해 가장 정면의 한 마리만 돌려준다.
@@ -167,6 +185,7 @@ function fireWhirlwind(game, wpn, s, def, dt) {
   const hit = wpn.hitTimes;
   const now = game.time;
   const n = Math.round(s.blades);
+  let hitNow = 0;
   for (let i = 0; i < n; i++) {
     const a = wpn.orbit + (i / n) * TAU;
     for (const e of game.enemies) {
@@ -182,10 +201,20 @@ function fireWhirlwind(game, wpn, s, def, dt) {
       if (now - last >= s.hitCd) {
         hit.set(e.id, now);
         game.damageEnemy(e, s.dmg, { color: def.color, knock: 12, critChance: 0.12 });
+        hitNow++;
       }
     }
   }
   if (hit.size > 400) hit.clear();
+  // v2.8.6 PHASE E — 회전 밴드는 매 프레임 그리므로 '표식·소리'는 0.45초 간격으로만 낸다(중첩 방지)
+  if (hitNow > 0) {
+    wpn.fxT = (wpn.fxT === undefined ? 0 : wpn.fxT) - dt;
+    if (wpn.fxT <= 0) {
+      wpn.fxT = 0.45;
+      castFx(game, wpn, def, p.x, p.y, wpn.orbit, { radius: s.radius, band: s.band, arc: TAU });
+      Audio.play(weaponSfx(wpn, 'hammer'), { pitch: wpn.evo ? 0.94 : 1.06 });
+    }
+  }
   if (wpn.evo && s.shockwave) {
     wpn.shockT -= dt;
     if (wpn.shockT <= 0) {
@@ -266,6 +295,7 @@ function fireStomp(game, wpn, s, def, last = false) {
   const dmg = s.dmg * (last ? s.lastDmgMul || 1 : 1);
   const stun = last ? Math.max(s.stun, s.lastStun || s.stun) : s.stun;
   const color = last ? evoCol : def.color;
+  castFx(game, wpn, def, p.x, p.y, p.dir ?? -Math.PI / 2, { radius, ring: true, last });
   game.areaDamage(p.x, p.y, radius, dmg, {
     color,
     knock: s.knock,
@@ -279,7 +309,7 @@ function fireStomp(game, wpn, s, def, last = false) {
   game.effects.push({ type: 'stompWave', x: p.x, y: p.y, t: 0, life: last ? 0.52 : 0.4, color, from: 14, to: radius, last: !!last });
   game.effects.push({ type: 'shockRing', x: p.x, y: p.y, t: 0, life: 0.34, color, from: Math.max(10, radius * 0.35), to: radius });
   game.shake(last ? 12 : 7, last ? 0.4 : 0.26);
-  Audio.play('quake');
+  Audio.play(weaponSfx(wpn, 'quake'), { pitch: last ? 0.86 : 1.04 });
 }
 
 /**
@@ -292,6 +322,7 @@ function fireFrostburst(game, wpn, s, def) {
   const p = game.player;
   const r = s.radius;
   const color = wpn.evo ? def.evo.color : def.color;
+  castFx(game, wpn, def, p.x, p.y, p.dir ?? -Math.PI / 2, { radius: r, ring: true });
   let hit = 0;
   for (const e of game.enemies) {
     if (e.dead) continue;
@@ -301,7 +332,11 @@ function fireFrostburst(game, wpn, s, def) {
     // 빙결 — 이동·접촉을 멈추는 기존 기절 상태를 쓴다. 보스는 bossStunMul 만큼만(패턴은 계속된다).
     if (s.freeze) {
       const st = e.boss ? s.freeze * (s.bossStunMul === undefined ? 1 : s.bossStunMul) : s.freeze;
-      if (st > 0) e.stun = Math.max(e.stun, st);
+      // v2.8.6 — 기절(e.stun)과 별도로 빙결(e.freezeT)을 남겨 화면에서 구분해 표시한다(전투 효과 동일)
+      if (st > 0) {
+        e.stun = Math.max(e.stun, st);
+        e.freezeT = Math.max(e.freezeT || 0, st);
+      }
     }
     if (s.slow) {
       e.slow = Math.max(e.slow, s.slow);
@@ -312,7 +347,7 @@ function fireFrostburst(game, wpn, s, def) {
   game.effects.push({ type: 'frostNova', x: p.x, y: p.y, t: 0, life: 0.5, color, radius: r });
   game.effects.push({ type: 'shockRing', x: p.x, y: p.y, t: 0, life: 0.32, color, from: Math.max(10, r * 0.3), to: r });
   game.shake(wpn.evo ? 8 : 5, 0.24);
-  Audio.play(wpn.evo ? 'frostburst' : 'freeze');
+  Audio.play(weaponSfx(wpn, wpn.evo ? 'frostburst' : 'freeze'), { pitch: wpn.evo ? 0.9 : 1.1 });
   if (wpn.evo && s.fieldLife) {
     game.addHazard({
       kind: 'frost',
@@ -394,6 +429,8 @@ export function updateWeapon(game, wpn, dt) {
       // 적마다 화살을 하나씩 배분해 부채꼴로 흩뿌린다(한 마리에 몰아 쏘지 않게)
       const targets = nearestEnemies(game, p.x, p.y, 980, n);
       const fallback = p.dir ?? -Math.PI / 2;
+      // v2.8.6 — 부채 모양 시전 표식(멀티플 샷의 실루엣)
+      castFx(game, wpn, def, p.x, p.y, targets[0] ? aim(p, targets[0]) : fallback, { arc: 0.9, radius: 150 });
       for (let i = 0; i < n; i++) {
         const t = targets[i];
         const fan = (i - (n - 1) / 2) * (0.16 + s.spread * 0.5);
@@ -415,7 +452,7 @@ export function updateWeapon(game, wpn, dt) {
           knock: 4,
         });
       }
-      Audio.play('shoot');
+      Audio.play(weaponSfx(wpn, 'shoot'), { pitch: wpn.evo ? 0.94 : 1.05 });
       return;
     }
 
@@ -423,6 +460,7 @@ export function updateWeapon(game, wpn, dt) {
       const target = nearestEnemies(game, p.x, p.y, 980, 1)[0];
       if (!target) return;
       const a = aim(p, target);
+      castFx(game, wpn, def, p.x, p.y, a, { radius: 120 });
       game.fireProjectile({
         kind: 'javelin',
         x: p.x + Math.cos(a) * 22,
@@ -455,7 +493,7 @@ export function updateWeapon(game, wpn, dt) {
           Audio.play('bolt');
         },
       });
-      Audio.play('spear');
+      Audio.play(weaponSfx(wpn, 'spear'), { pitch: wpn.evo ? 0.92 : 1.08 });
       return;
     }
 
@@ -522,6 +560,7 @@ export function updateWeapon(game, wpn, dt) {
       const n = Math.round(s.count);
       const targets = nearestEnemies(game, p.x, p.y, 860, n);
       const ret = { out: s.out || 0.46, back: s.back || 0.9, dmgMul: wpn.evo ? s.backMul || 1 : 1 };
+      castFx(game, wpn, def, p.x, p.y, targets[0] ? aim(p, targets[0]) : (p.dir ?? -Math.PI / 2), { radius: 90 });
       for (let i = 0; i < n; i++) {
         const t = targets[i % Math.max(1, targets.length)];
         const a = aim(p, t) + (i - (n - 1) / 2) * 0.22;
@@ -545,7 +584,7 @@ export function updateWeapon(game, wpn, dt) {
           return: ret,
         });
       }
-      Audio.play('chakram');
+      Audio.play(weaponSfx(wpn, 'chakram'), { pitch: wpn.evo ? 0.94 : 1.06 });
       return;
     }
 
@@ -563,6 +602,7 @@ export function updateWeapon(game, wpn, dt) {
         tag: 'shard',
         kind: 'metalShard',
       };
+      castFx(game, wpn, def, p.x, p.y, targets[0] ? aim(p, targets[0]) : (p.dir ?? -Math.PI / 2), { radius: s.radius });
       for (let i = 0; i < n; i++) {
         const t = targets[i % Math.max(1, targets.length)];
         const a = aim(p, t) + (i - (n - 1) / 2) * 0.16;
@@ -587,7 +627,7 @@ export function updateWeapon(game, wpn, dt) {
           shatter: frag,
         });
       }
-      Audio.play('meteor');
+      Audio.play(weaponSfx(wpn, 'meteor'), { pitch: wpn.evo ? 0.9 : 1.08 });
       return;
     }
 
@@ -606,6 +646,7 @@ export function updateWeapon(game, wpn, dt) {
         game.hazards.splice(idx, 1);
       }
       const col = wpn.evo ? def.evo.color : def.color;
+      castFx(game, wpn, def, p.x, p.y, Math.atan2(ty - p.y, tx - p.x), { radius: s.radius, target: { x: tx, y: ty } });
       game.addHazard({
         kind: 'arrowfield',
         x: tx,
@@ -635,7 +676,7 @@ export function updateWeapon(game, wpn, dt) {
           src: wpn.id,
         });
       }
-      Audio.play('arrowRain');
+      Audio.play(weaponSfx(wpn, 'arrowRain'), { pitch: wpn.evo ? 0.92 : 1.06 });
       return;
     }
 
@@ -644,6 +685,7 @@ export function updateWeapon(game, wpn, dt) {
       // 같은 대상은 pr.hits로 막히므로 중복 타격이 없다.
       const target = nearestEnemies(game, p.x, p.y, 1080, 1)[0];
       const a = aim(p, target);
+      castFx(game, wpn, def, p.x, p.y, a, { radius: 160 });
       game.fireProjectile({
         kind: 'piercerArrow',
         x: p.x + Math.cos(a) * 22,
@@ -669,7 +711,7 @@ export function updateWeapon(game, wpn, dt) {
           pr.dmg = Math.min(pr.dmg0 * cap, pr.dmg0 * (1 + (pr.grow || 0) * pr.growHits));
         },
       });
-      Audio.play('spear');
+      Audio.play(weaponSfx(wpn, 'spear'), { pitch: wpn.evo ? 0.9 : 1.1 });
       return;
     }
 
@@ -677,6 +719,7 @@ export function updateWeapon(game, wpn, dt) {
     case 'frozenOrb': {
       const n = Math.round(s.count);
       const targets = nearestEnemies(game, p.x, p.y, 900, n);
+      castFx(game, wpn, def, p.x, p.y, targets[0] ? aim(p, targets[0]) : (p.dir ?? -Math.PI / 2), { radius: s.radius });
       for (let i = 0; i < n; i++) {
         const t = targets[i % Math.max(1, targets.length)];
         const a = aim(p, t) + (i - (n - 1) / 2) * 0.5;
@@ -703,7 +746,7 @@ export function updateWeapon(game, wpn, dt) {
           emit: { every: s.shardEvery, count: s.shards, dmg: s.dmg * s.shardDmg },
         });
       }
-      Audio.play('freeze');
+      Audio.play(weaponSfx(wpn, 'freeze'), { pitch: wpn.evo ? 0.9 : 1.08 });
       return;
     }
 
@@ -711,6 +754,7 @@ export function updateWeapon(game, wpn, dt) {
       const c = pickCluster(game, p, 640, 8);
       const tx = c ? clamp(c.x + (Math.random() - 0.5) * 60, 40, 2800 - 40) : p.x + (Math.random() - 0.5) * 220;
       const ty = c ? clamp(c.y + (Math.random() - 0.5) * 60, 40, 2200 - 40) : p.y + (Math.random() - 0.5) * 220;
+      castFx(game, wpn, def, p.x, p.y, Math.atan2(ty - p.y, tx - p.x), { radius: s.radius, target: { x: tx, y: ty } });
       game.addHazard({
         kind: 'ice',
         x: tx,
@@ -727,7 +771,7 @@ export function updateWeapon(game, wpn, dt) {
         icicles: s.icicles,
       });
       game.effects.push({ type: 'frostField', x: tx, y: ty, t: 0, life: s.duration, color: def.color, radius: s.radius });
-      Audio.play('freeze');
+      Audio.play(weaponSfx(wpn, 'freeze'), { pitch: wpn.evo ? 0.88 : 1.06 });
       return;
     }
 
@@ -755,6 +799,7 @@ export function updateWeapon(game, wpn, dt) {
       }
       tx = clamp(tx, 30, WORLD.w - 30);
       ty = clamp(ty, 30, WORLD.h - 30);
+      castFx(game, wpn, def, p.x, p.y, Math.atan2(ty - p.y, tx - p.x), { radius: 60, target: { x: tx, y: ty } });
       // 설치 수 상한 — 넘으면 가장 오래된 탑을 걷어낸다(무한 증식 방지)
       const mine = game.hazards.filter((h) => h.kind === 'hydra' && h.src === wpn.id);
       const cap = Math.max(1, Math.round(s.towers || 1));
@@ -785,13 +830,14 @@ export function updateWeapon(game, wpn, dt) {
         },
       });
       game.effects.push({ type: 'ring', x: tx, y: ty, t: 0, life: 0.42, color: def.color, from: 6, to: 46 });
-      Audio.play('hydra');
+      Audio.play(weaponSfx(wpn, 'hydra'), { pitch: wpn.evo ? 0.9 : 1.06 });
       return;
     }
 
     case 'chainLightning': {
       const beams = s.beams || 1;
       const usedFirst = new Set();
+      castFx(game, wpn, def, p.x, p.y, p.dir ?? -Math.PI / 2, { radius: s.range * 0.5 });
       for (let b = 0; b < beams; b++) {
         const first = nearestEnemies(game, p.x, p.y, s.range, 1, usedFirst)[0];
         if (!first) continue;
@@ -819,13 +865,14 @@ export function updateWeapon(game, wpn, dt) {
           width: wpn.evo ? 5 : 3.2,
         });
       }
-      Audio.play('bolt');
+      Audio.play(weaponSfx(wpn, 'bolt'), { pitch: wpn.evo ? 0.92 : 1.08 });
       return;
     }
 
     case 'meteor': {
       const n = s.countInt || Math.round(s.count);
       const targets = nearestEnemies(game, p.x, p.y, 780, 12);
+      castFx(game, wpn, def, p.x, p.y, targets[0] ? aim(p, targets[0]) : (p.dir ?? -Math.PI / 2), { radius: s.radius });
       for (let i = 0; i < n; i++) {
         let tx;
         let ty;
@@ -852,7 +899,7 @@ export function updateWeapon(game, wpn, dt) {
           src: game.dmgSrc || wpn.id,
         });
       }
-      Audio.play('meteor');
+      Audio.play(weaponSfx(wpn, 'meteor'), { pitch: wpn.evo ? 0.9 : 1.05 });
       return;
     }
 
@@ -863,6 +910,7 @@ export function updateWeapon(game, wpn, dt) {
       // 초월(쌍둥이 회오리) — 도끼가 전진 후 되돌아오며 진행 방향별 1회씩 더 번다.
       // game.updateProjectiles의 왕복 로직(pr.return)을 그대로 공유한다(아마존 회전 표창 등 후속 무기도 같은 경로 사용).
       const ret = wpn.evo ? { out: 0.42, back: 0.8, dmgMul: s.returnDmgMul === undefined ? 1 : s.returnDmgMul } : null;
+      castFx(game, wpn, def, p.x, p.y, targets[0] ? aim(p, targets[0]) : (p.dir ?? -Math.PI / 2), { radius: 80 });
       for (let i = 0; i < n; i++) {
         const t = targets[i % Math.max(1, targets.length)];
         const side = i % 2 === 0 ? 1 : -1;
@@ -887,7 +935,7 @@ export function updateWeapon(game, wpn, dt) {
           ...(ret ? { return: ret } : {}),
         });
       }
-      Audio.play('spear');
+      Audio.play(weaponSfx(wpn, 'spear'), { pitch: wpn.evo ? 0.9 : 1.08 });
       return;
     }
 
@@ -897,6 +945,8 @@ export function updateWeapon(game, wpn, dt) {
       const base = aim(p, target);
       const dirs = Array.isArray(s.angles) && s.angles.length ? s.angles : null;
       const col = wpn.evo ? def.evo.color : def.color;
+      // v2.8.6 — 무거운 망치를 들어올리는 시전 표식
+      castFx(game, wpn, def, p.x, p.y, base, { radius: s.range, arc: s.arc });
       if (dirs) {
         // 타격 범위 = 이펙트 범위(같은 range·arc를 coneDamage와 hammerSlam에 그대로 쓴다)
         // 전방은 기본 3연타를 유지하고, 좌우는 각 1대씩 — 초월은 "같은 스킬의 강화판"이라 단일 대상도 더 강해진다.
@@ -922,7 +972,7 @@ export function updateWeapon(game, wpn, dt) {
         }
       }
       game.shake(6, 0.22);
-      Audio.play('slam');
+      Audio.play(weaponSfx(wpn, 'slam'), { pitch: wpn.evo ? 0.88 : 1.02 });
       return;
     }
 
@@ -932,6 +982,7 @@ export function updateWeapon(game, wpn, dt) {
       const a = target ? aim(p, target) : (p.dir ?? -Math.PI / 2);
       const n = Math.max(1, Math.round(s.bursts));
       const step = s.range / n;
+      castFx(game, wpn, def, p.x, p.y, a, { radius: s.range, target: { x: p.x + Math.cos(a) * s.range, y: p.y + Math.sin(a) * s.range } });
       for (let i = 0; i < n; i++) {
         const d = step * (i + 0.72);
         const x = clamp(p.x + Math.cos(a) * d, 30, WORLD.w - 30);
@@ -963,7 +1014,7 @@ export function updateWeapon(game, wpn, dt) {
         color: def.color,
       });
       game.shake(5, 0.18);
-      Audio.play('quake');
+      Audio.play(weaponSfx(wpn, 'quake'), { pitch: wpn.evo ? 0.9 : 1.06 });
       return;
     }
 
@@ -973,6 +1024,7 @@ export function updateWeapon(game, wpn, dt) {
       const base = near ? aim(p, near) : (p.dir ?? -Math.PI / 2);
       const target = pickConeTarget(game, p, base, s.range, s.arc);
       const a = target ? Math.atan2(target.y - p.y, target.x - p.x) : base;
+      castFx(game, wpn, def, p.x, p.y, a, { radius: s.range, arc: s.arc, hit: !!target });
       game.effects.push({
         type: 'thrust',
         x: p.x,
@@ -983,6 +1035,9 @@ export function updateWeapon(game, wpn, dt) {
         t: 0,
         life: 0.22,
         color: def.color,
+        radius: s.range,
+        arc: s.arc,
+        src: wpn.id,
         hit: !!target,
       });
       let killedByUs = false;
@@ -1010,7 +1065,7 @@ export function updateWeapon(game, wpn, dt) {
           game.explode(target.x, target.y, s.blastRadius || 110, s.dmg * s.blast, def.evo.color, { src: wpn.id });
         }
       }
-      Audio.play('slam');
+      Audio.play(weaponSfx(wpn, 'slam'), { pitch: wpn.evo ? 0.9 : 1.1 });
       return;
     }
 

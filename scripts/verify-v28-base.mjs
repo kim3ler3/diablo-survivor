@@ -177,7 +177,7 @@ await sleep(450);
 
 note('\n========== B. 로드 · 버전 · 슬롯 상수 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.4(또는 2.8.0-base·2.8.1·2.8.2·2.8.3)', ['2.8.0-base', '2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5'].includes(version), version);
+check('버전 2.8.4(또는 2.8.0-base·2.8.1·2.8.2·2.8.3)', ['2.8.0-base', '2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5', '2.8.6'].includes(version), version);
 const slotsApi = await js(() => window.__ds.slots);
 check('__ds.slots = 무기 3 · 패시브 6 · 최대 9', slotsApi.maxWeapons === 3 && slotsApi.maxPassives === 6 && slotsApi.maxSlots === 9, JSON.stringify(slotsApi));
 const summary0 = await js(() => window.__ds.content.summary());
