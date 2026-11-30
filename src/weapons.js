@@ -295,7 +295,9 @@ export function updateWeapon(game, wpn, dt) {
           const around = nearestEnemies(g, e.x, e.y, s.splitRange, Math.round(s.split), new Set([e.id]));
           const pts = [{ x: e.x, y: e.y - e.size * 0.2 }];
           for (const o of around) {
-            g.damageEnemy(o, s.dmg * s.splitDmg, { color: def.color, critChance: 0.1, knock: 6 });
+            // v2.8.1 집계 수정 — onHit는 updateProjectiles에서 불리므로 this.dmgSrc가 이미 null이다.
+            // 투사체가 들고 있는 발사 출처(pr.src)를 넘겨 분열 피해도 같은 무기 기여도로 집계한다(피해량은 그대로).
+            g.damageEnemy(o, s.dmg * s.splitDmg, { color: def.color, critChance: 0.1, knock: 6, src: pr.src || null });
             pts.push({ x: o.x, y: o.y - o.size * 0.25 });
           }
           if (pts.length > 1) {
