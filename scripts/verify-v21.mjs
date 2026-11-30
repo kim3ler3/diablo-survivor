@@ -5,7 +5,7 @@ import path from 'node:path';
 import chromium from '/workspace/.tmp/pptr/node_modules/@sparticuz/chromium/build/index.js';
 import puppeteer from '/workspace/.tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 
-const ROOT = '/workspace/drafts/diablo-survivor/dist';
+const ROOT = process.env.DS_ROOT || '/workspace/drafts/diablo-survivor/dist';
 const OUT = '/workspace/browser/diablo-survivor-v21-2026-11-29';
 const PORT = 5346;
 fs.mkdirSync(OUT, { recursive: true });
@@ -163,6 +163,9 @@ async function startHero(heroId, stage = 'forest') {
 const t0 = Date.now();
 await page.goto(`http://127.0.0.1:${PORT}/diablo-survivor/`, { waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
+// v2.7 — 이 스크립트는 5직업 데이터 무결성 회귀 검증이므로 전체 콘텐츠 모드로 실행한다
+await page.evaluate(() => window.__ds && window.__ds.content && window.__ds.content.testMode(true));
+await page.waitForFunction(() => [...document.querySelectorAll('.hero-card-img')].every((i) => i.complete && i.naturalWidth > 200), { timeout: 5000 }).catch(() => {}); // 재렌더된 직업 카드 이미지 로드 대기
 check('버전 2.x', /^2\.\d+\.\d+$/.test(await page.evaluate(() => window.__ds.version)), await page.evaluate(() => window.__ds.version));
 check('홈 화면 표시', await page.evaluate(() => !document.querySelector('#screen-home').classList.contains('hidden')));
 const heroCount = await page.evaluate(() => document.querySelectorAll('.hero-card').length);

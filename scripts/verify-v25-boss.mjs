@@ -7,7 +7,7 @@ import path from 'node:path';
 import chromium from '/workspace/.tmp/pptr/node_modules/@sparticuz/chromium/build/index.js';
 import puppeteer from '/workspace/.tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 
-const ROOT = '/workspace/drafts/diablo-survivor/dist';
+const ROOT = process.env.DS_ROOT || '/workspace/drafts/diablo-survivor/dist';
 const OUT = '/workspace/browser/diablo-survivor-v25-boss-verify';
 const PORT = 5355;
 const KEEP = process.argv.includes('--keep');
@@ -60,11 +60,17 @@ const snap = () => js(() => window.__ds.game.getSnapshot());
 // ---------- 1. 로드 ----------
 await page.goto(`http://127.0.0.1:${PORT}/diablo-survivor/`, { waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
+// v2.7 — 이 스크립트는 5직업 데이터 무결성 회귀 검증이므로 전체 콘텐츠 모드로 실행한다
+await page.evaluate(() => window.__ds && window.__ds.content && window.__ds.content.testMode(true));
+await new Promise((r) => setTimeout(r, 600)); // 재렌더된 직업 카드 이미지 로드 대기
 await js(() => localStorage.clear());
 await page.reload({ waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
+// v2.7 — 이 스크립트는 5직업 데이터 무결성 회귀 검증이므로 전체 콘텐츠 모드로 실행한다
+await page.evaluate(() => window.__ds && window.__ds.content && window.__ds.content.testMode(true));
+await new Promise((r) => setTimeout(r, 600)); // 재렌더된 직업 카드 이미지 로드 대기
 await sleep(250);
-check('버전 2.6.0', (await js(() => window.__ds.version)) === '2.6.0', await js(() => window.__ds.version));
+check('버전 2.6 이상', ['2.6.0', '2.7.0'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
 
 // ---------- 테스트 도우미 ----------
 // 메인 rAF 루프의 실시간 진행을 멈춰 시뮬레이션 시간을 결정론적으로 만든다(렌더/HUD 갱신은 그대로)

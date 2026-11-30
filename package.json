@@ -1,9 +1,9 @@
 {
   "name": "diablo-survivor",
   "private": true,
-  "version": "2.6.0",
+  "version": "2.7.0",
   "type": "module",
-  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v2.6 캐릭터·난이도 밸런스)",
+  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v2.7 초기 출시 콘텐츠 — 직업 3종)",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5241",
     "build": "vite build",
@@ -17,7 +17,9 @@
     "verify:v25": "node scripts/verify-v25-boss.mjs",
     "verify:v25:progress": "node scripts/verify-v25-progress.mjs",
     "verify:v25:time": "node scripts/verify-v25-time.mjs",
-    "verify:v24": "node scripts/verify-v24-dmg.mjs"
+    "verify:v24": "node scripts/verify-v24-dmg.mjs",
+    "verify:v27": "node scripts/verify-v27.mjs",
+    "verify:v27:reactivate": "node scripts/verify-v27.mjs"
   },
   "devDependencies": {
     "vite": "^7.1.3"

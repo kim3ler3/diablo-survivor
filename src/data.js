@@ -3,6 +3,7 @@
 export const HEROES = [
   {
     id: 'amazon',
+    enabled: true,
     name: '아마존',
     title: '바람의 사냥꾼',
     img: 'assets/hero-amazon.png',
@@ -17,6 +18,7 @@ export const HEROES = [
   },
   {
     id: 'sorceress',
+    enabled: true,
     name: '소서리스',
     title: '얼음의 현자',
     img: 'assets/hero-sorceress.png',
@@ -31,6 +33,7 @@ export const HEROES = [
   },
   {
     id: 'barbarian',
+    enabled: true,
     name: '바바리안',
     title: '분노의 전사',
     img: 'assets/hero-barbarian.png',
@@ -45,6 +48,7 @@ export const HEROES = [
   },
   {
     id: 'paladin',
+    enabled: false,
     name: '팔라딘',
     title: '빛의 성기사',
     img: 'assets/hero-paladin.png',
@@ -59,6 +63,7 @@ export const HEROES = [
   },
   {
     id: 'necromancer',
+    enabled: false,
     name: '네크로맨서',
     title: '죽음의 지배자',
     img: 'assets/hero-necromancer.png',
@@ -72,6 +77,34 @@ export const HEROES = [
     perk: '보석 흡수 범위 +35% · 뼈의 지배',
   },
 ];
+
+// ---------- v2.7.0 초기 출시 콘텐츠 — 활성 직업 3종 ----------
+// 초기 출시에서는 아마존·소서리스·바바리안만 선택할 수 있다.
+// 비활성 직업(팔라딘·네크로맨서)의 능력치·고유 스킬·무기·초월 진화·패시브 효과(팔라딘 초당 재생 등)와
+// 직업 ID는 지우지 않고 그대로 보존한다. 재활성화는 아래 enabled 값만 true로 바꾸면 된다.
+export const heroById = (id) => HEROES.find((h) => h.id === id) || null;
+
+// 'active' = v2.7.0 출시 콘텐츠(직업 3종) · 'all' = 데이터 무결성 검증용(직업 5종, 검증 스크립트 전용)
+let contentMode = 'active';
+export const contentModeOf = () => contentMode;
+export const setContentMode = (mode) => {
+  contentMode = mode === 'all' ? 'all' : 'active';
+  return contentMode;
+};
+
+export const isHeroEnabled = (id) => {
+  const h = heroById(id);
+  if (!h) return false;
+  return contentMode === 'all' ? true : h.enabled !== false;
+};
+/** enabled 플래그만으로 활성 목록을 계산한다 — 재활성화 로직의 단일 기준 */
+export const heroesWhereEnabled = (list = HEROES) => list.filter((h) => h.enabled !== false);
+export const activeHeroes = () => HEROES.filter((h) => isHeroEnabled(h.id));
+export const ACTIVE_HEROES = heroesWhereEnabled(HEROES);
+export const ACTIVE_HERO_IDS = ACTIVE_HEROES.map((h) => h.id);
+export const DEFAULT_HERO_ID = ACTIVE_HEROES.length ? ACTIVE_HEROES[0].id : HEROES[0].id;
+/** 비활성 직업이 선택·저장돼 있으면 활성 직업(첫 번째)으로 안전하게 바꾼다 */
+export const resolveHeroId = (id) => (isHeroEnabled(id) ? id : DEFAULT_HERO_ID);
 
 // ---------- 직업별 고유 스킬 (각 직업 4종 + 전용 초월 진화) ----------
 // levels[0] = Lv.1 … levels[4] = Lv.5, evoStats = 초월 성능
@@ -469,7 +502,16 @@ export const WEAPONS = {
 };
 
 export const WEAPON_IDS = Object.keys(WEAPONS);
-export const weaponsFor = (heroId) => WEAPON_IDS.filter((id) => WEAPONS[id].owner === heroId);
+/** 직업의 전체 무기(데이터 보존 확인용 — 비활성 직업 포함 20종) */
+export const allWeaponsFor = (heroId) => WEAPON_IDS.filter((id) => WEAPONS[id].owner === heroId);
+/** 무기가 출시 콘텐츠에 포함되는지 — 소유 직업이 활성일 때만 등장·획득할 수 있다 */
+export const isWeaponEnabled = (id) => {
+  const w = WEAPONS[id];
+  return !!w && isHeroEnabled(w.owner);
+};
+/** 활성 직업의 무기 풀(신규 플레이에 등장하는 무기). 풀 구조는 v2.6과 같다. */
+export const weaponsFor = (heroId) => (isHeroEnabled(heroId) ? allWeaponsFor(heroId).filter((id) => isWeaponEnabled(id)) : []);
+export const ACTIVE_WEAPON_IDS = WEAPON_IDS.filter((id) => isWeaponEnabled(id));
 
 // ---------- 패시브 ----------
 export const PASSIVES = {

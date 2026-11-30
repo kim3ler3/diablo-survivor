@@ -7,7 +7,7 @@ import path from 'node:path';
 import chromium from '/workspace/.tmp/pptr/node_modules/@sparticuz/chromium/build/index.js';
 import puppeteer from '/workspace/.tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 
-const ROOT = '/workspace/drafts/diablo-survivor/dist';
+const ROOT = process.env.DS_ROOT || '/workspace/drafts/diablo-survivor/dist';
 const OUT = '/workspace/browser/diablo-survivor-v22-2026-11-29';
 const PORT = 5348;
 fs.mkdirSync(OUT, { recursive: true });
@@ -164,10 +164,16 @@ async function layoutReport(label) {
 const t0 = Date.now();
 await page.goto(`http://127.0.0.1:${PORT}/diablo-survivor/`, { waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
+// v2.7 — 이 스크립트는 5직업 데이터 무결성 회귀 검증이므로 전체 콘텐츠 모드로 실행한다
+await page.evaluate(() => window.__ds && window.__ds.content && window.__ds.content.testMode(true));
+await new Promise((r) => setTimeout(r, 600)); // 재렌더된 직업 카드 이미지 로드 대기
 // 이전 실행의 계정 저장소 청소 후 새 세션
 await js(() => localStorage.clear());
 await page.reload({ waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
+// v2.7 — 이 스크립트는 5직업 데이터 무결성 회귀 검증이므로 전체 콘텐츠 모드로 실행한다
+await page.evaluate(() => window.__ds && window.__ds.content && window.__ds.content.testMode(true));
+await new Promise((r) => setTimeout(r, 600)); // 재렌더된 직업 카드 이미지 로드 대기
 await sleep(300);
 
 check('버전 2.x', /^2\.\d+\.\d+$/.test(await js(() => window.__ds.version)), await js(() => window.__ds.version));
@@ -253,6 +259,9 @@ check('로그인 모달 닫힘', await js(() => document.querySelector('#modal-a
 // 세션 복원
 await page.reload({ waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
+// v2.7 — 이 스크립트는 5직업 데이터 무결성 회귀 검증이므로 전체 콘텐츠 모드로 실행한다
+await page.evaluate(() => window.__ds && window.__ds.content && window.__ds.content.testMode(true));
+await new Promise((r) => setTimeout(r, 600)); // 재렌더된 직업 카드 이미지 로드 대기
 await sleep(250);
 check('새로고침 후 로그인 유지(세션 복원)', (await acct()).id === 'hero1');
 

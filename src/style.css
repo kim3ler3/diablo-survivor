@@ -203,8 +203,21 @@ body {
 .hero-list {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  --hero-cols: 5;
+  grid-template-columns: repeat(var(--hero-cols), minmax(0, 1fr));
   gap: 6px;
+}
+/* v2.7 — 활성 직업 수에 맞춰 열 수가 바뀐다(출시 콘텐츠 3종이면 3열) */
+.hero-list[data-count='3'] {
+  --hero-cols: 3;
+}
+@media (max-width: 1023px) {
+  .hero-list[data-count='3'] {
+    width: 100%;
+    max-width: 560px;
+    margin-left: auto;
+    margin-right: auto;
+  }
 }
 
 .hero-card {
@@ -2258,6 +2271,11 @@ body[data-lowhp='1'] .fx-lowhp {
   .hero-list {
     grid-template-columns: minmax(0, 1fr);
     gap: 9px;
+  }
+  /* v2.7 — 직업 3종일 때 왼쪽 목록이 상세 패널 높이를 채우도록 행을 고르게 늘린다(빈 공간 방지) */
+  .home-heroes .hero-list[data-count='3'] {
+    flex: 1 1 auto;
+    grid-auto-rows: minmax(0, 1fr);
   }
   .hero-card {
     display: grid;

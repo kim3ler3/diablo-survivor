@@ -8,7 +8,7 @@ import puppeteer from '/workspace/.tmp/pptr/node_modules/puppeteer-core/lib/esm/
 
 const tag = process.argv[2] || 'after';
 const LIVE = process.argv.includes('--live');
-const ROOT = '/workspace/drafts/diablo-survivor/dist';
+const ROOT = process.env.DS_ROOT || '/workspace/drafts/diablo-survivor/dist';
 const PORT = 5351;
 const OUT = LIVE
   ? `/workspace/browser/diablo-survivor-v23-live-${tag}`

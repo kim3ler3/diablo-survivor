@@ -1,6 +1,6 @@
 // 디아블로 서바이버 — 부트스트랩 · 화면 UI · 입력
 import './style.css';
-import { HEROES, STAGES, WEAPONS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById } from './data.js';
+import { HEROES, STAGES, WEAPONS, WEAPON_IDS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, allWeaponsFor, heroById, isHeroEnabled, isWeaponEnabled, activeHeroes, heroesWhereEnabled, resolveHeroId, contentModeOf, setContentMode, DEFAULT_HERO_ID, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById } from './data.js';
 import { Renderer } from './render.js';
 import { Game } from './game.js';
 import { Audio } from './audio.js';
@@ -31,7 +31,19 @@ const escapeHtml = (s) =>
 
 const renderer = new Renderer(canvas);
 let game = new Game(renderer, {});
-let selectedHero = HEROES[0].id;
+// v2.7 — 예전에 저장된 직업 선택이 있으면 존중하되, 비활성 직업이면 활성 직업으로 fallback
+const HERO_STORE_KEY = 'diablo-survivor-hero';
+function loadHeroPreference() {
+  try {
+    const raw = localStorage.getItem(HERO_STORE_KEY);
+    if (!raw) return DEFAULT_HERO_ID;
+    const v = JSON.parse(raw);
+    return typeof v === 'string' ? resolveHeroId(v) : DEFAULT_HERO_ID;
+  } catch {
+    return DEFAULT_HERO_ID;
+  }
+}
+let selectedHero = loadHeroPreference();
 let selectedDifficulty = DEFAULT_DIFFICULTY;
 let lastPhase = 'menu';
 let hudSign = '';
@@ -93,8 +105,12 @@ if (typeof ResizeObserver !== 'undefined') {
 
 // ---------- 홈: 영웅 선택 ----------
 function renderHeroes() {
+  // v2.7 — 비활성 직업이 선택된 상태라면 활성 직업으로 안전하게 전환
+  if (!isHeroEnabled(selectedHero)) selectedHero = resolveHeroId(selectedHero);
   const list = $('#hero-list');
-  list.innerHTML = HEROES.map(
+  const heroes = activeHeroes();
+  list.dataset.count = String(heroes.length);
+  list.innerHTML = heroes.map(
     (h, i) => `
     <button class="hero-card ${h.id === selectedHero ? 'sel' : ''}" data-hero="${h.id}" style="--aura:${h.aura}">
       <span class="hero-card-glow"></span>
@@ -143,7 +159,7 @@ function renderDifficulty() {
 function renderArsenal() {
   const box = $('#home-arsenal');
   if (!box) return;
-  const h = HEROES.find((x) => x.id === selectedHero) || HEROES[0];
+  const h = heroById(selectedHero) || heroById(DEFAULT_HERO_ID);
   box.innerHTML =
     `<span class="arsenal-label">${h.name} 초월 진화 — 스킬 Lv.5 + 짝꿍 패시브 Lv.1</span>` +
     weaponsFor(h.id)
@@ -190,7 +206,7 @@ function saveRecord(info) {
 }
 
 function renderHeroDetail() {
-  const h = HEROES.find((x) => x.id === selectedHero) || HEROES[0];
+  const h = heroById(selectedHero) || heroById(DEFAULT_HERO_ID);
   const skills = weaponsFor(h.id).map((id) => WEAPONS[id]);
   const bars = [
     { k: '체력', v: h.hp / 150 },
@@ -383,7 +399,7 @@ function closeShop() {
 
 // ---------- 스테이지 선택 ----------
 function renderStages() {
-  const h = HEROES.find((x) => x.id === selectedHero);
+  const h = heroById(selectedHero) || heroById(DEFAULT_HERO_ID);
   const d = difficultyById(selectedDifficulty);
   $('#stage-hero-line').innerHTML = `<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 전장을 고르면 3분간의 지옥이 시작된다 · 난이도 <b style="color:${d.color}">${d.name}</b>`;
   $('#stage-list').innerHTML = STAGES.map(
@@ -470,6 +486,7 @@ function startGame(stageId) {
   Audio.resume();
   // 계정 영구 강화(공·방·체)를 이번 판 스탯에 반영한다
   game.setPermanent(Account.upgrades());
+  selectedHero = resolveHeroId(selectedHero);
   game.start(selectedHero, stageId, selectedDifficulty);
   game.phase = 'playing';
   runSerial++;
@@ -1128,14 +1145,19 @@ async function boot() {
       pause: doPause,
       resume: doResume,
       selectHero: (id) => {
-        if (HEROES.some((h) => h.id === id)) {
+        // v2.7 — 비활성 직업은 선택할 수 없다(선택 상태 유지)
+        if (isHeroEnabled(id)) {
           selectedHero = id;
           renderHeroes();
         }
         return selectedHero;
       },
       playHero: (heroId, stageId, difficulty) => {
-        if (HEROES.some((h) => h.id === heroId)) selectedHero = heroId;
+        // v2.7 — 비활성 직업으로는 새 판을 시작할 수 없다
+        if (!isHeroEnabled(heroId)) {
+          return { blocked: true, reason: 'hero-disabled', hero: selectedHero, stage: stageId, difficulty: selectedDifficulty };
+        }
+        selectedHero = heroId;
         if (DIFFICULTIES.some((d) => d.id === difficulty)) selectedDifficulty = difficulty;
         startGame(stageId);
         return { hero: selectedHero, stage: stageId, difficulty: game.difficulty?.id };
@@ -1153,7 +1175,27 @@ async function boot() {
     walkFrames: 4,
     state: () => game.getSnapshot(),
     accountState: () => Account.state(),
-    version: '2.6.0',
+    version: '2.7.0',
+    content: {
+      mode: () => contentModeOf(),
+      selected: () => selectedHero,
+      summary: () => ({
+        mode: contentModeOf(),
+        selected: selectedHero,
+        heroes: HEROES.map((h) => ({ id: h.id, name: h.name, enabled: h.enabled !== false, active: isHeroEnabled(h.id) })),
+        weapons: WEAPON_IDS.map((id) => ({ id, owner: WEAPONS[id].owner, active: isWeaponEnabled(id), passive: WEAPONS[id].passive, evoId: WEAPONS[id].evo.id })),
+      }),
+      // enabled: true 한 줄로 복구되는지 — 플래그 목록을 복사해 활성 목록을 다시 계산한다(순수 플래그 검증)
+      reactivate: (ids = ['paladin', 'necromancer']) => heroesWhereEnabled(HEROES.map((h) => (ids.includes(h.id) ? { ...h, enabled: true } : h))).map((h) => h.id),
+      // 검증 스크립트 전용 — 전체 데이터(직업 5종) 모드. 출시 화면·API는 기본 'active' 모드로 동작한다.
+      testMode: (on = true) => {
+        const mode = setContentMode(on ? 'all' : 'active');
+        if (!isHeroEnabled(selectedHero)) selectedHero = resolveHeroId(selectedHero);
+        renderHeroes();
+        return mode;
+      },
+      allWeaponsFor: (id) => allWeaponsFor(id),
+    },
     zoom: {
       get: () => game.zoom,
       target: () => game.zoomTarget,

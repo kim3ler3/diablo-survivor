@@ -1,7 +1,16 @@
-# ⚔️ 디아블로 서바이버 (Diablo Survivor) v2.6
+# ⚔️ 디아블로 서바이버 (Diablo Survivor) v2.7
 
 탕탕특공대(뱀파이어 서바이버류) 스타일의 **다크 판타지 로그라이크 서바이버** 웹 게임.
 Vite + Vanilla JS + Canvas 2D + Web Audio API. 외부 음원·폰트 없이 합성 음악과 기존 SD 일러스트만 사용한다.
+
+## v2.7 변경점 — 초기 출시 콘텐츠 간소화(직업 3종)
+
+- **직업 3종만 선택 가능**: 아마존 · 소서리스 · 바바리안. 팔라딘 · 네크로맨서는 `src/data.js`의 `enabled: false`로 보류 상태다.
+- **데이터는 그대로 보존**: 비활성 직업의 능력치·고유 스킬 4종·무기 8종·초월 진화 8종·패시브 효과(팔라딘 초당 재생 등)·직업 ID는 하나도 지우지 않았다. 해당 직업의 `enabled`를 `true`로 바꾸면 UI·무기 풀·검증 API가 5종으로 복구된다(`ACTIVE_HEROES = heroesWhereEnabled(HEROES)`).
+- **등장·획득 경로 전체 차단**: 홈 직업 카드, 레벨업 카드(`weaponsFor`), 상점/도감의 초월 안내(`renderArsenal`), `window.__ds.ui.selectHero/playHero`, `game.start`, `addWeapon`까지 활성 직업·무기만 통과한다. 비활성 직업으로 시작을 요청하면 `{ blocked: true }`를 돌려주고 판을 시작하지 않는다.
+- **저장 데이터 호환**: 계정 기록은 스테이지·난이도 단위라 직업과 무관하게 유지된다. 예전에 직업 선택이 저장돼 있으면(`diablo-survivor-hero`) 비활성 직업일 때 활성 직업으로 안전하게 바뀐다.
+- **직업 선택 화면**: 카드 수에 맞춰 그리드 열 수가 바뀐다(`#hero-list[data-count="3"]` → 3열, 620px 이하 560px 중앙 정렬). 390×844 · 768×700 · 1280×800 · 900×500 네 해상도에서 겹침·잘림·빈 공간 0건.
+- **밸런스 수치는 불변**: 패시브 6종·초월 조건(Lv.5 + 짝꿍 패시브 Lv.1)·캐릭터 능력치·무기 피해·난이도 배율 모두 v2.6.0 그대로다(분석만 수행).
 
 ## v2.6 변경점 — 캐릭터·무기·난이도 밸런스
 
@@ -141,6 +150,7 @@ src/icons.js          인라인 SVG 아이콘(스킬 20종)
 src/style.css         다크 판타지 UI
 public/assets/        PNG 일러스트 22장 + 5영웅 걷기 시트 5장(1024×256)
 scripts/verify-v21.mjs  v2.1 headless 검증(186개 체크 + 스크린샷)
+scripts/verify-v27.mjs  v2.7 활성 직업 3종·비활성 차단·초월 12종·저장 호환·재활성화 검증(96개 체크 + 4해상도 스크린샷)
 scripts/verify-v25-boss.mjs v2.5 보스 대기열·패턴·HUD 검증(83개 체크 + 스크린샷)
 scripts/shot-boss-layout-v25.mjs v2.5 보스 HUD 3해상도 겹침 감사(1280·768·390)
 scripts/measure-boss-pattern-v25.mjs v2.5 보스 패턴 추가 후 update() 프레임 비용 측정
@@ -158,6 +168,7 @@ scripts/verify.mjs      v1.0 시절 검증(기록용, v2.0에서는 실패함)
 ## 검증
 
 ```bash
+node scripts/verify-v27.mjs        # v2.7 직업 3종 콘텐츠 검증 + 4해상도 스크린샷
 node scripts/verify-v25-boss.mjs   # v2.5 보스 12시나리오 + 패턴·HUD 83개 체크 + 스크린샷
 node scripts/verify-v22.mjs        # v2.2 회귀 127개 체크(현재 2.5에서도 통과)
 node scripts/verify-v24-dmg.mjs    # v2.4 데미지 표시 52개 체크 + 스크린샷

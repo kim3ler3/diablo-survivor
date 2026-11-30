@@ -1,5 +1,5 @@
 // 디아블로 서바이버 — 게임 코어 (상태 · 스폰 · 전투 · 픽업 · 레벨업)
-import { HEROES, WEAPONS, PASSIVES, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById } from './data.js';
+import { HEROES, WEAPONS, PASSIVES, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, heroById, isHeroEnabled, isWeaponEnabled, DEFAULT_HERO_ID } from './data.js';
 import { Audio } from './audio.js';
 import { createWeapon, updateWeapon, weaponStats, maxWeaponSlots } from './weapons.js';
 
@@ -172,7 +172,8 @@ export class Game {
   start(heroId, stageId, difficultyId) {
     this.reset();
     this.difficulty = difficultyById(difficultyId);
-    this.hero = HEROES.find((h) => h.id === heroId) || HEROES[0];
+    // v2.7 — 비활성 직업(저장값·구 API·직접 호출)이 들어오면 활성 직업으로 안전하게 대체한다
+    this.hero = (isHeroEnabled(heroId) && heroById(heroId)) || heroById(DEFAULT_HERO_ID) || HEROES[0];
     this.stage = STAGES.find((s) => s.id === stageId) || STAGES[0];
     this.barriers = this.buildBarriers(this.stage);
     const p = {
@@ -246,6 +247,8 @@ export class Game {
 
   // ---------- 무기/패시브 ----------
   addWeapon(id, silent = false) {
+    // v2.7 — 비활성 직업의 무기는 신규 획득 불가(데이터는 보존)
+    if (!isWeaponEnabled(id)) return false;
     if (this.wpns.length >= maxWeaponSlots && !this.wpns.find((w) => w.id === id)) return false;
     if (this.wpns.find((w) => w.id === id)) return false;
     this.wpns.push(createWeapon(id));
@@ -2387,10 +2390,12 @@ export class Game {
     maxWeapon: (id) => {
       let w = this.wpns.find((x) => x.id === id);
       if (!w) {
-        this.addWeapon(id, true);
+        if (!this.addWeapon(id, true)) return false; // v2.7 — 비활성 무기는 추가되지 않는다
         w = this.wpns.find((x) => x.id === id);
       }
+      if (!w) return false;
       w.lv = 5;
+      return true;
     },
     givePassive: (id, lv = 1) => {
       if (!this.passives[id] && Object.keys(this.passives).length < 99) this.passives[id] = 0;
