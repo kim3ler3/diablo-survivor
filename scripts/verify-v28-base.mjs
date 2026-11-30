@@ -77,13 +77,17 @@ check('기존 20종 Lv.1~5 수치·영웅·패시브가 v2.7.0과 완전히 동�
 check('초월·초월수치가 19종 그대로(변경은 doubleThrow 1종만)', evoHash === BASELINE_EVO_HASH, `${evoHash.slice(0, 16)}… / 기준 ${BASELINE_EVO_HASH.slice(0, 16)}…`);
 check('비활성 2종은 enabled 플래그만 바뀌고 초월·수치 보존', dataMod.WEAPONS.frenzy.enabled === false && dataMod.WEAPONS.frenzy.levels.length === 5 && dataMod.WEAPONS.frenzy.evo.name === '광전사의 분노' && dataMod.WEAPONS.frenzy.evoStats.dmg === 112 && dataMod.WEAPONS.warCry.enabled === false && dataMod.WEAPONS.warCry.evo.name === '전투의 함성' && dataMod.WEAPONS.warCry.evoStats.dmg === 104);
 check('doubleThrow 초월만 의도된 변경(수치 동일 + returnDmgMul)', dataMod.WEAPONS.doubleThrow.evo.name === '쌍둥이 회오리' && dataMod.WEAPONS.doubleThrow.evoStats.dmg === 44 && dataMod.WEAPONS.doubleThrow.evoStats.count === 6 && dataMod.WEAPONS.doubleThrow.evoStats.returnDmgMul === 1 && dataMod.WEAPONS.doubleThrow.levels[4].dmg === 28);
-check('무기 24종(기존 20 + v2.8.1 신규 4)', Object.keys(dataMod.WEAPONS).length === 24, `${Object.keys(dataMod.WEAPONS).length}종`);
+check('무기 28종(기존 20 + v2.8.1 신규 4 + v2.8.2 신규 4)', Object.keys(dataMod.WEAPONS).length === 28, `${Object.keys(dataMod.WEAPONS).length}종`);
 check('패시브 6종 유지', Object.keys(dataMod.PASSIVES).length === 6, `${Object.keys(dataMod.PASSIVES).length}종`);
 check('직업 5종 유지(활성 3 / 비활성 2)', dataMod.HEROES.length === 5 && dataMod.HEROES.filter((h) => h.enabled !== false).length === 3);
 check('슬롯 상수 = 무기 3 · 패시브 6', dataMod.MAX_WEAPONS === 3 && dataMod.MAX_PASSIVES === 6, `MAX_WEAPONS ${dataMod.MAX_WEAPONS} · MAX_PASSIVES ${dataMod.MAX_PASSIVES}`);
 check(
-  '비활성 무기는 frenzy · warCry 2종뿐',
-  Object.values(dataMod.WEAPONS).filter((w) => w.enabled === false).map((w) => w.id).sort().join(',') === 'frenzy,warCry',
+  '비활성 무기는 frenzy · warCry · guidedArrow · immolationArrow 4종(데이터 보존)',
+  Object.values(dataMod.WEAPONS).filter((w) => w.enabled === false).map((w) => w.id).sort().join(',') === 'frenzy,guidedArrow,immolationArrow,warCry' &&
+    dataMod.WEAPONS.guidedArrow.levels.length === 5 &&
+    dataMod.WEAPONS.guidedArrow.evo.name === '추적 폭풍' &&
+    dataMod.WEAPONS.immolationArrow.evoStats.dmg === 96 &&
+    dataMod.WEAPONS.immolationArrow.levels[4].burn === 3.0,
   Object.values(dataMod.WEAPONS).filter((w) => w.enabled === false).map((w) => w.id).join(',') || '없음',
 );
 
@@ -134,53 +138,53 @@ await sleep(450);
 
 note('\n========== B. 로드 · 버전 · 슬롯 상수 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.1(또는 2.8.0-base)', ['2.8.0-base', '2.8.1'].includes(version), version);
+check('버전 2.8.2(또는 2.8.0-base·2.8.1)', ['2.8.0-base', '2.8.1', '2.8.2'].includes(version), version);
 const slotsApi = await js(() => window.__ds.slots);
 check('__ds.slots = 무기 3 · 패시브 6 · 최대 9', slotsApi.maxWeapons === 3 && slotsApi.maxPassives === 6 && slotsApi.maxSlots === 9, JSON.stringify(slotsApi));
 const summary0 = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active 유지', summary0.mode === 'active', summary0.mode);
-check('활성 무기 14종(12 − 비활성 2 + 신규 4)', summary0.weapons.filter((w) => w.active).length === 14, summary0.weapons.filter((w) => w.active).map((w) => w.id).join(','));
+check('활성 무기 16종(아마존 6 · 바바리안 6 · 소서리스 4)', summary0.weapons.filter((w) => w.active).length === 16, summary0.weapons.filter((w) => w.active).map((w) => w.id).join(','));
 const ACTIVE_BY_HERO = {
-  amazon: ['multiShot', 'lightningFury', 'guidedArrow', 'immolationArrow'],
+  amazon: ['multiShot', 'lightningFury', 'returningChakram', 'shardburst', 'arrowstorm', 'piercer'],
   sorceress: ['frozenOrb', 'blizzard', 'chainLightning', 'meteor'],
   barbarian: ['whirlwind', 'doubleThrow', 'hammerOfAncients', 'seismicSlam', 'decisiveStrike', 'groundStomp'],
 };
 check(
-  '직업별 활성 무기 구성(바바리안 6종 · 아마존/소서리스 4종)',
+  '직업별 활성 무기 구성(바바리안 6종 · 아마존 6종 · 소서리스 4종)',
   Object.entries(ACTIVE_BY_HERO).every(([hero, ids]) => ids.every((id) => summary0.weapons.find((w) => w.id === id)?.active === true)) &&
-    summary0.weapons.filter((w) => w.active).length === 14,
+    summary0.weapons.filter((w) => w.active).length === 16,
 );
-check('무기 24종 summary 노출 + enabled 필드', summary0.weapons.length === 24 && summary0.weapons.every((w) => typeof w.enabled === 'boolean'));
+check('무기 28종 summary 노출 + enabled 필드', summary0.weapons.length === 28 && summary0.weapons.every((w) => typeof w.enabled === 'boolean'));
 
 // ---------- C. 무기 enabled 플래그 통합 ----------
 note('\n========== C. 무기 enabled 플래그 통합 ==========');
 const flagTest = await js(() => {
   const ds = window.__ds;
   ds.ui.toHome();
-  const before = { summaryActive: ds.content.summary().weapons.find((w) => w.id === 'guidedArrow').active };
-  ds.content.setWeaponFlag('guidedArrow', false);
+  const before = { summaryActive: ds.content.summary().weapons.find((w) => w.id === 'piercer').active };
+  ds.content.setWeaponFlag('piercer', false);
   ds.ui.playHero('amazon', 'forest', 'easy');
   const g = ds.game;
   g.hooks.onLevelUp = () => {};
   g.debug.god();
   g.player.xpNext = 1e9;
-  const add = g.addWeapon('guidedArrow', true);
-  const max = g.debug.maxWeapon('guidedArrow');
+  const add = g.addWeapon('piercer', true);
+  const max = g.debug.maxWeapon('piercer');
   const cards = [];
   for (let i = 0; i < 40; i++) for (const c of g.buildChoices(3, i % 2 === 0)) cards.push(`${c.kind}:${c.id}`);
   const after = {
-    enabled: ds.content.summary().weapons.find((w) => w.id === 'guidedArrow').enabled,
-    active: ds.content.summary().weapons.find((w) => w.id === 'guidedArrow').active,
+    enabled: ds.content.summary().weapons.find((w) => w.id === 'piercer').enabled,
+    active: ds.content.summary().weapons.find((w) => w.id === 'piercer').active,
     heroSkills: ds.heroSkills('amazon').map((s) => s.id),
   };
-  ds.content.setWeaponFlag('guidedArrow', true);
+  ds.content.setWeaponFlag('piercer', true);
   return {
     before,
     add,
     max,
-    hasGuidedCard: cards.some((c) => c.endsWith(':guidedArrow')),
+    hasGuidedCard: cards.some((c) => c.endsWith(':piercer')),
     after,
-    restored: ds.content.summary().weapons.find((w) => w.id === 'guidedArrow').active,
+    restored: ds.content.summary().weapons.find((w) => w.id === 'piercer').active,
   };
 });
 check('enabled:true → active true(기준)', flagTest.before.summaryActive === true);
@@ -188,7 +192,7 @@ check('enabled:false → summary active=false', flagTest.after.enabled === false
 check('enabled:false 무기 addWeapon 차단', flagTest.add === false);
 check('enabled:false 무기 debug.maxWeapon 차단', flagTest.max === false);
 check('enabled:false 무기는 카드 40회 추출에서 0건', flagTest.hasGuidedCard === false);
-check('enabled:false 무기는 heroSkills 목록에서 제외', !flagTest.after.heroSkills.includes('guidedArrow'), flagTest.after.heroSkills.join(','));
+check('enabled:false 무기는 heroSkills 목록에서 제외', !flagTest.after.heroSkills.includes('piercer'), flagTest.after.heroSkills.join(','));
 check('플래그 복원 후 다시 활성', flagTest.restored === true);
 
 // ---------- D. 무기 슬롯 3칸 상한 ----------
@@ -215,9 +219,9 @@ check('아마존 시작 — 기본 무기 1종', startRun.phase === 'playing' &&
 const slotTest = await js(() => {
   const g = window.__ds.game;
   const a1 = g.addWeapon('lightningFury', true);
-  const a2 = g.addWeapon('guidedArrow', true);
-  const a3 = g.addWeapon('immolationArrow', true); // 4번째 → 차단
-  const max4 = g.debug.maxWeapon('immolationArrow');
+  const a2 = g.addWeapon('returningChakram', true);
+  const a3 = g.addWeapon('arrowstorm', true); // 4번째 → 차단
+  const max4 = g.debug.maxWeapon('arrowstorm');
   const s = g.getSnapshot();
   const cards = [];
   for (let i = 0; i < 40; i++) for (const c of g.buildChoices(3, i % 2 === 0)) cards.push(`${c.kind}:${c.id}`);
@@ -250,7 +254,7 @@ const cardTest = await js(() => {
 check('슬롯 3이 가득 차면 신규 무기 카드 0건', cardTest.weaponNew.length === 0, cardTest.weaponNew.join(',') || '없음');
 check(
   '무기 업그레이드 카드는 보유 3종만',
-  cardTest.weaponUp.every((c) => ['multiShot', 'lightningFury', 'guidedArrow'].includes(c.split(':')[1])),
+  cardTest.weaponUp.every((c) => ['multiShot', 'lightningFury', 'returningChakram'].includes(c.split(':')[1])),
   cardTest.weaponUp.join(','),
 );
 
@@ -259,7 +263,7 @@ const chestRun = await freshRun('amazon', { keepHooks: true });
 await js(() => {
   const g = window.__ds.game;
   g.addWeapon('lightningFury', true);
-  g.addWeapon('guidedArrow', true);
+  g.addWeapon('returningChakram', true);
 });
 const chest = await js(() => {
   const g = window.__ds.game;
@@ -338,7 +342,7 @@ async function fillNineSlotLoadout() {
     g.player.xpNext = 1e9;
     g.speed = 1;
     g.debug.maxWeapon('lightningFury');
-    g.debug.maxWeapon('guidedArrow');
+    g.debug.maxWeapon('returningChakram');
     ['attackPower', 'attackSpeed', 'moveSpeed', 'magnet', 'vitality', 'projectiles'].forEach((id, i) => g.debug.givePassive(id, i % 5 === 0 ? 5 : 3));
     ds.ui.syncHud();
     const s = g.getSnapshot();
@@ -462,9 +466,11 @@ await js(() => window.__ds.ui.toHome());
 note('\n========== G. 홈 화면 무기 6종 대비 구조 ==========');
 async function injectSixWeapons() {
   return js(() => {
+    // v2.8.2 — 아마존이 실제로 6종이 되면서 주입은 '6칩까지 부족한 만큼만' 한다(구조 감사 목적 유지)
     const skills = document.querySelector('#hero-detail .hd-skills');
     const chips = [...skills.querySelectorAll('.hd-skill')];
-    ['관통 사격', '화살비'].forEach((name) => {
+    const need = Math.max(0, 6 - chips.length);
+    ['관통 사격', '화살비'].slice(0, need).forEach((name) => {
       const clone = chips[chips.length - 1].cloneNode(true);
       const b = clone.querySelector('b');
       if (b) b.textContent = name;
@@ -473,7 +479,7 @@ async function injectSixWeapons() {
     });
     const ars = document.querySelector('#home-arsenal');
     const achips = [...ars.querySelectorAll('.arsenal-chip')];
-    ['폭풍 창', '화살비 폭풍'].forEach((name) => {
+    ['폭풍 창', '화살비 폭풍'].slice(0, need).forEach((name) => {
       const clone = achips[achips.length - 1].cloneNode(true);
       const b = clone.querySelector('b');
       if (b) b.textContent = name;

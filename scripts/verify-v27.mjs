@@ -94,11 +94,11 @@ const ACTIVE_HEROES = [
 ];
 const DISABLED_HEROES = ['paladin', 'necromancer'];
 const ACTIVE_WEAPONS = {
-  amazon: ['multiShot', 'lightningFury', 'guidedArrow', 'immolationArrow'],
+  amazon: ['multiShot', 'lightningFury', 'returningChakram', 'shardburst', 'arrowstorm', 'piercer'],
   sorceress: ['frozenOrb', 'blizzard', 'chainLightning', 'meteor'],
   barbarian: ['whirlwind', 'doubleThrow', 'hammerOfAncients', 'seismicSlam', 'decisiveStrike', 'groundStomp'],
 };
-const DISABLED_WEAPONS = ['frenzy', 'warCry', 'blessedHammer', 'fistOfHeavens', 'holyBolt', 'holyShock', 'boneSpear', 'poisonNova', 'corpseExplosion', 'teeth'];
+const DISABLED_WEAPONS = ['frenzy', 'warCry', 'guidedArrow', 'immolationArrow', 'blessedHammer', 'fistOfHeavens', 'holyBolt', 'holyShock', 'boneSpear', 'poisonNova', 'corpseExplosion', 'teeth'];
 const ACTIVE_WEAPON_IDS = Object.values(ACTIVE_WEAPONS).flat();
 
 // ---------- 로드 ----------
@@ -110,7 +110,7 @@ await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout:
 await sleep(450);
 
 note('\n========== A. 로드 · 버전 ==========');
-check('버전 2.7.0 이후(2.8.0-base 포함)', ['2.7.0', '2.8.0-base', '2.8.1'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
+check('버전 2.7.0 이후(2.8.0-base 포함)', ['2.7.0', '2.8.0-base', '2.8.1', '2.8.2'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
 const summary0 = await js(() => window.__ds.content.summary());
 note(`content 기본 모드: ${summary0.mode}`);
 check('콘텐츠 모드 기본 = active(출시 콘텐츠)', summary0.mode === 'active');
@@ -124,15 +124,15 @@ check(
   '비활성 직업 = 팔라딘·네크로맨서(데이터 보존)',
   DISABLED_HEROES.every((id) => summary0.heroes.find((h) => h.id === id)?.enabled === false),
 );
-check('무기 데이터 24종 보존(기존 20 + 신규 4)', summary0.weapons.length === 24, `무기 ${summary0.weapons.length}종`);
+check('무기 데이터 28종 보존(기존 20 + 신규 8)', summary0.weapons.length === 28, `무기 ${summary0.weapons.length}종`);
 check(
-  '활성 무기 14종(바바리안 6 + 아마존 4 + 소서리스 4)',
-  summary0.weapons.filter((w) => w.active).length === 14 && ACTIVE_WEAPON_IDS.every((id) => summary0.weapons.find((w) => w.id === id)?.active),
+  '활성 무기 16종(바바리안 6 + 아마존 6 + 소서리스 4)',
+  summary0.weapons.filter((w) => w.active).length === 16 && ACTIVE_WEAPON_IDS.every((id) => summary0.weapons.find((w) => w.id === id)?.active),
   summary0.weapons.filter((w) => w.active).map((w) => w.id).join(','),
 );
 check(
-  '비활성 무기 10종(바바리안 2 + 팔라딘 4 + 네크로맨서 4)',
-  summary0.weapons.filter((w) => !w.active).length === 10 && DISABLED_WEAPONS.every((id) => summary0.weapons.find((w) => w.id === id)?.active === false),
+  '비활성 무기 12종(바바리안 2 + 아마존 2 + 팔라딘 4 + 네크로맨서 4)',
+  summary0.weapons.filter((w) => !w.active).length === 12 && DISABLED_WEAPONS.every((id) => summary0.weapons.find((w) => w.id === id)?.active === false),
 );
 
 // ---------- B. 홈 화면: 직업 3종 카드 ----------
@@ -156,8 +156,8 @@ check(
 check('비활성 직업 카드 DOM 미노출', home0.disabledCards === 0);
 check('data-count=3 (CSS 3열 배치 신호)', home0.count === '3', String(home0.count));
 check('기본 선택 = 아마존', home0.selected === 'amazon', String(home0.selected));
-check('선택 카드 상세 = 아마존 · 스킬 4종', /아마존/.test(home0.detailName || '') && home0.skills.length === 4, home0.skills.join('/'));
-check('홈 초월 진화 안내 4종', home0.evo.length === 4 && /아마존/.test(home0.arsenalLabel || ''), home0.evo.join('/'));
+check('선택 카드 상세 = 아마존 · 스킬 6종', /아마존/.test(home0.detailName || '') && home0.skills.length === 6, home0.skills.join('/'));
+check('홈 초월 진화 안내 6종', home0.evo.length === 6 && /아마존/.test(home0.arsenalLabel || ''), home0.evo.join('/'));
 check('직업 초상화 3장 로드', home0.imgs.length === 3 && home0.imgs.every((i) => i.ok), home0.imgs.map((i) => i.src).join(','));
 await shot('home-390x844');
 
@@ -211,7 +211,7 @@ const skillsOf = await js(() => ({
   paladin: window.__ds.heroSkills('paladin').length,
   necromancer: window.__ds.heroSkills('necromancer').length,
 }));
-check('heroSkills: 활성 4종 / 비활성 0종', skillsOf.amazon === 4 && skillsOf.paladin === 0 && skillsOf.necromancer === 0, JSON.stringify(skillsOf));
+check('heroSkills: 활성 6종 / 비활성 0종', skillsOf.amazon === 6 && skillsOf.paladin === 0 && skillsOf.necromancer === 0, JSON.stringify(skillsOf));
 
 // ---------- D. 활성 3종 플레이 · 카드 풀 ----------
 note('\n========== D. 활성 직업 3종 플레이 · 레벨업 카드 ==========');
@@ -275,7 +275,7 @@ const slotTest = await js(() => {
   const g = ds.game;
   g.hooks.onLevelUp = () => {};
   g.debug.god();
-  const added = ['lightningFury', 'guidedArrow', 'immolationArrow'].map((id) => g.addWeapon(id, true));
+  const added = ['lightningFury', 'returningChakram', 'arrowstorm'].map((id) => g.addWeapon(id, true));
   const disabledAdd = g.addWeapon('boneSpear', true);
   const disabledMax = g.debug.maxWeapon('teeth');
   return { added, disabledAdd, disabledMax, wpns: g.getSnapshot().weapons.map((w) => w.id) };
@@ -390,7 +390,7 @@ const on = await js(() => {
     paladinSkills: window.__ds.heroSkills('paladin').length,
   };
 });
-check('testMode(all) → 직업 5종·무기 22종 활성(비활성 2종은 all에서도 차단)', on.mode === 'all' && on.activeHeroes === 5 && on.activeWeapons === 22, `${on.mode} hero ${on.activeHeroes} / weapon ${on.activeWeapons}`);
+check('testMode(all) → 직업 5종·무기 24종 활성(비활성 4종은 all에서도 차단)', on.mode === 'all' && on.activeHeroes === 5 && on.activeWeapons === 24, `${on.mode} hero ${on.activeHeroes} / weapon ${on.activeWeapons}`);
 check('재활성화 시 홈 카드 5장', on.cards.length === 5, on.cards.join(','));
 check('재활성화 시 팔라딘 고유 스킬 4종', on.paladinSkills === 4, String(on.paladinSkills));
 const paladinRun = await js(() => {

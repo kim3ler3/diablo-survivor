@@ -70,7 +70,7 @@ await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout:
 await page.evaluate(() => window.__ds && window.__ds.content && window.__ds.content.testMode(true));
 await new Promise((r) => setTimeout(r, 600)); // 재렌더된 직업 카드 이미지 로드 대기
 await sleep(250);
-check('버전 2.6 이상', ['2.6.0', '2.7.0', '2.8.0-base', '2.8.1'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
+check('버전 2.6 이상', ['2.6.0', '2.7.0', '2.8.0-base', '2.8.1', '2.8.2'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
 
 // ---------- 테스트 도우미 ----------
 // 메인 rAF 루프의 실시간 진행을 멈춰 시뮬레이션 시간을 결정론적으로 만든다(렌더/HUD 갱신은 그대로)
@@ -405,7 +405,9 @@ const samples = await js(
         const fill = parseFloat(document.querySelector('#hud-boss-fill').style.width);
         const trail = parseFloat(document.querySelector('#hud-boss-trail').style.width);
         out.push({ t: Math.round(performance.now() - t0), fill: Number.isNaN(fill) ? 100 : fill, trail: Number.isNaN(trail) ? 100 : trail });
-        if (performance.now() - t0 < 7000) requestAnimationFrame(tick);
+        // v2.8.2 — 이 환경의 headless 렌더가 느릴 때(≈9fps) 트레일 감쇠가 7초 안에 끝나지 않아 간헐 실패했다.
+        // 같은 동작을 더 긴 창에서 재는 것으로 바꾼다(판정 기준·임계값은 그대로).
+        if (performance.now() - t0 < 16000) requestAnimationFrame(tick);
         else res(out);
       };
       requestAnimationFrame(tick);

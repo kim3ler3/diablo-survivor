@@ -1681,6 +1681,8 @@ export class Game {
               knock: pr.knock,
               dir: Math.atan2(pr.vy, pr.vx),
               src: pr.src || null,
+              // v2.8.2 — 피해 종류 구분(직접/폭발/파편)은 집계와 검증에만 쓰이고 전투 계산은 그대로다
+              tag: pr.tag,
             });
             if (pr.slow) {
               e.slow = Math.max(e.slow, pr.slow);
@@ -1706,25 +1708,34 @@ export class Game {
         }
       }
       if (hit || blocked || pr.life <= 0 || pr.x < 0 || pr.y < 0 || pr.x > WORLD.w || pr.y > WORLD.h) {
-        if (pr.boom) {
+        // onHitOnly — 명중했을 때만 터지는 폭발(확산탄). 지정이 없으면 기존처럼 수명·충돌 시에도 터진다.
+        if (pr.boom && (!pr.boom.onHitOnly || hit)) {
           this.explode(pr.x, pr.y, pr.boom.radius, pr.boom.dmg, pr.boom.color, { ...pr.boom, src: pr.src || null });
         }
         if (hit && pr.shatter) {
-          for (let k = 0; k < pr.shatter; k++) {
-            const a = (k / pr.shatter) * TAU;
+          // 숫자(기존: 파편 수)와 객체(신규: 피해·속도·종류 지정) 모두 지원한다.
+          const sp = typeof pr.shatter === 'object' && pr.shatter ? pr.shatter : null;
+          const n = Math.max(1, Math.round(sp ? sp.count || 8 : pr.shatter));
+          for (let k = 0; k < n; k++) {
+            const a = (k / n) * TAU + (sp ? 0.22 : 0);
             this.fireProjectile({
-              kind: 'shard',
+              kind: sp ? sp.kind || 'shard' : 'shard',
               x: pr.x,
               y: pr.y,
-              vx: Math.cos(a) * 300,
-              vy: Math.sin(a) * 300,
-              r: 10,
-              dmg: pr.dmg * 0.4,
-              pierce: 2,
-              life: 0.7,
-              color: pr.color,
-              slow: 0.5,
-              slowDur: 1.4,
+              vx: Math.cos(a) * (sp ? sp.speed || 320 : 300),
+              vy: Math.sin(a) * (sp ? sp.speed || 320 : 300),
+              r: sp ? 8 : 10,
+              dmg: sp ? sp.dmg : pr.dmg * 0.4,
+              pierce: sp ? 1 : 2,
+              life: sp ? sp.life || 0.6 : 0.7,
+              angle: a,
+              color: sp ? sp.color || pr.color : pr.color,
+              slow: sp ? undefined : 0.5,
+              slowDur: sp ? undefined : 1.4,
+              tag: sp ? sp.tag : undefined,
+              blockable: false,
+              // 파편은 이미 맞은 대상(폭발을 일으킨 적)을 다시 때리지 않는다 — 몸집 큰 보스에 파편이 몰려 ‘산탄’이 되는 것을 막는다
+              ignore: sp ? [...pr.hits] : undefined,
               src: pr.src || null,
             });
           }
@@ -1752,7 +1763,8 @@ export class Game {
       returnT: 0,
       returned: false,
       trail: spec.trail === true ? [] : spec.trail || null,
-      hits: new Set(),
+      // ignore — 이미 맞은 대상 목록(파편 등). 지정이 없으면 빈 Set(기존 동작 그대로)
+      hits: new Set(spec.ignore || []),
     };
     this.projectiles.push(pr);
     return pr;
@@ -1763,7 +1775,7 @@ export class Game {
     for (const e of this.enemies) {
       if (e.dead) continue;
       if (dist2(x, y, e.x, e.y) < (radius + e.r) * (radius + e.r)) {
-        this.damageEnemy(e, dmg, { color, critChance: 0.12, knock: 40, heavy: true, src });
+        this.damageEnemy(e, dmg, { color, critChance: 0.12, knock: 40, heavy: true, src, tag: opts.tag });
       }
     }
     this.effects.push({ type: 'explosion', x, y, t: 0, life: 0.55, color, radius });
@@ -1846,6 +1858,11 @@ export class Game {
           }
           this.shake(4, 0.16);
           Audio.play('quake');
+        } else if (tg.type === 'arrowRain') {
+          // 화살비 — 낙하 화살 하나가 명중 지점에 작은 충격 피해를 준다(플레이어는 맞지 않는다).
+          // 연출(화살이 꽂히는 지점)과 실제 피해 반경이 같은 값을 쓴다.
+          this.areaDamage(tg.x, tg.y, tg.radius * 0.8, tg.dmg, { color: tg.color || '#b9e0ff', critChance: 0.08, knock: 12, src: tg.src || null, tag: 'direct' });
+          this.effects.push({ type: 'arrowImpact', x: tg.x, y: tg.y, t: 0, life: 0.34, color: tg.color || '#b9e0ff', radius: tg.radius });
         } else if (tg.type === 'bossZone' || tg.type === 'bossSlam') {
           // 보스 장판 / 착지 강타 — 전조 원이 다 차면 터지고 플레이어만 맞는다
           const isSlam = tg.type === 'bossSlam';
@@ -2393,6 +2410,8 @@ export class Game {
     for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].bossId !== undefined) this.hazards.splice(i, 1);
     // 대지 강타 초월이 남긴 잔류 균열도 이 판에서 함께 정리한다(사망·중도나가기 뒤 화면에 남지 않게)
     for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].kind === 'crack') this.hazards.splice(i, 1);
+    // 화살비가 남긴 낙하 장판도 같은 규칙으로 정리한다(사망·재시작·스테이지 변경 뒤 잔류 금지)
+    for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].kind === 'arrowfield') this.hazards.splice(i, 1);
     // 무기 런타임 상태(발 구르기 연속 충격파 대기열 등)도 함께 정리 — 사망·중도나가기 뒤에 남지 않게
     for (const w of this.wpns || []) resetWeaponRuntime(w);
     this.bossQueue.length = 0;

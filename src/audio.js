@@ -47,6 +47,8 @@ const SFX_CD = {
   warn: 900,
   slam: 120,
   quake: 130,
+  chakram: 110,
+  arrowRain: 220,
 };
 
 const lastPlay = new Map();
@@ -505,6 +507,60 @@ export const Audio = {
     f.connect(ng);
     src.start(t);
     src.stop(t + 0.4);
+  },
+
+  // 회전하는 금속 날 — 높은 대역 노이즈가 짧게 쏙 들어가며 돌아가는 느낌(회전 표창)
+  _sfx_chakram() {
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.playbackRate.value = 2.4;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(4200, t);
+    f.frequency.exponentialRampToValueAtTime(1900, t + 0.16);
+    f.Q.value = 3.2;
+    const g = this._env(t, 0.003, 0.02, 0.12, 0.11);
+    src.connect(f);
+    f.connect(g);
+    src.start(t);
+    src.stop(t + 0.18);
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(1480, t);
+    o.frequency.exponentialRampToValueAtTime(900, t + 0.14);
+    const og = this._env(t, 0.004, 0.01, 0.12, 0.07);
+    o.connect(og);
+    o.start(t);
+    o.stop(t + 0.18);
+  },
+
+  // 화살이 쏟아지는 소리 — 위에서 내려오는 노이즈 + 짧은 톡톡(화살비)
+  _sfx_arrowRain() {
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.playbackRate.value = 1.4;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(3200, t);
+    f.frequency.exponentialRampToValueAtTime(1100, t + 0.38);
+    f.Q.value = 0.9;
+    const g = this._env(t, 0.02, 0.06, 0.3, 0.1);
+    src.connect(f);
+    f.connect(g);
+    src.start(t);
+    src.stop(t + 0.42);
+    [0.04, 0.13, 0.22].forEach((d, i) => {
+      const o = ctx.createOscillator();
+      o.type = 'square';
+      o.frequency.setValueAtTime(760 + i * 90, t + d);
+      o.frequency.exponentialRampToValueAtTime(320, t + d + 0.05);
+      const og = this._env(t + d, 0.002, 0.004, 0.05, 0.045);
+      o.connect(og);
+      o.start(t + d);
+      o.stop(t + d + 0.08);
+    });
   },
 
   _sfx_freeze() {

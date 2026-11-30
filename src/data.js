@@ -152,6 +152,9 @@ export const WEAPONS = {
   guidedArrow: {
     id: 'guidedArrow',
     owner: 'amazon',
+    // v2.8.2 — 아마존 6종 재편: '유도 화살' 역할은 관통 사격·회전 표창이 이어받는다.
+    // 데이터(levels·evoStats·evo·passive)와 공격 로직(weapons.js case)은 그대로 보존하고 플래그만 끈다.
+    enabled: false,
     name: '가이드 애로우',
     kind: '화살',
     icon: 'homingArrow',
@@ -171,6 +174,8 @@ export const WEAPONS = {
   immolationArrow: {
     id: 'immolationArrow',
     owner: 'amazon',
+    // v2.8.2 — '폭발 화살' 역할은 확산탄이 이어받는다. 데이터·로직 보존, 플래그만 끈다.
+    enabled: false,
     name: '이몰레이션 애로우',
     kind: '화염',
     icon: 'fireArrow',
@@ -186,6 +191,91 @@ export const WEAPONS = {
       { dmg: 62, cd: 1.12, count: 3, radius: 104, burn: 3.0, speed: 600, pierce: 2 },
     ],
     evoStats: { dmg: 96, cd: 0.74, count: 3, radius: 140, burn: 4.0, speed: 700, pierce: 3 },
+  },
+  // ---- v2.8.2 신규 4종 (아마존) ----
+  // 회전 표창 — 기본 공격부터 나갔다 돌아오는 왕복 투척(방향별 대상 1회 = 최대 2타).
+  // 초월(귀환하는 칼날): 표창 수는 그대로 두고 '관통 + 복귀 피해'를 올려 DPS 폭증을 막는다(복귀 배율 backMul).
+  returningChakram: {
+    id: 'returningChakram',
+    owner: 'amazon',
+    name: '회전 표창',
+    kind: '투척',
+    icon: 'chakram',
+    color: '#7fe6d0',
+    flavor: '회전하는 칼날이 적을 베고, 시전자에게 되돌아오며 등을 한 번 더 가른다.',
+    passive: 'moveSpeed',
+    evo: { id: 'returningBlades', name: '귀환하는 칼날', color: '#c9fff0', flavor: '수많은 칼날이 돌아오는 길까지 적을 갈라놓는다.' },
+    levels: [
+      { dmg: 18, cd: 1.35, count: 1, pierce: 3, speed: 520, out: 0.46, back: 0.9, life: 1.4 },
+      { dmg: 21, cd: 1.26, count: 1, pierce: 4, speed: 530, out: 0.47, back: 0.9, life: 1.4 },
+      { dmg: 24, cd: 1.17, count: 1, pierce: 4, speed: 540, out: 0.49, back: 0.9, life: 1.4 },
+      { dmg: 28, cd: 1.06, count: 2, pierce: 5, speed: 550, out: 0.5, back: 0.9, life: 1.4 },
+      { dmg: 32, cd: 0.95, count: 2, pierce: 5, speed: 560, out: 0.52, back: 0.9, life: 1.4 },
+    ],
+    evoStats: { dmg: 46, cd: 0.82, count: 2, pierce: 6, speed: 620, out: 0.6, back: 0.95, backMul: 1.15, life: 1.5 },
+  },
+  // 확산탄 — 적 명중 시 폭발 + 사방 파편(기존 pr.boom · pr.shatter 재사용). 초월(파쇄 폭풍): 폭발 범위·파편 강화.
+  // 파편은 재분열·재폭발 필드가 없어 무한 연쇄가 불가능하고, 생성 수는 fragments 상한으로 제한한다.
+  shardburst: {
+    id: 'shardburst',
+    owner: 'amazon',
+    name: '확산탄',
+    kind: '화염',
+    icon: 'shrapnel',
+    color: '#ffd06a',
+    flavor: '화살이 꽂히는 순간 터지고, 파편이 사방으로 튀어 무리를 찢는다.',
+    passive: 'projectiles',
+    evo: { id: 'shatterStorm', name: '파쇄 폭풍', color: '#ffe9a8', flavor: '폭발이 연달아 일어나고, 파편이 폭풍처럼 몰아친다.' },
+    levels: [
+      { dmg: 34, cd: 1.7, count: 1, pierce: 1, speed: 620, radius: 86, boomMul: 0.9, fragments: 8, fragMul: 0.42, fragSpeed: 320, fragLife: 0.6 },
+      { dmg: 40, cd: 1.6, count: 1, pierce: 1, speed: 630, radius: 92, boomMul: 0.9, fragments: 8, fragMul: 0.43, fragSpeed: 325, fragLife: 0.62 },
+      { dmg: 47, cd: 1.5, count: 1, pierce: 1, speed: 640, radius: 98, boomMul: 0.92, fragments: 9, fragMul: 0.44, fragSpeed: 330, fragLife: 0.64 },
+      { dmg: 55, cd: 1.4, count: 2, pierce: 1, speed: 650, radius: 104, boomMul: 0.94, fragments: 9, fragMul: 0.45, fragSpeed: 335, fragLife: 0.66 },
+      { dmg: 64, cd: 1.3, count: 2, pierce: 1, speed: 660, radius: 110, boomMul: 0.95, fragments: 10, fragMul: 0.45, fragSpeed: 340, fragLife: 0.68 },
+    ],
+    evoStats: { dmg: 96, cd: 0.95, count: 2, pierce: 1, speed: 760, radius: 150, boomMul: 1.0, fragments: 14, fragMul: 0.55, fragSpeed: 400, fragLife: 0.78 },
+  },
+  // 화살비 — 가장 밀집한 지역에 화살이 쏟아지는 지속형 낙하 공격(telegraphs + hazards 재사용).
+  // 초월(하늘의 장송곡): 범위·지속 시간·낙하 빈도를 모두 강화. 장판은 동시 3개로 제한한다(zoneMax).
+  arrowstorm: {
+    id: 'arrowstorm',
+    owner: 'amazon',
+    name: '화살비',
+    kind: '화살',
+    icon: 'arrowRain',
+    color: '#b9e0ff',
+    flavor: '가장 밀집한 곳의 하늘이 열리고, 화살이 비처럼 쏟아진다.',
+    passive: 'magnet',
+    evo: { id: 'skyRequiem', name: '하늘의 장송곡', color: '#e8f6ff', flavor: '하늘 전체가 장송곡을 울리며 끝없이 화살을 내린다.' },
+    levels: [
+      { dmg: 14, cd: 2.8, radius: 130, duration: 2.2, tickEvery: 0.4, arrows: 6, zoneMax: 3 },
+      { dmg: 16, cd: 2.65, radius: 140, duration: 2.4, tickEvery: 0.38, arrows: 6, zoneMax: 3 },
+      { dmg: 19, cd: 2.5, radius: 150, duration: 2.6, tickEvery: 0.36, arrows: 7, zoneMax: 3 },
+      { dmg: 22, cd: 2.35, radius: 158, duration: 2.8, tickEvery: 0.34, arrows: 8, zoneMax: 3 },
+      { dmg: 25, cd: 2.2, radius: 165, duration: 3.0, tickEvery: 0.32, arrows: 9, zoneMax: 3 },
+    ],
+    evoStats: { dmg: 38, cd: 1.5, radius: 195, duration: 3.6, tickEvery: 0.24, arrows: 14, zoneMax: 3 },
+  },
+  // 관통 사격 — 화면 끝까지 날아가는 단일 직선 화살. 관통 1회마다 피해 +15%(상한 1.6배, 무한 증가 없음).
+  // 좁은 범위에 집중되는 대신 정확도가 100%라 단독 보스전 기본 화력이 가장 안정적이다(보고서 §수치 근거).
+  piercer: {
+    id: 'piercer',
+    owner: 'amazon',
+    name: '관통 사격',
+    kind: '화살',
+    icon: 'piercer',
+    color: '#ffe9a0',
+    flavor: '한 발의 긴 화살이 일직선의 모든 것을 꿰뚫고 지나간다.',
+    passive: 'attackPower',
+    evo: { id: 'arrowOfTheEnd', name: '종말의 화살', color: '#fff6cf', flavor: '종말을 부르는 화살이 전장을 가르고, 지나는 것을 모두 지운다.' },
+    levels: [
+      { dmg: 96, cd: 1.12, pierce: 5, speed: 1100, r: 8, life: 1.1, grow: 0.15, growCap: 1.6 },
+      { dmg: 110, cd: 1.05, pierce: 5, speed: 1120, r: 8, life: 1.12, grow: 0.15, growCap: 1.6 },
+      { dmg: 126, cd: 0.98, pierce: 6, speed: 1140, r: 9, life: 1.14, grow: 0.15, growCap: 1.6 },
+      { dmg: 140, cd: 0.9, pierce: 6, speed: 1160, r: 9, life: 1.16, grow: 0.15, growCap: 1.6 },
+      { dmg: 156, cd: 0.82, pierce: 7, speed: 1180, r: 9, life: 1.2, grow: 0.15, growCap: 1.6 },
+    ],
+    evoStats: { dmg: 252, cd: 0.58, pierce: 14, speed: 1280, r: 11, life: 1.35, grow: 0.15, growCap: 1.6 },
   },
 
   // ===== ❄️ 소서리스 =====

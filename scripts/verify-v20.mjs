@@ -178,14 +178,14 @@ await shot('home-390x844');
 
 // ---------- 2. 영웅 카드의 고유 스킬 4종 표시 ----------
 const expected = {
-  amazon: ['멀티플 샷', '라이트닝 퓨리', '가이드 애로우', '이몰레이션 애로우'],
+  amazon: ['멀티플 샷', '라이트닝 퓨리', '회전 표창', '확산탄', '화살비', '관통 사격'],
   sorceress: ['프로즌 오브', '블리자드', '체인 라이트닝', '메테오'],
   barbarian: ['휠윈드', '더블 스로우', '선조의 망치', '대지 강타', '결정타', '발 구르기'],
   paladin: ['블레시드 해머', '피스트 오브 더 헤븐스', '홀리 볼트', '홀리 쇼크'],
   necromancer: ['본 스피어', '포이즌 노바', '시체 폭발', '티스'],
 };
 const expectedEvo = {
-  amazon: ['윈드포스 폭풍', '타이탄의 복수', '추적 폭풍', '불사조 화염폭풍'],
+  amazon: ['윈드포스 폭풍', '타이탄의 복수', '귀환하는 칼날', '파쇄 폭풍', '하늘의 장송곡', '종말의 화살'],
   sorceress: ['영원한 겨울', '절대영도', '폭풍의 군주', '탈 라샤의 분노'],
   barbarian: ['불멸왕의 선풍', '쌍둥이 회오리', '세 영웅의 심판', '갈라진 대지', '최후의 일격', '지진의 발'],
   paladin: ['천상의 심판', '천벌', '구원의 빛', '정의의 오라'],
@@ -201,7 +201,7 @@ for (const [heroId, names] of Object.entries(expected)) {
 }
 await shot('home-select-necromancer');
 
-check('타 직업 스킬 풀 분리(총 20종)', (await page.evaluate(() => window.__ds.heroSkills('amazon').length)) === 4);
+check('타 직업 스킬 풀 분리(총 28종 · 아마존 6종)', (await page.evaluate(() => window.__ds.heroSkills('amazon').length)) === 6);
 
 // ---------- 3. 게임 시작 + 기본 줌 0.5 ----------
 await page.evaluate(() => document.querySelector('.hero-card[data-hero="amazon"]').click());
@@ -397,7 +397,7 @@ const poolReport = await page.evaluate(() => {
   return out;
 });
 const OWNER = {
-  amazon: ['multiShot', 'lightningFury', 'guidedArrow', 'immolationArrow'],
+  amazon: ['multiShot', 'lightningFury', 'returningChakram', 'shardburst', 'arrowstorm', 'piercer'],
   sorceress: ['frozenOrb', 'blizzard', 'chainLightning', 'meteor'],
   barbarian: ['whirlwind', 'doubleThrow', 'hammerOfAncients', 'seismicSlam', 'decisiveStrike', 'groundStomp'],
   paladin: ['blessedHammer', 'fistOfHeavens', 'holyBolt', 'holyShock'],

@@ -1141,6 +1141,53 @@ export class Renderer {
       const kind = hz.kind || (hz.color.startsWith('#7b') ? 'poison' : 'fire');
       const ice = kind === 'ice';
       const poison = kind === 'poison';
+      if (kind === 'arrowfield') {
+        // 화살비(지속 낙하) — 범위 고리 + 그 안에 실제로 떨어지는 화살(피해 범위 = 이 원)
+        ctx.save();
+        ctx.globalAlpha = 0.95 * Math.max(0, k);
+        const ag = ctx.createRadialGradient(hz.x, hz.y, hz.r * 0.15, hz.x, hz.y, hz.r);
+        ag.addColorStop(0, hexA(hz.color || '#b9e0ff', 0.2));
+        ag.addColorStop(0.7, hexA(hz.color || '#b9e0ff', 0.12));
+        ag.addColorStop(1, hexA(hz.color || '#b9e0ff', 0.02));
+        ctx.fillStyle = ag;
+        ctx.beginPath();
+        ctx.ellipse(hz.x, hz.y, hz.r, hz.r * 0.72, 0, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = hexA(hz.color || '#b9e0ff', 0.45 + Math.sin(hz.t * 7) * 0.12);
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.ellipse(hz.x, hz.y, hz.r, hz.r * 0.72, 0, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // 떨어지는 화살 — 개수 상한(arrows, 최대 14)으로 이펙트 폭주를 막는다
+        const n = Math.min(14, hz.arrows || 8);
+        for (let i = 0; i < n; i++) {
+          const sa = (i / n) * TAU + i * 1.31;
+          const ox = Math.cos(sa) * hz.r * (0.18 + ((i * 0.29 + hz.t * 0.17) % 0.68));
+          const oy = Math.sin(sa) * hz.r * 0.72 * (0.18 + ((i * 0.43 + hz.t * 0.21) % 0.68));
+          const fall = (hz.t * 1.9 + i * 0.23) % 1;
+          const len = 22 + (i % 3) * 7;
+          ctx.globalAlpha = 0.9 * Math.max(0, k) * (1 - fall * 0.35);
+          ctx.strokeStyle = 'rgba(236,250,255,0.92)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(hz.x + ox + 1.5, hz.y + oy - 76 + fall * 76 - len);
+          ctx.lineTo(hz.x + ox, hz.y + oy - 76 + fall * 76);
+          ctx.stroke();
+          // 화살촉
+          ctx.fillStyle = 'rgba(255,250,230,0.9)';
+          ctx.beginPath();
+          const ty2 = hz.y + oy - 76 + fall * 76;
+          ctx.moveTo(hz.x + ox, ty2 + 4);
+          ctx.lineTo(hz.x + ox - 2.6, ty2 - 3);
+          ctx.lineTo(hz.x + ox + 2.6, ty2 - 3);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+        continue;
+      }
       if (kind === 'crack') {
         // 갈라진 대지(초월) — 땅이 벌어진 어두운 틈과 그 안쪽에서 빛나는 열
         ctx.save();
@@ -1237,6 +1284,33 @@ export class Renderer {
     for (const tg of game.telegraphs) {
       if (!this.inView(view, tg.x, tg.y, tg.radius + 40)) continue;
       const k = clamp(tg.t / tg.delay, 0, 1);
+      if (tg.type === 'arrowRain') {
+        // 화살비 — 떨어지기 직전의 그림자와 아래로 내리꽂히는 화살(일반 예고 원을 그리지 않는다)
+        ctx.save();
+        ctx.globalAlpha = 0.7;
+        ctx.strokeStyle = hexA(tg.color || '#b9e0ff', 0.5);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(tg.x, tg.y, tg.radius * (0.42 + 0.58 * k), tg.radius * (0.28 + 0.4 * k) * 0.75, 0, 0, TAU);
+        ctx.stroke();
+        ctx.globalAlpha = 0.92;
+        const y0 = tg.y - (1 - k) * 150;
+        ctx.strokeStyle = 'rgba(238,250,255,0.9)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(tg.x + 1.5, y0 - 32);
+        ctx.lineTo(tg.x, y0);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,250,230,0.95)';
+        ctx.beginPath();
+        ctx.moveTo(tg.x, y0 + 5);
+        ctx.lineTo(tg.x - 3, y0 - 4);
+        ctx.lineTo(tg.x + 3, y0 - 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
       const col = tg.col || (tg.type === 'meteor' ? '255,120,50' : tg.type === 'fist' ? '255,240,170' : '120,255,140');
       ctx.save();
       ctx.translate(tg.x, tg.y);
@@ -1797,6 +1871,118 @@ export class Renderer {
         ctx.fillStyle = 'rgba(120,100,80,0.6)';
         ctx.fillRect(-18, -1.2, 30, 2.4);
         ctx.restore();
+      } else if (pr.kind === 'chakram') {
+        // 회전 표창 — 톱니 원판이 빠르게 돌며 날아간다(왕복 궤적은 궤적으로 보인다)
+        ctx.rotate(pr.angle);
+        const R = pr.r + 5;
+        ctx.save();
+        // 바깥 잔상 — 회전하는 둥근 날의 공기 흔적
+        ctx.globalAlpha = 0.32;
+        ctx.strokeStyle = pr.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, R * 1.34, 0, TAU);
+        ctx.stroke();
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = pr.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, R * 1.12, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = 'rgba(20,44,38,0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, R * 0.62, 0, TAU);
+        ctx.stroke();
+        // 톱니 6개 — 회전각(pr.angle)은 스핀 때문에 빠르게 돈다
+        const teeth = 6;
+        ctx.fillStyle = '#eafff8';
+        for (let i = 0; i < teeth; i++) {
+          const a = pr.angle * 0.5 + (i / teeth) * TAU;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a - 0.18) * R * 0.62, Math.sin(a - 0.18) * R * 0.62);
+          ctx.lineTo(Math.cos(a) * R * 1.28, Math.sin(a) * R * 1.28);
+          ctx.lineTo(Math.cos(a + 0.18) * R * 0.62, Math.sin(a + 0.18) * R * 0.62);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.strokeStyle = pr.color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, R * 0.66, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      } else if (pr.kind === 'piercerArrow') {
+        // 관통 사격 — 길고 밝은 직선 화살(멀티플 샷의 짧은 부채 화살과 확실히 다르게)
+        ctx.rotate(pr.angle);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const len = 66;
+        const lg = ctx.createLinearGradient(-len, 0, 10, 0);
+        lg.addColorStop(0, 'rgba(255,236,160,0)');
+        lg.addColorStop(0.55, hexA(pr.color, 0.55));
+        lg.addColorStop(1, 'rgba(255,252,226,0.95)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.moveTo(-len, -6);
+        ctx.lineTo(10, 0);
+        ctx.lineTo(-len, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#fffbe6';
+        ctx.beginPath();
+        ctx.moveTo(20, 0);
+        ctx.lineTo(2, -5);
+        ctx.lineTo(6, 0);
+        ctx.lineTo(2, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = hexA(pr.color, 0.9);
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-8, 0);
+        ctx.lineTo(-30, 0);
+        ctx.stroke();
+      } else if (pr.kind === 'burstArrow') {
+        // 확산탄 — 끝이 둥글게 부푼 짧은 폭발 화살(부딪히면 터진다)
+        ctx.rotate(pr.angle);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.7;
+        ctx.fillStyle = pr.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, pr.r * 2.2, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#fff4cf';
+        ctx.beginPath();
+        ctx.moveTo(12, 0);
+        ctx.lineTo(-2, -5);
+        ctx.lineTo(-2, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = hexA(pr.color, 0.85);
+        ctx.beginPath();
+        ctx.arc(1, 0, pr.r * 0.62, 0, TAU);
+        ctx.fill();
+      } else if (pr.kind === 'metalShard') {
+        // 확산탄 파편 — 작은 금속 조각(재분열·재폭발 없음)
+        ctx.rotate(pr.angle);
+        ctx.fillStyle = hexA(pr.color, 0.95);
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(-5, -4.2);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(-5, 4.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,248,220,0.7)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.lineTo(-2, 0);
+        ctx.stroke();
       } else if (pr.kind === 'orb' || pr.kind === 'shard') {
         const r = pr.r;
         ctx.save();
@@ -2636,6 +2822,32 @@ export class Renderer {
         ctx.moveTo(e.x, e.y - 10 - R * 1.4);
         ctx.lineTo(e.x, e.y - 10 + R * 0.8);
         ctx.stroke();
+        ctx.restore();
+      } else if (e.type === 'arrowImpact') {
+        // 화살비 낙하 명중 — 바닥에 퍼지는 작은 먼지 고리(낙하 지점 = 피해 지점)
+        const kk = clamp(e.t / e.life, 0, 1);
+        const f = 1 - kk;
+        const R = e.radius || 30;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = hexA(e.color || '#b9e0ff', 0.8 * f);
+        ctx.lineWidth = 2 * f + 1;
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, R * (0.35 + kk), R * (0.35 + kk) * 0.55, 0, 0, TAU);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(255,250,230,${0.7 * f})`;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, 4 * (1 - kk) + 1.5, 0, TAU);
+        ctx.fill();
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * TAU + 0.4;
+          ctx.strokeStyle = hexA(e.color || '#b9e0ff', 0.5 * f);
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(e.x + Math.cos(a) * R * 0.55 * kk, e.y + Math.sin(a) * R * 0.38 * kk);
+          ctx.lineTo(e.x + Math.cos(a) * R * 0.95 * kk, e.y + Math.sin(a) * R * 0.6 * kk);
+          ctx.stroke();
+        }
         ctx.restore();
       } else if (e.type === 'spark') {
         ctx.save();

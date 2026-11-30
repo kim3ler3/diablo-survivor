@@ -15,6 +15,9 @@ const PROJ_STEP = {
   doubleThrow: 1,
   teeth: 1,
   poisonNova: 1,
+  // v2.8.2 아마존 신규 — 왕복 표창·확산탄은 개수가 늘면 화면 정리가 급격히 좋아지므로 절반씩만 붙인다
+  returningChakram: 0.5,
+  shardburst: 0.5,
   frozenOrb: 0.5,
   meteor: 0.5,
   immolationArrow: 0.6,
@@ -80,6 +83,9 @@ export function weaponStats(game, wpn) {
   if (base.blades) s.blades = base.blades + (proj >= 3 ? 1 : 0);
   if (base.shards) s.shards = base.shards + Math.floor(proj / 3);
   if (base.arcs) s.arcs = base.arcs + Math.floor(proj / 2);
+  // v2.8.2 — 개수 필드가 count가 아닌 무기(화살비 장판 화살 수·확산탄 파편 수)도 '연사' 패시브를 받는다
+  if (base.arrows) s.arrows = base.arrows + Math.floor(proj / 2);
+  if (base.fragments) s.fragments = base.fragments + Math.floor(proj / 3);
   if (wpn.id === 'meteor' && base.count) s.countInt = Math.max(1, Math.round(s.count));
   return s;
 }
@@ -377,6 +383,8 @@ export function updateWeapon(game, wpn, dt) {
         color: def.color,
         critChance: 0.12,
         knock: 8,
+        // v2.8.2 — 직접 타격 / 분열 피해를 구분해 집계·검증할 수 있게 태그만 붙인다(수치·확률 불변, 표시 병합 규칙도 그대로)
+        tag: 'direct',
         onHit: (g, e, pr) => {
           // 꽂히면 주변 적에게 번개 창이 갈라진다
           const around = nearestEnemies(g, e.x, e.y, s.splitRange, Math.round(s.split), new Set([e.id]));
@@ -384,7 +392,7 @@ export function updateWeapon(game, wpn, dt) {
           for (const o of around) {
             // v2.8.1 집계 수정 — onHit는 updateProjectiles에서 불리므로 this.dmgSrc가 이미 null이다.
             // 투사체가 들고 있는 발사 출처(pr.src)를 넘겨 분열 피해도 같은 무기 기여도로 집계한다(피해량은 그대로).
-            g.damageEnemy(o, s.dmg * s.splitDmg, { color: def.color, critChance: 0.1, knock: 6, src: pr.src || null });
+            g.damageEnemy(o, s.dmg * s.splitDmg, { color: def.color, critChance: 0.1, knock: 6, src: pr.src || null, tag: 'split' });
             pts.push({ x: o.x, y: o.y - o.size * 0.25 });
           }
           if (pts.length > 1) {
@@ -450,6 +458,164 @@ export function updateWeapon(game, wpn, dt) {
         });
       }
       Audio.play('meteor');
+      return;
+    }
+
+    // ---- v2.8.2 아마존 신규 4종 ----
+    case 'returningChakram': {
+      // 기본 공격부터 왕복한다 — 나가기 1회 + 복귀 1회(같은 대상 최대 2타).
+      // 왕복 상태는 game.updateProjectiles의 공용 로직(pr.return)을 그대로 쓰고, 여기서는 값만 넘긴다.
+      const n = Math.round(s.count);
+      const targets = nearestEnemies(game, p.x, p.y, 860, n);
+      const ret = { out: s.out || 0.46, back: s.back || 0.9, dmgMul: wpn.evo ? s.backMul || 1 : 1 };
+      for (let i = 0; i < n; i++) {
+        const t = targets[i % Math.max(1, targets.length)];
+        const a = aim(p, t) + (i - (n - 1) / 2) * 0.22;
+        game.fireProjectile({
+          kind: 'chakram',
+          x: p.x + Math.cos(a) * 20,
+          y: p.y + Math.sin(a) * 20 - 6,
+          vx: Math.cos(a) * s.speed,
+          vy: Math.sin(a) * s.speed,
+          r: 14,
+          dmg: s.dmg,
+          pierce: s.pierce,
+          life: s.life || 1.4,
+          angle: a,
+          spin: 26,
+          color: wpn.evo ? def.evo.color : def.color,
+          critChance: 0.12,
+          knock: 8,
+          trail: true, // 왕복 궤적이 보이게(나가는 길·돌아오는 길이 눈에 남는다)
+          tag: 'direct',
+          return: ret,
+        });
+      }
+      Audio.play('chakram');
+      return;
+    }
+
+    case 'shardburst': {
+      // 명중하면 폭발하고 사방으로 파편 — 기존 pr.boom(폭발)과 pr.shatter(파편) 경로를 그대로 쓴다.
+      // 파편에는 shatter/boom을 주지 않으므로 재분열·연쇄 폭발이 구조적으로 불가능하다.
+      const n = Math.round(s.count);
+      const targets = nearestEnemies(game, p.x, p.y, 880, n + 1);
+      const frag = {
+        count: Math.max(1, Math.round(s.fragments)),
+        dmg: s.dmg * s.fragMul,
+        speed: s.fragSpeed || 320,
+        life: s.fragLife || 0.6,
+        color: wpn.evo ? def.evo.color : def.color,
+        tag: 'shard',
+        kind: 'metalShard',
+      };
+      for (let i = 0; i < n; i++) {
+        const t = targets[i % Math.max(1, targets.length)];
+        const a = aim(p, t) + (i - (n - 1) / 2) * 0.16;
+        game.fireProjectile({
+          kind: 'burstArrow',
+          x: p.x + Math.cos(a) * 20,
+          y: p.y + Math.sin(a) * 20 - 4,
+          vx: Math.cos(a) * s.speed,
+          vy: Math.sin(a) * s.speed,
+          r: 9,
+          dmg: s.dmg,
+          pierce: s.pierce || 1,
+          life: 1.0,
+          angle: a,
+          color: wpn.evo ? def.evo.color : def.color,
+          critChance: 0.1,
+          trail: true,
+          knock: 6,
+          tag: 'direct',
+          // onHitOnly — 빗나가서 수명이 끝난 경우에는 터지지 않는다(명중 시 폭발이 이 무기의 정체성)
+          boom: { radius: s.radius, dmg: s.dmg * s.boomMul, color: wpn.evo ? def.evo.color : def.color, onHitOnly: true, tag: 'boom' },
+          shatter: frag,
+        });
+      }
+      Audio.play('meteor');
+      return;
+    }
+
+    case 'arrowstorm': {
+      // 가장 밀집한 지점을 골라 화살이 쏟아지는 장판을 만든다(hazards) + 첫 무리는 실제 낙하 예고(telegraphs).
+      // 장판 수는 zoneMax(=3)로 제한하고, 넘으면 오래된 장판부터 지운다(무한 중첩 방지).
+      const c = pickCluster(game, p, 760, 10);
+      const fb = p.dir ?? -Math.PI / 2;
+      const tx = clamp(c ? c.x : p.x + Math.cos(fb) * 230, 40, WORLD.w - 40);
+      const ty = clamp(c ? c.y : p.y + Math.sin(fb) * 230, 40, WORLD.h - 40);
+      const maxZones = Math.max(1, Math.round(s.zoneMax || 3));
+      let guard = 0;
+      while (game.hazards.filter((h) => h.kind === 'arrowfield').length >= maxZones && guard++ < 16) {
+        const idx = game.hazards.findIndex((h) => h.kind === 'arrowfield');
+        if (idx < 0) break;
+        game.hazards.splice(idx, 1);
+      }
+      const col = wpn.evo ? def.evo.color : def.color;
+      game.addHazard({
+        kind: 'arrowfield',
+        x: tx,
+        y: ty,
+        r: s.radius,
+        life: s.duration,
+        tickEvery: s.tickEvery,
+        tickDmg: s.dmg,
+        friendly: true, // 자기 피해 없음 — 장판은 적만 맞춘다
+        color: col,
+        arrows: Math.max(1, Math.round(s.arrows)),
+        src: wpn.id,
+      });
+      const n = Math.max(1, Math.round(s.arrows));
+      for (let i = 0; i < n; i++) {
+        const aa = Math.random() * TAU;
+        const rr = Math.sqrt(Math.random()) * s.radius * 0.82;
+        game.telegraphs.push({
+          type: 'arrowRain',
+          x: clamp(tx + Math.cos(aa) * rr, 20, WORLD.w - 20),
+          y: clamp(ty + Math.sin(aa) * rr, 20, WORLD.h - 20),
+          radius: 30,
+          delay: 0.2 + (i / n) * 0.5 + Math.random() * 0.08,
+          t: 0,
+          dmg: s.dmg * 0.9,
+          color: col,
+          src: wpn.id,
+        });
+      }
+      Audio.play('arrowRain');
+      return;
+    }
+
+    case 'piercer': {
+      // 단일 직선 화살 — 관통할 때마다 다음 대상의 피해가 +15%(상한 1.6배).
+      // 같은 대상은 pr.hits로 막히므로 중복 타격이 없다.
+      const target = nearestEnemies(game, p.x, p.y, 1080, 1)[0];
+      const a = aim(p, target);
+      game.fireProjectile({
+        kind: 'piercerArrow',
+        x: p.x + Math.cos(a) * 22,
+        y: p.y + Math.sin(a) * 22 - 6,
+        vx: Math.cos(a) * s.speed,
+        vy: Math.sin(a) * s.speed,
+        r: s.r || 8,
+        dmg: s.dmg,
+        dmg0: s.dmg,
+        grow: s.grow || 0,
+        growCap: s.growCap || 1.6,
+        pierce: s.pierce,
+        life: s.life || 1.1,
+        angle: a,
+        color: wpn.evo ? def.evo.color : def.color,
+        critChance: 0.14,
+        trail: true,
+        knock: 10,
+        tag: 'direct',
+        onHit: (g, e, pr) => {
+          pr.growHits = (pr.growHits || 0) + 1;
+          const cap = pr.growCap || 1.6;
+          pr.dmg = Math.min(pr.dmg0 * cap, pr.dmg0 * (1 + (pr.grow || 0) * pr.growHits));
+        },
+      });
+      Audio.play('spear');
       return;
     }
 

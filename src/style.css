@@ -2142,6 +2142,55 @@ body[data-lowhp='1'] .fx-lowhp {
   flex: 0 0 auto;
 }
 
+/* ---------- 좁은 모바일(≤480px) : 직업 무기가 6종이 되어도 홈이 한 화면에 들어가게 압축 ---------- */
+/* (칩이 두 줄이 되면 홈이 38px 넘게 스크롤되던 문제 — 내용은 그대로 두고 여백·글자만 줄인다) */
+@media (max-width: 480px) {
+  .home-wrap {
+    gap: 5px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+  .home-head {
+    padding-top: 0;
+  }
+  .home-title {
+    margin: 0 0 2px;
+  }
+  .hero-detail {
+    padding: 7px 10px;
+    gap: 3px 10px;
+  }
+  .hd-skills {
+    gap: 3px;
+    margin-top: 1px;
+  }
+  .hd-skill {
+    padding: 1px 6px 1px 3px;
+  }
+  .hd-skill b {
+    font-size: 9.5px;
+  }
+  .home-arsenal {
+    padding: 5px;
+    gap: 4px;
+  }
+  .arsenal-chip {
+    padding: 1px 5px 1px 2px;
+  }
+  .arsenal-chip b {
+    font-size: 9px;
+  }
+  .home-foot {
+    gap: 5px;
+    padding-top: 0;
+  }
+  .home-record,
+  .home-hint {
+    font-size: 9.5px;
+    line-height: 1.25;
+  }
+}
+
 /* ---------- 태블릿 · 폴드 펼침(768×700) : 한 화면에 맞추는 압축 모드 ---------- */
 @media (min-width: 620px) and (max-width: 1023px) and (max-height: 820px) {
   .home-wrap {
