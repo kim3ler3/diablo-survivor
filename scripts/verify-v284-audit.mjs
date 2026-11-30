@@ -79,8 +79,27 @@ check('초월 조건은 그대로(무기 Lv.5 + 짝 패시브 Lv.1) — 무기�
 const changed = dataMod.ACTIVE_WEAPON_IDS.filter((id) => dataMod.WEAPONS[id].passive !== prev.WEAPONS[id].passive);
 check('PHASE B로 바뀐 짝 패시브는 2종뿐(선조의 망치 · 라이트닝 퓨리)', changed.sort().join(',') === 'hammerOfAncients,lightningFury', changed.map((id) => `${id}: ${prev.WEAPONS[id].passive}→${dataMod.WEAPONS[id].passive}`).join(' · '));
 check('나머지 16종은 v2.8.3과 같은 짝(재배치 최소화)', dataMod.ACTIVE_WEAPON_IDS.filter((id) => !['hammerOfAncients', 'lightningFury'].includes(id)).every((id) => dataMod.WEAPONS[id].passive === prev.WEAPONS[id].passive), '16/16');
-const numSame = dataMod.ACTIVE_WEAPON_IDS.every((id) => JSON.stringify([dataMod.WEAPONS[id].levels, dataMod.WEAPONS[id].evoStats, dataMod.WEAPONS[id].evo]) === JSON.stringify([prev.WEAPONS[id].levels, prev.WEAPONS[id].evoStats, prev.WEAPONS[id].evo]));
-check('18종 Lv.1~5·초월 수치가 v2.8.3과 완전 일치(재배치는 연결만)', numSame, '18/18');
+// v2.8.5 PHASE D — 18종 밸런스 조정으로 10종의 수치가 의도적으로 바뀌었다. 그 10종을 빼고 나머지 8종이 v2.8.3 그대로인지 본다.
+const PHASE_D_TOUCHED = ['meteor', 'doubleThrow', 'whirlwind', 'returningChakram', 'chainLightning', 'frostburst', 'emberWyrm', 'hammerOfAncients', 'seismicSlam', 'groundStomp'];
+const untouched = dataMod.ACTIVE_WEAPON_IDS.filter((id) => !PHASE_D_TOUCHED.includes(id));
+const numSame = untouched.every((id) => JSON.stringify([dataMod.WEAPONS[id].levels, dataMod.WEAPONS[id].evoStats, dataMod.WEAPONS[id].evo]) === JSON.stringify([prev.WEAPONS[id].levels, prev.WEAPONS[id].evoStats, prev.WEAPONS[id].evo]));
+check(`PHASE D 대상이 아닌 ${untouched.length}종의 Lv.1~5·초월 수치가 v2.8.3과 완전 일치`, numSame, `${untouched.length}종`);
+const PHASE_D_SPEC = {
+  meteor: (w) => w.evoStats.dmg === 160 && w.evoStats.burn === 3.1,
+  doubleThrow: (w) => w.evoStats.returnDmgMul === 0.65 && w.evoStats.cd === 0.34,
+  whirlwind: (w) => w.evoStats.hitCd === 0.18 && w.evoStats.band === 40,
+  returningChakram: (w) => w.levels[4].dmg === 38 && w.evoStats.dmg === 54 && w.evoStats.backMul === 1.25,
+  chainLightning: (w) => w.levels[4].dmg === 48 && w.evoStats.dmg === 78,
+  frostburst: (w) => w.levels[4].dmg === 72 && w.evoStats.dmg === 118 && w.evoStats.fieldDmg === 20,
+  emberWyrm: (w) => w.levels[4].dmg === 44 && w.evoStats.dmg === 66,
+  hammerOfAncients: (w) => w.levels[4].dmg === 104 && w.evoStats.dmg === 132,
+  seismicSlam: (w) => w.levels[4].radius === 82 && w.evoStats.radius === 94 && w.evoStats.crackDps === 22,
+  groundStomp: (w) => w.levels[4].dmg === 24 && w.evoStats.dmg === 38,
+};
+const specOk = Object.entries(PHASE_D_SPEC).every(([id, fn]) => fn(dataMod.WEAPONS[id]));
+check('PHASE D — 수치가 바뀐 10종의 새 값이 사양표와 일치', specOk, Object.keys(PHASE_D_SPEC).join(','));
+const changedByD = dataMod.ACTIVE_WEAPON_IDS.filter((id) => JSON.stringify([dataMod.WEAPONS[id].levels, dataMod.WEAPONS[id].evoStats]) !== JSON.stringify([prev.WEAPONS[id].levels, prev.WEAPONS[id].evoStats]));
+check('PHASE D로 수치가 바뀐 무기는 정확히 10종(그 외 0종)', changedByD.sort().join(',') === [...PHASE_D_TOUCHED].sort().join(','), changedByD.join(','));
 check('무기 30종 · 초월 18종 · 슬롯 무기3/패시브6 · HUD 9칸 유지', Object.keys(dataMod.WEAPONS).length === 30 && dataMod.ACTIVE_WEAPON_IDS.every((id) => dataMod.WEAPONS[id].evo) && dataMod.MAX_WEAPONS === 3 && dataMod.MAX_PASSIVES === 6 && dataMod.MAX_WEAPONS + dataMod.MAX_PASSIVES === 9);
 check(
   '보스 6 · 몬스터 10 · 스테이지 3 · 난이도 · 영웅 · 패시브 수치가 v2.8.3과 완전 일치',
@@ -489,7 +508,7 @@ await installHelpers();
 if (doCore) {
   note('\n========== B. 카드 · 초월 시뮬레이션 ==========');
   const version = await js(() => window.__ds.version);
-  check('버전 2.8.4', version === '2.8.4', version);
+  check('버전 2.8.4/2.8.5', version === '2.8.4' || version === '2.8.5', version);
   const maxed = await js(() => window.__t.maxedCards());
   check('만렙 이후 카드에 무기·패시브가 뜨지 않는다(회복/금화만)', maxed.every((k) => k === 'heal' || k === 'gold'), maxed.join(','));
 

@@ -1211,7 +1211,7 @@ async function boot() {
     walkFrames: 4,
     state: () => game.getSnapshot(),
     accountState: () => Account.state(),
-    version: '2.8.4',
+    version: '2.8.5',
     // v2.8 — 슬롯 상한(검증·HUD 공통 기준). 무기 3 · 패시브 6 = 최대 9칸
     slots: { maxWeapons: MAX_WEAPONS, maxPassives: MAX_PASSIVES, maxSlots: MAX_WEAPONS + MAX_PASSIVES },
     content: {

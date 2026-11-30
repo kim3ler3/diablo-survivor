@@ -87,7 +87,8 @@ export function weaponStats(game, wpn) {
   if (base.arrows) s.arrows = base.arrows + Math.floor(proj / 2);
   if (base.fragments) s.fragments = base.fragments + Math.floor(proj / 3);
   // v2.8.3 — 히드라의 한 번 사격당 화염탄 수(탑 개수를 늘리면 화면이 폭주하므로 절반씩만 붙인다)
-  if (base.shells) s.shells = base.shells + Math.floor(proj / 2);
+  // v2.8.5 PHASE D — 상한 3발. 단일 표적에서 4발이 모두 꽂혀 연사 효과가 2.3배로 증폭되던 문제를 막는다(§6-7).
+  if (base.shells) s.shells = Math.min(3, base.shells + Math.floor(proj / 2));
   if (wpn.id === 'meteor' && base.count) s.countInt = Math.max(1, Math.round(s.count));
   return s;
 }

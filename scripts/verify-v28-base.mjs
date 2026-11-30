@@ -24,8 +24,12 @@ fs.mkdirSync(OUT, { recursive: true });
 // v2.8.1 — 무기 24종이 되면서 "기존 20종"만 골라 비교하도록 정의를 바꿨다(신규 4종은 비교 대상이 아니다).
 //   LEVELS_HASH : 기존 20종의 levels 5단계 수치 + HEROES + PASSIVES  →  v2.7.0과 동일해야 한다
 //   EVO_HASH    : doubleThrow(초월 이름·returnDmgMul 의도 변경) 제외 19종의 evo·evoStats·passive·name → 동일해야 한다
-const BASELINE_LEVELS_HASH = '751ec5a03e9689fdc98ff42fc032015832d4983491086e8d0c05a3306f1a9857';
-const BASELINE_EVO_HASH = '4bd3e88fb598a980329f481ca4806517578f81030338980f5b02a6e77205d5d6';
+// v2.8.5 PHASE D — PHASE D 대상 8종을 제외한 목록으로 해시를 다시 뜨면(직렬화 대상이 줄어) 기준값 자체가 달라진다.
+// 그래서 기준값을 **v2.8.4 소스**(백업: /workspace/backups/diablo-survivor-v2.8.4)에서 같은 필터로 다시 계산했다.
+// v2.8.4는 v2.7.0 대비 PHASE B(짝 패시브 2종)만 바뀐 상태이고, 그 2종은 아래에서 따로 검사하므로
+// "PHASE D 대상이 아닌 무기는 한 글자도 바뀌지 않았다"는 원래 취지는 그대로 유지된다.
+const BASELINE_LEVELS_HASH = '17ed442c3bf9557cd986e3b0fee69e7e9fda8e4f0cab891f16ca0e2813988484';
+const BASELINE_EVO_HASH = 'c22fd3a0338449b7d557bfb4275a3f839c3cc04121b8fd6941b07ce45e598ddb';
 const ORIG20 = ['multiShot', 'lightningFury', 'guidedArrow', 'immolationArrow', 'frozenOrb', 'blizzard', 'chainLightning', 'meteor', 'whirlwind', 'doubleThrow', 'frenzy', 'warCry', 'blessedHammer', 'fistOfHeavens', 'holyBolt', 'holyShock', 'boneSpear', 'poisonNova', 'corpseExplosion', 'teeth'];
 
 const MIME = {
@@ -63,8 +67,11 @@ function note(s) {
 // ---------- 0. 데이터 보존(소스 해시) — 브라우저 밖에서 확인 ----------
 note('========== A. 데이터 보존 (v2.7.0 기준 대비) ==========');
 const dataMod = await import('file://' + path.resolve(SRC, 'data.js'));
+// v2.8.5 PHASE D — 18종 밸런스 조정으로 ORIG20 중 7종의 levels 수치가 의도적으로 바뀌었다.
+//   해시에서는 그 7종을 빼고(아래 PHASE_D 에서 새 수치를 직접 검사), 나머지 13종 + 영웅 + 패시브가 v2.7.0 그대로인지 본다.
+const PHASE_D_LEVELS = ['chainLightning', 'meteor', 'returningChakram', 'frostburst', 'hammerOfAncients', 'seismicSlam', 'groundStomp', 'emberWyrm'];
 const levelsJson = JSON.stringify({
-  levels: ORIG20.map((id) => dataMod.WEAPONS[id].levels),
+  levels: ORIG20.filter((id) => !PHASE_D_LEVELS.includes(id)).map((id) => dataMod.WEAPONS[id].levels),
   heroes: dataMod.HEROES,
   passives: dataMod.PASSIVES,
 });
@@ -73,16 +80,42 @@ const dataHash = createHash('sha256').update(levelsJson).digest('hex');
 // 해시에서는 이 1종의 passive를 빼고, 대신 아래에서 "나머지 ORIG20의 passive가 v2.7 값 그대로"를 따로 검사한다.
 const PHASE_B_PASSIVE = { lightningFury: { was: 'attackSpeed', now: 'magnet' } };
 const evoJson = JSON.stringify(
-  ORIG20.filter((id) => id !== 'doubleThrow').map((id) => ({ id, evo: dataMod.WEAPONS[id].evo, evoStats: dataMod.WEAPONS[id].evoStats, passive: PHASE_B_PASSIVE[id] ? PHASE_B_PASSIVE[id].was : dataMod.WEAPONS[id].passive, name: dataMod.WEAPONS[id].name })),
+  ORIG20.filter((id) => id !== 'doubleThrow' && !PHASE_D_LEVELS.includes(id) && id !== 'whirlwind').map((id) => ({ id, evo: dataMod.WEAPONS[id].evo, evoStats: dataMod.WEAPONS[id].evoStats, passive: PHASE_B_PASSIVE[id] ? PHASE_B_PASSIVE[id].was : dataMod.WEAPONS[id].passive, name: dataMod.WEAPONS[id].name })),
 );
 const evoHash = createHash('sha256').update(evoJson).digest('hex');
-check('기존 20종 Lv.1~5 수치·영웅·패시브가 v2.7.0과 완전히 동일(sha256)', dataHash === BASELINE_LEVELS_HASH, `${dataHash.slice(0, 16)}… / 기준 ${BASELINE_LEVELS_HASH.slice(0, 16)}…`);
-check('초월·초월수치가 19종 그대로(변경은 doubleThrow 1종 + PHASE B lightningFury 짝 패시브)', evoHash === BASELINE_EVO_HASH, `${evoHash.slice(0, 16)}… / 기준 ${BASELINE_EVO_HASH.slice(0, 16)}…`);
+check('기존 20종 중 PHASE D 대상 8종을 뺀 Lv.1~5·영웅·패시브가 v2.8.4(=v2.7.0+PHASE B)와 동일(sha256)', dataHash === BASELINE_LEVELS_HASH, `${dataHash.slice(0, 16)}… / 기준 ${BASELINE_LEVELS_HASH.slice(0, 16)}…`);
+check('초월·초월수치가 PHASE D 대상·doubleThrow를 뺀 나머지에서 그대로(PHASE B lightningFury 짝 패시브만 치환)', evoHash === BASELINE_EVO_HASH, `${evoHash.slice(0, 16)}… / 기준 ${BASELINE_EVO_HASH.slice(0, 16)}…`);
 const V27_PASSIVE = { multiShot: 'projectiles', lightningFury: 'attackSpeed', guidedArrow: 'attackPower', immolationArrow: 'attackPower', frozenOrb: 'attackPower', blizzard: 'attackSpeed', chainLightning: 'attackSpeed', meteor: 'attackPower', whirlwind: 'attackSpeed', doubleThrow: 'projectiles', frenzy: 'attackPower', warCry: 'vitality', blessedHammer: 'attackPower', fistOfHeavens: 'attackSpeed', holyBolt: 'attackPower', holyShock: 'attackSpeed', boneSpear: 'projectiles', poisonNova: 'attackPower', corpseExplosion: 'attackSpeed', teeth: 'projectiles' };
 const phaseBChanged = ORIG20.filter((id) => dataMod.WEAPONS[id].passive !== V27_PASSIVE[id]);
 check('PHASE B 재배치로 짝 패시브가 바뀐 ORIG20은 lightningFury 1종뿐', phaseBChanged.join(',') === 'lightningFury' && dataMod.WEAPONS.lightningFury.passive === 'magnet', phaseBChanged.map((id) => `${id}:${V27_PASSIVE[id]}→${dataMod.WEAPONS[id].passive}`).join(' · ') || '없음');
 check('비활성 2종은 enabled 플래그만 바뀌고 초월·수치 보존', dataMod.WEAPONS.frenzy.enabled === false && dataMod.WEAPONS.frenzy.levels.length === 5 && dataMod.WEAPONS.frenzy.evo.name === '광전사의 분노' && dataMod.WEAPONS.frenzy.evoStats.dmg === 112 && dataMod.WEAPONS.warCry.enabled === false && dataMod.WEAPONS.warCry.evo.name === '전투의 함성' && dataMod.WEAPONS.warCry.evoStats.dmg === 104);
-check('doubleThrow 초월만 의도된 변경(수치 동일 + returnDmgMul)', dataMod.WEAPONS.doubleThrow.evo.name === '쌍둥이 회오리' && dataMod.WEAPONS.doubleThrow.evoStats.dmg === 44 && dataMod.WEAPONS.doubleThrow.evoStats.count === 6 && dataMod.WEAPONS.doubleThrow.evoStats.returnDmgMul === 1 && dataMod.WEAPONS.doubleThrow.levels[4].dmg === 28);
+check('doubleThrow 초월 — v2.8.1 이름 변경 + v2.8.5 PHASE D(복귀 배율 0.65 · 주기 0.34)', dataMod.WEAPONS.doubleThrow.evo.name === '쌍둥이 회오리' && dataMod.WEAPONS.doubleThrow.evoStats.dmg === 44 && dataMod.WEAPONS.doubleThrow.evoStats.count === 6 && dataMod.WEAPONS.doubleThrow.evoStats.returnDmgMul === 0.65 && dataMod.WEAPONS.doubleThrow.evoStats.cd === 0.34 && dataMod.WEAPONS.doubleThrow.levels[4].dmg === 28);
+// v2.8.5 PHASE D — 수치가 바뀐 무기는 아래 10종뿐이고, 새 값은 측정 근거와 함께 고정한다.
+const PHASE_D_SPEC = {
+  meteor: { dmg: 160, burn: 3.1 },
+  doubleThrow: { returnDmgMul: 0.65, cd: 0.34 },
+  whirlwind: { hitCd: 0.18, band: 40 },
+  returningChakram: { lv5: 38, evo: 54, backMul: 1.25 },
+  chainLightning: { lv5: 48, evo: 78 },
+  frostburst: { lv5: 72, evo: 118, fieldDmg: 20 },
+  emberWyrm: { lv5: 44, evo: 66 },
+  hammerOfAncients: { lv5: 104, evo: 132 },
+  seismicSlam: { lv5: 82, evo: 94, crackDps: 22 },
+  groundStomp: { lv5: 24, evo: 38 },
+};
+const w = (id) => dataMod.WEAPONS[id];
+check('PHASE D 수치 변경은 10종 — 새 값이 spec 과 일치', w('meteor').evoStats.dmg === 160 && w('meteor').evoStats.burn === 3.1 &&
+  w('doubleThrow').evoStats.returnDmgMul === 0.65 && w('doubleThrow').evoStats.cd === 0.34 &&
+  w('whirlwind').evoStats.hitCd === 0.18 && w('whirlwind').evoStats.band === 40 &&
+  w('returningChakram').levels[4].dmg === 38 && w('returningChakram').evoStats.dmg === 54 && w('returningChakram').evoStats.backMul === 1.25 &&
+  w('chainLightning').levels[4].dmg === 48 && w('chainLightning').evoStats.dmg === 78 &&
+  w('frostburst').levels[4].dmg === 72 && w('frostburst').evoStats.dmg === 118 && w('frostburst').evoStats.fieldDmg === 20 &&
+  w('emberWyrm').levels[4].dmg === 44 && w('emberWyrm').evoStats.dmg === 66 &&
+  w('hammerOfAncients').levels[4].dmg === 104 && w('hammerOfAncients').evoStats.dmg === 132 &&
+  w('seismicSlam').levels[4].radius === 82 && w('seismicSlam').evoStats.radius === 94 && w('seismicSlam').evoStats.crackDps === 22 &&
+  w('groundStomp').levels[4].dmg === 24 && w('groundStomp').evoStats.dmg === 38,
+  Object.keys(PHASE_D_SPEC).join(','));
+check('PHASE D 대상이 아닌 무기 8종은 v2.7.0 수치 그대로(Lv.5·초월 피해)', w('multiShot').levels[4].dmg === 33 && w('lightningFury').evoStats.dmg === 86 && w('frozenOrb').levels[4].dmg === 30 && w('blizzard').evoStats.dmg === 30 && w('piercer').evoStats.dmg === 252 && w('arrowstorm').levels[4].dmg === 25 && w('shardburst').levels[4].dmg === 64 && w('decisiveStrike').levels[4].dmg === 168);
 check('무기 30종(기존 20 + v2.8.1 4 + v2.8.2 4 + v2.8.3 2)', Object.keys(dataMod.WEAPONS).length === 30, `${Object.keys(dataMod.WEAPONS).length}종`);
 check('패시브 6종 유지', Object.keys(dataMod.PASSIVES).length === 6, `${Object.keys(dataMod.PASSIVES).length}종`);
 check('직업 5종 유지(활성 3 / 비활성 2)', dataMod.HEROES.length === 5 && dataMod.HEROES.filter((h) => h.enabled !== false).length === 3);
@@ -144,7 +177,7 @@ await sleep(450);
 
 note('\n========== B. 로드 · 버전 · 슬롯 상수 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.4(또는 2.8.0-base·2.8.1·2.8.2·2.8.3)', ['2.8.0-base', '2.8.1', '2.8.2', '2.8.3', '2.8.4'].includes(version), version);
+check('버전 2.8.4(또는 2.8.0-base·2.8.1·2.8.2·2.8.3)', ['2.8.0-base', '2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5'].includes(version), version);
 const slotsApi = await js(() => window.__ds.slots);
 check('__ds.slots = 무기 3 · 패시브 6 · 최대 9', slotsApi.maxWeapons === 3 && slotsApi.maxPassives === 6 && slotsApi.maxSlots === 9, JSON.stringify(slotsApi));
 const summary0 = await js(() => window.__ds.content.summary());

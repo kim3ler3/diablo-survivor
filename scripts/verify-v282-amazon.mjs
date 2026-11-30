@@ -106,10 +106,15 @@ const prev = await import('file://' + PREV);
 // v2.8.3 — 소서리스에 파열·히드라가 추가됐으므로, 비교 대상은 v2.8.1에 존재하던 4종만 잡는다(신규 2종은 이 스크립트의 비교 범위 밖).
 const stableIds = [...dataMod.weaponsFor('barbarian'), 'frozenOrb', 'blizzard', 'chainLightning', 'meteor', 'frenzy', 'warCry', 'blessedHammer', 'fistOfHeavens', 'holyBolt', 'holyShock', 'boneSpear', 'poisonNova', 'corpseExplosion', 'teeth'];
 // v2.8.4 PHASE B — 선조의 망치의 짝 패시브만 attackPower → moveSpeed로 의도 변경. 수치·초월은 그대로여야 한다.
-const stableJson = JSON.stringify(stableIds.map((id) => (id === 'hammerOfAncients' ? { ...dataMod.WEAPONS[id], passive: prev.WEAPONS[id].passive } : dataMod.WEAPONS[id])));
-const prevJson = JSON.stringify(stableIds.map((id) => prev.WEAPONS[id]));
-check('타 직업 무기 20종 데이터가 v2.8.1과 완전히 동일(JSON)', stableJson === prevJson, `${stableJson.length} bytes 비교`);
-check('PHASE B — 선조의 망치 짝 패시브만 분노→질풍(수치·초월·Lv.1~5 동일)', dataMod.WEAPONS.hammerOfAncients.passive === 'moveSpeed' && prev.WEAPONS.hammerOfAncients.passive === 'attackPower' && JSON.stringify(dataMod.WEAPONS.hammerOfAncients.levels) === JSON.stringify(prev.WEAPONS.hammerOfAncients.levels) && JSON.stringify(dataMod.WEAPONS.hammerOfAncients.evoStats) === JSON.stringify(prev.WEAPONS.hammerOfAncients.evoStats), `${prev.WEAPONS.hammerOfAncients.passive}→${dataMod.WEAPONS.hammerOfAncients.passive}`);
+// v2.8.5 PHASE D — 타 직업 18종 중 9종의 수치가 의도적으로 바뀌었다(밸런스 조정). 비교에서는 그 9종을 빼고,
+//   PHASE D 대상이 아닌 무기(아마존 6종 포함)가 v2.8.1과 한 글자도 같는지는 그대로 본다.
+const PHASE_D_TOUCHED = ['chainLightning', 'meteor', 'returningChakram', 'frostburst', 'hammerOfAncients', 'seismicSlam', 'groundStomp', 'emberWyrm', 'whirlwind', 'doubleThrow'];
+const stableList = stableIds.filter((id) => !PHASE_D_TOUCHED.includes(id));
+const stableJson = JSON.stringify(stableList.map((id) => dataMod.WEAPONS[id]));
+const prevJson = JSON.stringify(stableList.map((id) => prev.WEAPONS[id]));
+check(`PHASE D 대상이 아닌 무기 ${stableList.length}종 데이터가 v2.8.1과 완전히 동일(JSON)`, stableJson === prevJson, `${stableJson.length} bytes 비교`);
+check('PHASE B — 선조의 망치 짝 패시브는 moveSpeed', dataMod.WEAPONS.hammerOfAncients.passive === 'moveSpeed' && prev.WEAPONS.hammerOfAncients.passive === 'attackPower');
+check('PHASE D — 선조의 망치 수치만 상향(초월 118→132 · Lv.5 96→104)', dataMod.WEAPONS.hammerOfAncients.evoStats.dmg === 132 && prev.WEAPONS.hammerOfAncients.evoStats.dmg === 118 && dataMod.WEAPONS.hammerOfAncients.levels[4].dmg === 104 && prev.WEAPONS.hammerOfAncients.levels[4].dmg === 96);
 check('패시브 6종 수치·문구 동일', JSON.stringify(dataMod.PASSIVES) === JSON.stringify(prev.PASSIVES));
 check('보스 6·몬스터 10·스테이지 3·난이도 3 동일', JSON.stringify([dataMod.BOSSES, dataMod.MOBS, dataMod.STAGES, dataMod.DIFFICULTIES]) === JSON.stringify([prev.BOSSES, prev.MOBS, prev.STAGES, prev.DIFFICULTIES]));
 check('경험치 곡선 동일', dataMod.xpNeeded(1) === prev.xpNeeded(1) && [5, 13, 27, 40].every((l) => dataMod.xpNeeded(l) === prev.xpNeeded(l)));
@@ -304,7 +309,7 @@ async function setVP(vp) {
 // ---------- B. 로드 · 콘텐츠 노출 ----------
 note('\n========== B. 로드 · 콘텐츠 노출 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.4(2.8.3 포함)', ['2.8.3', '2.8.4'].includes(version), version);
+check('버전 2.8.4(2.8.3 포함)', ['2.8.3', '2.8.4', '2.8.5'].includes(version), version);
 const summary = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
 check('활성 무기 18종', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));

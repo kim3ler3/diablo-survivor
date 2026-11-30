@@ -209,13 +209,14 @@ export const WEAPONS = {
     passive: 'moveSpeed',
     evo: { id: 'returningBlades', name: '귀환하는 칼날', color: '#c9fff0', flavor: '수많은 칼날이 돌아오는 길까지 적을 갈라놓는다.' },
     levels: [
-      { dmg: 18, cd: 1.35, count: 1, pierce: 3, speed: 520, out: 0.46, back: 0.9, life: 1.4 },
-      { dmg: 21, cd: 1.26, count: 1, pierce: 4, speed: 530, out: 0.47, back: 0.9, life: 1.4 },
-      { dmg: 24, cd: 1.17, count: 1, pierce: 4, speed: 540, out: 0.49, back: 0.9, life: 1.4 },
-      { dmg: 28, cd: 1.06, count: 2, pierce: 5, speed: 550, out: 0.5, back: 0.9, life: 1.4 },
-      { dmg: 32, cd: 0.95, count: 2, pierce: 5, speed: 560, out: 0.52, back: 0.9, life: 1.4 },
+      { dmg: 21, cd: 1.35, count: 1, pierce: 3, speed: 520, out: 0.46, back: 0.9, life: 1.4 },
+      { dmg: 25, cd: 1.26, count: 1, pierce: 4, speed: 530, out: 0.47, back: 0.9, life: 1.4 },
+      { dmg: 29, cd: 1.17, count: 1, pierce: 4, speed: 540, out: 0.49, back: 0.9, life: 1.4 },
+      { dmg: 33, cd: 1.06, count: 2, pierce: 5, speed: 550, out: 0.5, back: 0.9, life: 1.4 },
+      { dmg: 38, cd: 0.95, count: 2, pierce: 5, speed: 560, out: 0.52, back: 0.9, life: 1.4 },
     ],
-    evoStats: { dmg: 46, cd: 0.82, count: 2, pierce: 6, speed: 620, out: 0.6, back: 0.95, backMul: 1.15, life: 1.5 },
+    // v2.8.5 PHASE D — 18종 중 선택 가치 최하위(피해 비중 0.7%). 피해 +17%·복귀 배율 1.25.
+    evoStats: { dmg: 54, cd: 0.82, count: 2, pierce: 6, speed: 620, out: 0.6, back: 0.95, backMul: 1.25, life: 1.5 },
   },
   // 확산탄 — 적 명중 시 폭발 + 사방 파편(기존 pr.boom · pr.shatter 재사용). 초월(파쇄 폭풍): 폭발 범위·파편 강화.
   // 파편은 재분열·재폭발 필드가 없어 무한 연쇄가 불가능하고, 생성 수는 fragments 상한으로 제한한다.
@@ -331,13 +332,14 @@ export const WEAPONS = {
     passive: 'attackSpeed',
     evo: { id: 'stormLord', name: '폭풍의 군주', color: '#d9ccff', flavor: '폭풍이 하늘을 갈라 두 갈래로 내리친다.' },
     levels: [
-      { dmg: 21, cd: 1.6, chains: 3, range: 340, jump: 185 },
-      { dmg: 25, cd: 1.45, chains: 4, range: 360, jump: 195 },
-      { dmg: 30, cd: 1.3, chains: 5, range: 385, jump: 205 },
-      { dmg: 35, cd: 1.15, chains: 6, range: 410, jump: 220 },
-      { dmg: 42, cd: 1.0, chains: 7, range: 440, jump: 235 },
+      { dmg: 24, cd: 1.6, chains: 3, range: 340, jump: 185 },
+      { dmg: 29, cd: 1.45, chains: 4, range: 360, jump: 195 },
+      { dmg: 34, cd: 1.3, chains: 5, range: 385, jump: 205 },
+      { dmg: 40, cd: 1.15, chains: 6, range: 410, jump: 220 },
+      { dmg: 48, cd: 1.0, chains: 7, range: 440, jump: 235 },
     ],
-    evoStats: { dmg: 72, cd: 0.66, chains: 10, range: 490, jump: 265, beams: 2, stun: 0.45 },
+    // v2.8.5 PHASE D — 단일 표적에서 Lv.5 48 DPS(비CC 무기 최하위). 기본 피해 +14%, 초월 72→78.
+    evoStats: { dmg: 78, cd: 0.66, chains: 10, range: 490, jump: 265, beams: 2, stun: 0.45 },
   },
   meteor: {
     id: 'meteor',
@@ -356,7 +358,8 @@ export const WEAPONS = {
       { dmg: 94, cd: 1.68, count: 2, radius: 90, delay: 0.58 },
       { dmg: 112, cd: 1.45, count: 3, radius: 96, delay: 0.54 },
     ],
-    evoStats: { dmg: 196, cd: 0.92, count: 5, radius: 132, delay: 0.42, burn: 3.6 },
+    // v2.8.5 PHASE D — 단일 1,936 · 6기 1,986(전 무기 1위, Lv.5의 7배). 초월 피해 −18%·불길 3.6→3.1.
+    evoStats: { dmg: 160, cd: 0.92, count: 5, radius: 132, delay: 0.42, burn: 3.1 },
   },
   // ---- v2.8.3 신규 2종 (소서리스) ----
   // 파열 — 자기 중심 즉발 원형 폭발 + 빙결/둔화(근접 자폭·생존기).
@@ -374,15 +377,16 @@ export const WEAPONS = {
     passive: 'vitality',
     evo: { id: 'glacierBurst', name: '빙하의 파열', color: '#e2f8ff', flavor: '터져 나온 서리가 녹지 않고 남아, 밟은 자리마다 얼음이 갈라진다.' },
     levels: [
-      { dmg: 32, cd: 3.4, radius: 142, freeze: 0.45, slow: 0.5, slowDur: 1.4, knock: 62, bossStunMul: 0.45 },
-      { dmg: 37, cd: 3.15, radius: 150, freeze: 0.5, slow: 0.52, slowDur: 1.5, knock: 64, bossStunMul: 0.45 },
-      { dmg: 43, cd: 2.9, radius: 158, freeze: 0.55, slow: 0.54, slowDur: 1.6, knock: 66, bossStunMul: 0.45 },
-      { dmg: 50, cd: 2.65, radius: 168, freeze: 0.6, slow: 0.56, slowDur: 1.7, knock: 68, bossStunMul: 0.45 },
-      { dmg: 58, cd: 2.4, radius: 178, freeze: 0.68, slow: 0.58, slowDur: 1.8, knock: 70, bossStunMul: 0.45 },
+      { dmg: 40, cd: 3.4, radius: 142, freeze: 0.45, slow: 0.5, slowDur: 1.4, knock: 62, bossStunMul: 0.45 },
+      { dmg: 46, cd: 3.15, radius: 150, freeze: 0.5, slow: 0.52, slowDur: 1.5, knock: 64, bossStunMul: 0.45 },
+      { dmg: 54, cd: 2.9, radius: 158, freeze: 0.55, slow: 0.54, slowDur: 1.6, knock: 66, bossStunMul: 0.45 },
+      { dmg: 62, cd: 2.65, radius: 168, freeze: 0.6, slow: 0.56, slowDur: 1.7, knock: 68, bossStunMul: 0.45 },
+      { dmg: 72, cd: 2.4, radius: 178, freeze: 0.68, slow: 0.58, slowDur: 1.8, knock: 70, bossStunMul: 0.45 },
     ],
+    // v2.8.5 PHASE D — 단일 33 · 6기 40 DPS(전 무기 최하위). 피해 +25%, 초월 92→118 · 잔류 서리 14→20.
     evoStats: {
-      dmg: 92, cd: 1.85, radius: 208, freeze: 0.95, slow: 0.72, slowDur: 2.4, knock: 84, bossStunMul: 0.5,
-      fieldLife: 2.4, fieldTick: 0.45, fieldDmg: 14, fieldRadius: 132, fieldFreeze: 0.2,
+      dmg: 118, cd: 1.85, radius: 208, freeze: 0.95, slow: 0.72, slowDur: 2.4, knock: 84, bossStunMul: 0.5,
+      fieldLife: 2.4, fieldTick: 0.45, fieldDmg: 20, fieldRadius: 132, fieldFreeze: 0.2,
     },
   },
   // 히드라 — 설치형 자동 사격탑. 새 엔티티 배열 없이 기존 hazards에 shoot 훅으로 구현한다.
@@ -399,13 +403,14 @@ export const WEAPONS = {
     passive: 'magnet',
     evo: { id: 'twinFangs', name: '쌍둥이 비늘', color: '#ffdca8', flavor: '두 마리 불씨뱀이 나란히 몸을 세우고, 쉴 새 없이 불을 뱉는다.' },
     levels: [
-      { dmg: 20, cd: 5.2, life: 5.5, shootEvery: 0.95, range: 600, speed: 540, shells: 1, towers: 1, pierce: 1 },
-      { dmg: 23, cd: 4.95, life: 5.9, shootEvery: 0.9, range: 620, speed: 555, shells: 1, towers: 1, pierce: 1 },
-      { dmg: 26, cd: 4.7, life: 6.3, shootEvery: 0.85, range: 640, speed: 570, shells: 1, towers: 2, pierce: 1 },
-      { dmg: 30, cd: 4.45, life: 6.7, shootEvery: 0.8, range: 665, speed: 585, shells: 1, towers: 2, pierce: 2 },
-      { dmg: 34, cd: 4.2, life: 7.1, shootEvery: 0.75, range: 690, speed: 600, shells: 2, towers: 2, pierce: 2 },
+      { dmg: 26, cd: 5.2, life: 5.5, shootEvery: 0.95, range: 600, speed: 540, shells: 1, towers: 1, pierce: 1 },
+      { dmg: 30, cd: 4.95, life: 5.9, shootEvery: 0.9, range: 620, speed: 555, shells: 1, towers: 1, pierce: 1 },
+      { dmg: 34, cd: 4.7, life: 6.3, shootEvery: 0.85, range: 640, speed: 570, shells: 1, towers: 2, pierce: 1 },
+      { dmg: 39, cd: 4.45, life: 6.7, shootEvery: 0.8, range: 665, speed: 585, shells: 1, towers: 2, pierce: 2 },
+      { dmg: 44, cd: 4.2, life: 7.1, shootEvery: 0.75, range: 690, speed: 600, shells: 2, towers: 2, pierce: 2 },
     ],
-    evoStats: { dmg: 56, cd: 3.5, life: 10, shootEvery: 0.5, range: 760, speed: 660, shells: 2, towers: 2, pierce: 2 },
+    // v2.8.5 PHASE D — 피해 비중 2.4%(설치형인데 화력이 낮다). 피해 +30%, 초월 56→66. 연사로 늘어나는 탄환은 최대 3발.
+    evoStats: { dmg: 66, cd: 3.5, life: 10, shootEvery: 0.5, range: 760, speed: 660, shells: 2, towers: 2, pierce: 2 },
   },
 
   // ===== 🪓 바바리안 =====
@@ -426,7 +431,7 @@ export const WEAPONS = {
       { dmg: 27, radius: 110, band: 30, spin: 11.5, blades: 3, hitCd: 0.24 },
       { dmg: 32, radius: 118, band: 32, spin: 12, blades: 4, hitCd: 0.22 },
     ],
-    evoStats: { dmg: 48, radius: 156, band: 44, spin: 14, blades: 5, hitCd: 0.15, shockwave: 1.2, shockDmg: 0.6 },
+    evoStats: { dmg: 48, radius: 156, band: 40, spin: 14, blades: 5, hitCd: 0.18, shockwave: 1.2, shockDmg: 0.6 },
   },
   doubleThrow: {
     id: 'doubleThrow',
@@ -447,7 +452,8 @@ export const WEAPONS = {
       { dmg: 24, cd: 0.57, count: 3, pierce: 3, speed: 715 },
       { dmg: 28, cd: 0.5, count: 4, pierce: 3, speed: 740 },
     ],
-    evoStats: { dmg: 44, cd: 0.3, count: 6, pierce: 6, speed: 860, returnDmgMul: 1 },
+    // v2.8.5 PHASE D — 단일 1,814(Lv.5의 7.3배, 전 무기 1위) · 6기 874. 복귀 피해 배율 1→0.65 · 주기 0.30→0.34.
+    evoStats: { dmg: 44, cd: 0.34, count: 6, pierce: 6, speed: 860, returnDmgMul: 0.65 },
   },
   // ---- v2.8.1 신규 4종 (바바리안) ----
   // 선조의 망치 — 전방 근접 3연타(무거운 강타). 초월: 전방·좌우 3방향 강타
@@ -464,13 +470,14 @@ export const WEAPONS = {
     passive: 'moveSpeed',
     evo: { id: 'verdictOfThree', name: '세 영웅의 심판', color: '#ffd98a', flavor: '세 영웅의 망치가 전방과 좌우를 동시에 내리친다.' },
     levels: [
-      { dmg: 62, cd: 1.5, range: 150, arc: 1.4, hits: 3, swing: 0.26, knock: 30, critChance: 0.14 },
-      { dmg: 69, cd: 1.4, range: 156, arc: 1.42, hits: 3, swing: 0.26, knock: 31, critChance: 0.14 },
-      { dmg: 78, cd: 1.3, range: 162, arc: 1.44, hits: 3, swing: 0.27, knock: 32, critChance: 0.15 },
-      { dmg: 86, cd: 1.2, range: 168, arc: 1.46, hits: 3, swing: 0.27, knock: 33, critChance: 0.15 },
-      { dmg: 96, cd: 1.1, range: 174, arc: 1.48, hits: 3, swing: 0.28, knock: 34, critChance: 0.16 },
+      { dmg: 67, cd: 1.5, range: 150, arc: 1.4, hits: 3, swing: 0.26, knock: 30, critChance: 0.14 },
+      { dmg: 75, cd: 1.4, range: 156, arc: 1.42, hits: 3, swing: 0.26, knock: 31, critChance: 0.14 },
+      { dmg: 84, cd: 1.3, range: 162, arc: 1.44, hits: 3, swing: 0.27, knock: 32, critChance: 0.15 },
+      { dmg: 93, cd: 1.2, range: 168, arc: 1.46, hits: 3, swing: 0.27, knock: 33, critChance: 0.15 },
+      { dmg: 104, cd: 1.1, range: 174, arc: 1.48, hits: 3, swing: 0.28, knock: 34, critChance: 0.16 },
     ],
-    evoStats: { dmg: 118, cd: 0.85, range: 186, arc: 1.5, hits: 3, angles: [0, -0.9, 0.9], frontHits: 3, swing: 0.26, knock: 40, critChance: 0.18 },
+    // v2.8.5 PHASE D — 피해 비중 2.4%(전방 3연타 · 사거리 186). 기본 피해 +8%, 초월 118→132.
+    evoStats: { dmg: 132, cd: 0.85, range: 186, arc: 1.5, hits: 3, angles: [0, -0.9, 0.9], frontHits: 3, swing: 0.26, knock: 40, critChance: 0.18 },
   },
   // 대지 강타 — 전방 직선 4~5단 지면 폭발(바깥으로 순서대로). 초월: 폭발 지점에 잔류 균열
   seismicSlam: {
@@ -484,13 +491,14 @@ export const WEAPONS = {
     passive: 'moveSpeed',
     evo: { id: 'sunderedEarth', name: '갈라진 대지', color: '#ffcf8a', flavor: '갈라진 땅이 오래도록 벌어져 그 위의 것을 태운다.' },
     levels: [
-      { dmg: 42, cd: 2.4, bursts: 4, radius: 64, delay: 0.5, gap: 0.08, range: 330 },
-      { dmg: 46, cd: 2.35, bursts: 4, radius: 68, delay: 0.46, gap: 0.08, range: 350 },
-      { dmg: 51, cd: 2.3, bursts: 5, radius: 70, delay: 0.42, gap: 0.08, range: 370 },
-      { dmg: 55, cd: 2.25, bursts: 5, radius: 73, delay: 0.38, gap: 0.08, range: 390 },
-      { dmg: 60, cd: 2.2, bursts: 5, radius: 76, delay: 0.34, gap: 0.08, range: 410 },
+      { dmg: 42, cd: 2.4, bursts: 4, radius: 70, delay: 0.5, gap: 0.08, range: 330 },
+      { dmg: 46, cd: 2.35, bursts: 4, radius: 74, delay: 0.46, gap: 0.08, range: 350 },
+      { dmg: 51, cd: 2.3, bursts: 5, radius: 76, delay: 0.42, gap: 0.08, range: 370 },
+      { dmg: 55, cd: 2.25, bursts: 5, radius: 79, delay: 0.38, gap: 0.08, range: 390 },
+      { dmg: 60, cd: 2.2, bursts: 5, radius: 82, delay: 0.34, gap: 0.08, range: 410 },
     ],
-    evoStats: { dmg: 84, cd: 1.6, bursts: 6, radius: 86, delay: 0.3, gap: 0.07, range: 430, crackLife: 1.8, crackDps: 18, crackMax: 6 },
+    // v2.8.5 PHASE D — 가까운 적에게 2~3단만 유효(조준 효율). 폭발 반경 +6, 초월 반경 86→94 · 균열 18→22.
+    evoStats: { dmg: 84, cd: 1.6, bursts: 6, radius: 94, delay: 0.3, gap: 0.07, range: 430, crackLife: 1.8, crackDps: 22, crackMax: 6 },
   },
   // 결정타 — 전방 좁은 부채의 단일 대상 집중 타격. 초월: 처형 기준 25% + 처형 시 주변 폭발
   decisiveStrike: {
@@ -524,13 +532,15 @@ export const WEAPONS = {
     passive: 'vitality',
     evo: { id: 'quakeStep', name: '지진의 발', color: '#ffd6a0', flavor: '세 번의 발구름이 땅을 갈라 놓고, 마지막 충격에 악마들이 주저앉는다.' },
     levels: [
-      { dmg: 12, cd: 3.2, radius: 150, stun: 0.9, knock: 160, bossStunMul: 0.25 },
-      { dmg: 13, cd: 2.95, radius: 162, stun: 0.97, knock: 165, bossStunMul: 0.25 },
-      { dmg: 15, cd: 2.7, radius: 174, stun: 1.05, knock: 170, bossStunMul: 0.25 },
-      { dmg: 16, cd: 2.45, radius: 187, stun: 1.12, knock: 175, bossStunMul: 0.25 },
-      { dmg: 18, cd: 2.2, radius: 200, stun: 1.2, knock: 180, bossStunMul: 0.25 },
+      { dmg: 16, cd: 3.2, radius: 150, stun: 0.9, knock: 160, bossStunMul: 0.25 },
+      { dmg: 18, cd: 2.95, radius: 162, stun: 0.97, knock: 165, bossStunMul: 0.25 },
+      { dmg: 20, cd: 2.7, radius: 174, stun: 1.05, knock: 170, bossStunMul: 0.25 },
+      { dmg: 22, cd: 2.45, radius: 187, stun: 1.12, knock: 175, bossStunMul: 0.25 },
+      { dmg: 24, cd: 2.2, radius: 200, stun: 1.2, knock: 180, bossStunMul: 0.25 },
     ],
-    evoStats: { dmg: 30, cd: 1.9, radius: 215, stun: 1.35, knock: 210, bossStunMul: 0.25, chain: 3, chainGap: 0.22, lastStun: 1.6, lastDmgMul: 1.3, lastRadiusMul: 1.12 },
+    // v2.8.5 PHASE D — 생존·CC형(접근 저지 265px/8초, 기준 186px)이지만 피해가 7~20 DPS로 너무 낮았다.
+    // 기절·넉백은 그대로 두고 피해만 +33%(12~18→16~24, 초월 30→38).
+    evoStats: { dmg: 38, cd: 1.9, radius: 215, stun: 1.35, knock: 210, bossStunMul: 0.25, chain: 3, chainGap: 0.22, lastStun: 1.6, lastDmgMul: 1.3, lastRadiusMul: 1.12 },
   },
   // ---- v2.8.1 비활성(데이터·초월·공격 로직 전부 보존) ----
   // 프렌지의 '근접 단일' 역할은 결정타가, 워 크라이의 '원형 CC' 역할은 발 구르기가 이어받는다.
