@@ -1,5 +1,5 @@
 // 디아블로 서바이버 — 직업별 고유 스킬 발동 로직 (5직업 × 4스킬 + 전용 초월)
-import { WEAPONS, MAX_WEAPONS } from './data.js';
+import { WEAPONS, MAX_WEAPONS, WORLD } from './data.js';
 import { Audio } from './audio.js';
 
 // 무기 슬롯 상한 — v2.8부터 3칸(MAX_WEAPONS). 값은 data.js 한 곳에서만 정의한다.
@@ -33,8 +33,21 @@ const weaponBaseState = () => ({
   throwT: 1.2, // 망치 투척 타이머
   novaT: 0, // 노바(초월) 타이머
   shockT: 1.4, // 충격파(초월) 타이머
+  chainLeft: 0, // 발 구르기 초월(지진의 발) 남은 연속 충격파
+  chainT: 0, // 다음 충격파까지 남은 시간
   hitTimes: new Map(), // 대상별 마지막 타격 시각(연속 타격형)
 });
+
+/**
+ * 무기 런타임 상태 초기화 — 초월·사망·재시작·스테이지 변경에서 대기열/잔여 상태를 반드시 비운다.
+ * (createWeapon의 초기값만으로는 이미 돌고 있는 무기의 대기열이 남는다)
+ */
+export function resetWeaponRuntime(w) {
+  if (!w) return;
+  if (w.hitTimes && typeof w.hitTimes.clear === 'function') w.hitTimes.clear();
+  w.chainLeft = 0;
+  w.chainT = 0;
+}
 
 export function createWeapon(id, extra = {}) {
   const def = WEAPONS[id];
@@ -97,6 +110,45 @@ export function nearestEnemies(game, x, y, range, count, exclude) {
 }
 
 const aim = (p, e, fallback) => (e ? Math.atan2(e.y - p.y, e.x - p.x) : fallback ?? p.dir ?? -Math.PI / 2);
+
+/**
+ * 부채(콘) 안에서 '한 명'만 고른다 — 결정타 같은 단일 집중 무기용.
+ * 부채 안의 적을 모두 같은 피해로 때리지 않기 위해, 각도·거리를 함께 점수화해 가장 정면의 한 마리만 돌려준다.
+ */
+function pickConeTarget(game, p, angle, range, arc) {
+  const half = arc / 2;
+  let best = null;
+  let bestScore = Infinity;
+  for (const e of game.enemies) {
+    if (e.dead || e.spawnT > 0.05) continue;
+    const dx = e.x - p.x;
+    const dy = e.y - p.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > range + e.r) continue;
+    let da = Math.atan2(dy, dx) - angle;
+    while (da > Math.PI) da -= TAU;
+    while (da < -Math.PI) da += TAU;
+    // 각도 밖이라도 몸통이 부채에 닿으면 후보(반지름 보정)
+    if (Math.abs(da) > half && d * Math.sin(Math.abs(da)) > e.r + 8) continue;
+    const score = d + Math.abs(da) * range * 1.2;
+    if (score < bestScore) {
+      bestScore = score;
+      best = e;
+    }
+  }
+  return best;
+}
+
+/**
+ * 초월/무기 효과로 적을 '처형'한다 — 보스·정예는 절대 대상이 아니다.
+ * 남은 체력이 기준 이하일 때만 성립하고, 처치 기여도는 이 무기(src)로 남긴다.
+ */
+function tryExecute(game, e, src, pct, color) {
+  if (!e || e.dead || e.boss || e.elite) return false;
+  if (!(pct > 0)) return false;
+  if (e.hp > e.maxHp * pct) return false;
+  return game.executeEnemy(e, src, { color });
+}
 
 // ---------------- 직업별 스킬 ----------------
 
@@ -197,6 +249,30 @@ function fireBlessedHammer(game, wpn, s, def, dt) {
   }
 }
 
+// 발 구르기 1회분 — 자기 중심 원형 충격파(낮은 피해·강한 기절·넉백). last=true면 초월의 마지막 강타
+function fireStomp(game, wpn, s, def, last = false) {
+  const p = game.player;
+  const evoCol = def.evo.color;
+  const radius = s.radius * (last ? s.lastRadiusMul || 1 : 1);
+  const dmg = s.dmg * (last ? s.lastDmgMul || 1 : 1);
+  const stun = last ? Math.max(s.stun, s.lastStun || s.stun) : s.stun;
+  const color = last ? evoCol : def.color;
+  game.areaDamage(p.x, p.y, radius, dmg, {
+    color,
+    knock: s.knock,
+    stun,
+    // 보스 기절은 짧게만 — 보스 패턴(전조→발동→빈틈)은 멈추지 않는다
+    bossStunMul: s.bossStunMul === undefined ? 1 : s.bossStunMul,
+    critChance: 0.08,
+    heavy: true,
+    src: wpn.id,
+  });
+  game.effects.push({ type: 'stompWave', x: p.x, y: p.y, t: 0, life: last ? 0.52 : 0.4, color, from: 14, to: radius, last: !!last });
+  game.effects.push({ type: 'shockRing', x: p.x, y: p.y, t: 0, life: 0.34, color, from: Math.max(10, radius * 0.35), to: radius });
+  game.shake(last ? 12 : 7, last ? 0.4 : 0.26);
+  Audio.play('quake');
+}
+
 function pickCluster(game, p, range, sample) {
   const targets = nearestEnemies(game, p.x, p.y, range, sample || 8);
   if (!targets.length) return null;
@@ -233,6 +309,17 @@ export function updateWeapon(game, wpn, dt) {
   // ---- 지속형(쿨다운 없이 매 프레임) ----
   if (wpn.id === 'whirlwind') return fireWhirlwind(game, wpn, s, def, dt);
   if (wpn.id === 'blessedHammer') return fireBlessedHammer(game, wpn, s, def, dt);
+
+  // 발 구르기 초월(지진의 발) — 쿨다운과 무관하게 예약된 연속 충격파를 진행한다.
+  // 연속 발동 중복 방지: chainLeft는 한 번의 시전에서만 채워지고, 도중에 다시 시전되지 않는다(쿨다운이 길다).
+  if (wpn.id === 'groundStomp' && wpn.chainLeft > 0) {
+    wpn.chainT -= dt;
+    if (wpn.chainT <= 0) {
+      wpn.chainLeft -= 1;
+      wpn.chainT = wpn.chainLeft > 0 ? s.chainGap || 0.22 : 0;
+      fireStomp(game, wpn, s, def, wpn.chainLeft === 0);
+    }
+  }
 
   // 쿨다운이 정의되지 않은 무기(신규 지속형 등)는 여기서 멈춘다 — NaN 쿨다운으로 매 프레임 발동하는 사고 방지
   if (!(s.cd > 0)) return;
@@ -495,6 +582,9 @@ export function updateWeapon(game, wpn, dt) {
     case 'doubleThrow': {
       const n = Math.round(s.count);
       const targets = nearestEnemies(game, p.x, p.y, 900, n);
+      // 초월(쌍둥이 회오리) — 도끼가 전진 후 되돌아오며 진행 방향별 1회씩 더 번다.
+      // game.updateProjectiles의 왕복 로직(pr.return)을 그대로 공유한다(아마존 회전 표창 등 후속 무기도 같은 경로 사용).
+      const ret = wpn.evo ? { out: 0.42, back: 0.8, dmgMul: s.returnDmgMul === undefined ? 1 : s.returnDmgMul } : null;
       for (let i = 0; i < n; i++) {
         const t = targets[i % Math.max(1, targets.length)];
         const side = i % 2 === 0 ? 1 : -1;
@@ -516,9 +606,147 @@ export function updateWeapon(game, wpn, dt) {
           color: def.color,
           critChance: 0.14,
           knock: 10,
+          ...(ret ? { return: ret } : {}),
         });
       }
       Audio.play('spear');
+      return;
+    }
+
+    case 'hammerOfAncients': {
+      // 전방 근접 3연타 — 매 타가 조금씩 회전하는 무거운 강타. 초월은 전방·좌우 3방향 동시 강타.
+      const target = nearestEnemies(game, p.x, p.y, s.range + 200, 1)[0];
+      const base = aim(p, target);
+      const dirs = Array.isArray(s.angles) && s.angles.length ? s.angles : null;
+      const col = wpn.evo ? def.evo.color : def.color;
+      if (dirs) {
+        // 타격 범위 = 이펙트 범위(같은 range·arc를 coneDamage와 hammerSlam에 그대로 쓴다)
+        // 전방은 기본 3연타를 유지하고, 좌우는 각 1대씩 — 초월은 "같은 스킬의 강화판"이라 단일 대상도 더 강해진다.
+        const fh = Math.max(1, Math.round(s.frontHits || 1));
+        const swing = s.swing || 0.26;
+        let seq = 0;
+        for (let i = 0; i < dirs.length; i++) {
+          const reps = dirs[i] === 0 ? fh : 1;
+          for (let h = 0; h < reps; h++) {
+            const a = base + dirs[i] + (reps > 1 ? (h - (reps - 1) / 2) * swing : 0);
+            game.coneDamage(p.x, p.y, a, s.range, s.arc, s.dmg, { color: col, knock: s.knock, critChance: s.critChance ?? 0.16, heavy: true, src: wpn.id });
+            game.effects.push({ type: 'hammerSlam', x: p.x, y: p.y, angle: a, arc: s.arc, radius: s.range, t: 0, life: 0.34, delay: seq * 0.05, color: col });
+            seq++;
+          }
+        }
+      } else {
+        const hits = Math.max(1, Math.round(s.hits || 3));
+        const swing = s.swing || 0.26;
+        for (let h = 0; h < hits; h++) {
+          const a = base + (h - (hits - 1) / 2) * swing;
+          game.coneDamage(p.x, p.y, a, s.range, s.arc, s.dmg, { color: col, knock: s.knock, critChance: s.critChance ?? 0.16, heavy: true, src: wpn.id });
+          game.effects.push({ type: 'hammerSlam', x: p.x, y: p.y, angle: a, arc: s.arc, radius: s.range, t: 0, life: 0.26, delay: h * 0.07, color: col });
+        }
+      }
+      game.shake(6, 0.22);
+      Audio.play('slam');
+      return;
+    }
+
+    case 'seismicSlam': {
+      // 전방 직선으로 4~5단 지면 폭발 — 가까운 지점부터 순서대로 터진다(진행 방향이 눈에 보이게).
+      const target = nearestEnemies(game, p.x, p.y, s.range + 120, 1)[0];
+      const a = target ? aim(p, target) : (p.dir ?? -Math.PI / 2);
+      const n = Math.max(1, Math.round(s.bursts));
+      const step = s.range / n;
+      for (let i = 0; i < n; i++) {
+        const d = step * (i + 0.72);
+        const x = clamp(p.x + Math.cos(a) * d, 30, WORLD.w - 30);
+        const y = clamp(p.y + Math.sin(a) * d, 30, WORLD.h - 30);
+        game.telegraphs.push({
+          type: 'seismic',
+          x,
+          y,
+          radius: s.radius,
+          delay: s.delay + i * (s.gap || 0.08),
+          t: 0,
+          dmg: s.dmg,
+          color: def.color,
+          col: '255,170,90',
+          src: wpn.id,
+          // 초월(갈라진 대지) — 폭발 지점에 잔류 균열 장판(개수 제한은 game 쪽에서)
+          crack: wpn.evo ? { life: s.crackLife || 1.8, dps: s.crackDps || 18, max: s.crackMax || 6 } : null,
+        });
+      }
+      game.effects.push({
+        type: 'quakeLine',
+        x: p.x,
+        y: p.y,
+        x2: p.x + Math.cos(a) * s.range,
+        y2: p.y + Math.sin(a) * s.range,
+        angle: a,
+        t: 0,
+        life: 0.4,
+        color: def.color,
+      });
+      game.shake(5, 0.18);
+      Audio.play('quake');
+      return;
+    }
+
+    case 'decisiveStrike': {
+      // 단일 대상 집중 — 부채 안의 적이 여럿이어도 '한 마리'만 맞는다(광역 피해 금지).
+      const near = nearestEnemies(game, p.x, p.y, s.range + 140, 1)[0];
+      const base = near ? aim(p, near) : (p.dir ?? -Math.PI / 2);
+      const target = pickConeTarget(game, p, base, s.range, s.arc);
+      const a = target ? Math.atan2(target.y - p.y, target.x - p.x) : base;
+      game.effects.push({
+        type: 'thrust',
+        x: p.x,
+        y: p.y,
+        x2: p.x + Math.cos(a) * s.range,
+        y2: p.y + Math.sin(a) * s.range * 0.75,
+        angle: a,
+        t: 0,
+        life: 0.22,
+        color: def.color,
+        hit: !!target,
+      });
+      let killedByUs = false;
+      if (target) {
+        game.damageEnemy(target, s.dmg, {
+          color: def.color,
+          critChance: s.critChance ?? 0.18,
+          knock: s.knock ?? 20,
+          dir: a,
+          heavy: true,
+          src: wpn.id,
+        });
+        if (target.dead) {
+          // 이 무기의 타격으로 직접 처치했을 때만 쿨다운 초기화(타 무기가 막타를 낸 경우 제외)
+          killedByUs = target.lastHitSrc === wpn.id;
+        } else {
+          killedByUs = tryExecute(game, target, wpn.id, s.execute || 0, wpn.evo ? def.evo.color : def.color);
+        }
+      }
+      if (killedByUs) {
+        // 무한 연속 발동 방지 — 완전 0이 아니라 최소 재발동 간격(resetCd)을 남긴다.
+        wpn.cd = Math.min(s.resetCd === undefined ? 0.36 : s.resetCd, s.cd);
+        game.effects.push({ type: 'executeMark', x: p.x, y: p.y - 8, t: 0, life: 0.35, color: def.evo.color, radius: 46 });
+        if (wpn.evo && s.blast && target) {
+          game.explode(target.x, target.y, s.blastRadius || 110, s.dmg * s.blast, def.evo.color, { src: wpn.id });
+        }
+      }
+      Audio.play('slam');
+      return;
+    }
+
+    case 'groundStomp': {
+      // 기본 시전 1회 — 초월이면 남은 2회를 0.22초 간격으로 예약한다(마지막이 가장 강하고 기절이 길다).
+      const chain = Math.max(1, Math.round(s.chain || 1));
+      fireStomp(game, wpn, s, def, chain === 1);
+      if (wpn.evo && chain > 1) {
+        wpn.chainLeft = chain - 1;
+        wpn.chainT = s.chainGap || 0.22;
+      } else {
+        wpn.chainLeft = 0;
+        wpn.chainT = 0;
+      }
       return;
     }
 

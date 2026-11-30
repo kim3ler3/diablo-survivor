@@ -28,6 +28,11 @@ const P = {
   heart: `<path d="M12 20 s-7 -4.5 -7 -9.5 a4 4 0 0 1 7 -2.5 a4 4 0 0 1 7 2.5 c0 5 -7 9.5 -7 9.5 z" fill="currentColor"/>`,
   plus: `<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7 v10 M7 12 h10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`,
   coin: `<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5 v9 M9.5 10 h5 M9.5 13.5 h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
+  // ---- v2.8.1 신규 4종 ----
+  maul: `<path d="M10 21 L14.5 12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><rect x="4" y="2.5" width="16" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M8 4 v6 M12 3.5 v7 M16 4 v6" stroke="currentColor" stroke-width="1.3" opacity=".55"/><path d="M7 13.5 l3.6 2.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".7"/>`,
+  quake: `<path d="M3 19 h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 19 l2.6 -6 l-1.4 -1.6 l3 -4.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 19 l2.2 -5 l-1 -1.2 l2.6 -3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/><path d="M3 7 l3 1.6 M18 5 l3 1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".6"/>`,
+  cleave: `<path d="M4 21 L20 3" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><path d="M3 15 L21 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".55"/><path d="M15 17 l5 1 l-1 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  stomp: `<path d="M8 3 v8 l-2.6 4.2 v3.8 h9.4 a4.2 4.2 0 0 0 4.2 -4.2 v-1.6 a3 3 0 0 0 -3 -3 h-3.4 l-2 -7.2 z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M2 20.5 a10 3.4 0 0 0 20 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".75"/>`,
 };
 
 export function iconSvg(name, color = 'currentColor', size = 24) {

@@ -295,7 +295,9 @@ export const WEAPONS = {
     color: '#ffc06a',
     flavor: '좌우 쌍도끼를 번갈아 고속으로 내던져 꿰뚫는다.',
     passive: 'projectiles',
-    evo: { id: 'warlordThrow', name: '군주의 투척', color: '#ffe0a0', flavor: '전쟁군주의 도끼가 폭풍처럼 쏟아진다.' },
+    // v2.8.1 — 초월에서 "도끼 왕복 1회 추가 타격"이 붙으면서 이름·문구를 바꿨다(기본 공격·수치는 그대로 유지).
+    // 이전 초월명은 '군주의 투척'. returnDmgMul 은 복귀 구간 피해 배율(1 = 동일 피해, 후속 밸런스에서 조정 가능한 단일 값).
+    evo: { id: 'twinGale', name: '쌍둥이 회오리', color: '#ffe0a0', flavor: '쌍도끼가 회오리를 그리며 돌아와 등을 베어 낸다.' },
     levels: [
       { dmg: 16, cd: 0.78, count: 2, pierce: 2, speed: 640 },
       { dmg: 18, cd: 0.71, count: 2, pierce: 2, speed: 665 },
@@ -303,11 +305,95 @@ export const WEAPONS = {
       { dmg: 24, cd: 0.57, count: 3, pierce: 3, speed: 715 },
       { dmg: 28, cd: 0.5, count: 4, pierce: 3, speed: 740 },
     ],
-    evoStats: { dmg: 44, cd: 0.3, count: 6, pierce: 6, speed: 860 },
+    evoStats: { dmg: 44, cd: 0.3, count: 6, pierce: 6, speed: 860, returnDmgMul: 1 },
   },
+  // ---- v2.8.1 신규 4종 (바바리안) ----
+  // 선조의 망치 — 전방 근접 3연타(무거운 강타). 초월: 전방·좌우 3방향 강타
+  hammerOfAncients: {
+    id: 'hammerOfAncients',
+    owner: 'barbarian',
+    name: '선조의 망치',
+    kind: '근접',
+    icon: 'maul',
+    color: '#ffb35c',
+    flavor: '선조의 거대한 망치가 전방을 세 번 내리쳐 대지를 울린다.',
+    passive: 'attackPower',
+    evo: { id: 'verdictOfThree', name: '세 영웅의 심판', color: '#ffd98a', flavor: '세 영웅의 망치가 전방과 좌우를 동시에 내리친다.' },
+    levels: [
+      { dmg: 62, cd: 1.5, range: 150, arc: 1.4, hits: 3, swing: 0.26, knock: 30, critChance: 0.14 },
+      { dmg: 69, cd: 1.4, range: 156, arc: 1.42, hits: 3, swing: 0.26, knock: 31, critChance: 0.14 },
+      { dmg: 78, cd: 1.3, range: 162, arc: 1.44, hits: 3, swing: 0.27, knock: 32, critChance: 0.15 },
+      { dmg: 86, cd: 1.2, range: 168, arc: 1.46, hits: 3, swing: 0.27, knock: 33, critChance: 0.15 },
+      { dmg: 96, cd: 1.1, range: 174, arc: 1.48, hits: 3, swing: 0.28, knock: 34, critChance: 0.16 },
+    ],
+    evoStats: { dmg: 118, cd: 0.85, range: 186, arc: 1.5, hits: 3, angles: [0, -0.9, 0.9], frontHits: 3, swing: 0.26, knock: 40, critChance: 0.18 },
+  },
+  // 대지 강타 — 전방 직선 4~5단 지면 폭발(바깥으로 순서대로). 초월: 폭발 지점에 잔류 균열
+  seismicSlam: {
+    id: 'seismicSlam',
+    owner: 'barbarian',
+    name: '대지 강타',
+    kind: '지면',
+    icon: 'quake',
+    color: '#c9965a',
+    flavor: '대지를 내리쳐 전방으로 균열 폭발이 연달아 솟구친다.',
+    passive: 'moveSpeed',
+    evo: { id: 'sunderedEarth', name: '갈라진 대지', color: '#ffcf8a', flavor: '갈라진 땅이 오래도록 벌어져 그 위의 것을 태운다.' },
+    levels: [
+      { dmg: 42, cd: 2.4, bursts: 4, radius: 64, delay: 0.5, gap: 0.08, range: 330 },
+      { dmg: 46, cd: 2.35, bursts: 4, radius: 68, delay: 0.46, gap: 0.08, range: 350 },
+      { dmg: 51, cd: 2.3, bursts: 5, radius: 70, delay: 0.42, gap: 0.08, range: 370 },
+      { dmg: 55, cd: 2.25, bursts: 5, radius: 73, delay: 0.38, gap: 0.08, range: 390 },
+      { dmg: 60, cd: 2.2, bursts: 5, radius: 76, delay: 0.34, gap: 0.08, range: 410 },
+    ],
+    evoStats: { dmg: 84, cd: 1.6, bursts: 6, radius: 86, delay: 0.3, gap: 0.07, range: 430, crackLife: 1.8, crackDps: 18, crackMax: 6 },
+  },
+  // 결정타 — 전방 좁은 부채의 단일 대상 집중 타격. 초월: 처형 기준 25% + 처형 시 주변 폭발
+  decisiveStrike: {
+    id: 'decisiveStrike',
+    owner: 'barbarian',
+    name: '결정타',
+    kind: '근접',
+    icon: 'cleave',
+    color: '#ff6a4a',
+    flavor: '한 점에 모든 힘을 실어, 끝을 맞이할 적을 단번에 베어 넘긴다.',
+    passive: 'vitality',
+    evo: { id: 'doomstroke', name: '최후의 일격', color: '#ffb070', flavor: '최후의 일격이 끝나고, 쓰러진 자리에서 충격이 터진다.' },
+    levels: [
+      { dmg: 108, cd: 1.35, range: 130, arc: 0.9, execute: 0.22, knock: 20, resetCd: 0.4, critChance: 0.18 },
+      { dmg: 120, cd: 1.28, range: 134, arc: 0.9, execute: 0.22, knock: 21, resetCd: 0.39, critChance: 0.18 },
+      { dmg: 134, cd: 1.2, range: 138, arc: 0.92, execute: 0.22, knock: 22, resetCd: 0.38, critChance: 0.19 },
+      { dmg: 150, cd: 1.12, range: 142, arc: 0.94, execute: 0.22, knock: 23, resetCd: 0.37, critChance: 0.19 },
+      { dmg: 168, cd: 1.05, range: 146, arc: 0.96, execute: 0.22, knock: 24, resetCd: 0.36, critChance: 0.2 },
+    ],
+    evoStats: { dmg: 232, cd: 0.72, range: 158, arc: 1.0, execute: 0.25, knock: 28, resetCd: 0.28, critChance: 0.22, blast: 0.4, blastRadius: 110 },
+  },
+  // 발 구르기 — 자기 중심 원형 충격파(낮은 피해·강한 기절·넉백). 초월: 0.22초 간격 3연속
+  groundStomp: {
+    id: 'groundStomp',
+    owner: 'barbarian',
+    name: '발 구르기',
+    kind: '충격',
+    icon: 'stomp',
+    color: '#ffab6b',
+    flavor: '발을 구르면 땅이 흔들리며 사방의 적이 비틀거린다.',
+    passive: 'vitality',
+    evo: { id: 'quakeStep', name: '지진의 발', color: '#ffd6a0', flavor: '세 번의 발구름이 땅을 갈라 놓고, 마지막 충격에 악마들이 주저앉는다.' },
+    levels: [
+      { dmg: 12, cd: 3.2, radius: 150, stun: 0.9, knock: 160, bossStunMul: 0.25 },
+      { dmg: 13, cd: 2.95, radius: 162, stun: 0.97, knock: 165, bossStunMul: 0.25 },
+      { dmg: 15, cd: 2.7, radius: 174, stun: 1.05, knock: 170, bossStunMul: 0.25 },
+      { dmg: 16, cd: 2.45, radius: 187, stun: 1.12, knock: 175, bossStunMul: 0.25 },
+      { dmg: 18, cd: 2.2, radius: 200, stun: 1.2, knock: 180, bossStunMul: 0.25 },
+    ],
+    evoStats: { dmg: 30, cd: 1.9, radius: 215, stun: 1.35, knock: 210, bossStunMul: 0.25, chain: 3, chainGap: 0.22, lastStun: 1.6, lastDmgMul: 1.3, lastRadiusMul: 1.12 },
+  },
+  // ---- v2.8.1 비활성(데이터·초월·공격 로직 전부 보존) ----
+  // 프렌지의 '근접 단일' 역할은 결정타가, 워 크라이의 '원형 CC' 역할은 발 구르기가 이어받는다.
   frenzy: {
     id: 'frenzy',
     owner: 'barbarian',
+    enabled: false,
     name: '프렌지',
     kind: '근접',
     icon: 'slash',
@@ -327,6 +413,7 @@ export const WEAPONS = {
   warCry: {
     id: 'warCry',
     owner: 'barbarian',
+    enabled: false,
     name: '워 크라이',
     kind: '함성',
     icon: 'shout',
@@ -514,7 +601,9 @@ export const isWeaponEnabled = (id) => {
   const w = WEAPONS[id];
   if (!w) return false;
   if (!isHeroEnabled(w.owner)) return false;
-  return contentMode === 'all' ? true : w.enabled !== false;
+  // v2.8.1 — 비활성 무기(enabled:false)는 검증 모드(all)에서도 차단한다.
+  // contentMode 'all'은 "직업 5종까지 데이터를 본다"는 뜻이고, 무기 단위 차단 플래그는 모드와 무관하게 적용된다.
+  return w.enabled !== false;
 };
 /** 활성 직업의 무기 풀(신규 플레이에 등장하는 무기). 풀 구조는 v2.6과 같다. */
 export const weaponsFor = (heroId) => (isHeroEnabled(heroId) ? allWeaponsFor(heroId).filter((id) => isWeaponEnabled(id)) : []);

@@ -1,7 +1,7 @@
 // 디아블로 서바이버 — 게임 코어 (상태 · 스폰 · 전투 · 픽업 · 레벨업)
 import { HEROES, WEAPONS, PASSIVES, PASSIVE_IDS, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, heroById, isHeroEnabled, isWeaponEnabled, MAX_WEAPONS, DEFAULT_HERO_ID } from './data.js';
 import { Audio } from './audio.js';
-import { createWeapon, updateWeapon, weaponStats } from './weapons.js';
+import { createWeapon, updateWeapon, weaponStats, resetWeaponRuntime } from './weapons.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1224,7 +1224,11 @@ export class Game {
       if (e.dead) continue;
       if (dist2(x, y, e.x, e.y) < (radius + e.r) * (radius + e.r)) {
         this.damageEnemy(e, dmg, opts);
-        if (opts.stun) e.stun = Math.max(e.stun, opts.stun);
+        if (opts.stun) {
+          // bossStunMul — 보스에겐 기절을 짧게만 건다(기본 1 = 기존 동작 그대로)
+          const st = e.boss ? opts.stun * (opts.bossStunMul === undefined ? 1 : opts.bossStunMul) : opts.stun;
+          if (st > 0) e.stun = Math.max(e.stun, st);
+        }
         n++;
       }
     }
@@ -1422,6 +1426,27 @@ export class Game {
     return final;
   }
 
+  /**
+   * 처형(즉사) — 남은 체력이 이미 기준 이하인 '일반 몬스터'만 대상이다.
+   * 보스·정예는 어떤 경우에도 처형되지 않는다(체력 피해로만 처리).
+   * 피해량을 부풀리지 않기 위해 totalDamage에는 더하지 않고, 처치 기여도(src)만 남긴다.
+   */
+  executeEnemy(e, src, opts = {}) {
+    if (!e || e.dead || e.boss || e.elite) return false;
+    if (!(e.hp > 0)) return false;
+    if (src) {
+      if (!this.dmgBy[src]) this.dmgBy[src] = { dmg: 0, hits: 0, kills: 0 };
+      e.lastHitSrc = src;
+    }
+    e.hp = 0;
+    e.flash = 0.12;
+    this.effects.push({ type: 'executeBurst', x: e.x, y: e.y, t: 0, life: 0.42, color: opts.color || '#ffd6a0', radius: e.size });
+    this.texts.push({ x: e.x, y: e.y - e.size * 0.55, v: '처형', color: '#ffb070', crit: true, kind: 'crit', t: 0, life: 0.9, vy: -84 });
+    Audio.play('crit');
+    this.killEnemy(e);
+    return true;
+  }
+
   killEnemy(e) {
     if (e.dead) return;
     e.dead = true;
@@ -1599,6 +1624,35 @@ export class Game {
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
       pr.angle += (pr.spin || 0) * dt;
+      // 왕복(부메랑) — 나가고 돌아오며 '진행 방향별 대상 1회'씩 타격한다.
+      // 아마존 회전 표창 등 후속 왕복 무기도 이 경로를 그대로 공유한다(pr.return = {out, back, dmgMul}).
+      if (pr.return) {
+        if (!pr.returned) {
+          pr.returnT += dt;
+          if (pr.returnT >= (pr.return.out || 0.42)) {
+            pr.returned = true;
+            pr.returnT = 0;
+            pr.hits.clear(); // 복귀 구간에서 같은 대상을 한 번 더 맞을 수 있게
+            pr.pierce = pr.return.pierce === undefined ? pr.pierce0 : pr.return.pierce;
+            pr.life = Math.min(pr.life, pr.return.back || 0.5);
+            this.effects.push({ type: 'ring', x: pr.x, y: pr.y, t: 0, life: 0.22, color: pr.color, from: 4, to: 30 });
+          }
+        } else {
+          const p = this.player;
+          const sp = Math.hypot(pr.vx, pr.vy) || 1;
+          // 복귀는 매 프레임 시전자 쪽으로 방향을 잡는다(직선 복귀) — 되돌아오는 길에 있는 적을 그대로 벤다.
+          const tx = p.x;
+          const ty = p.y - 12;
+          const dx = tx - pr.x;
+          const dy = ty - pr.y;
+          const d = Math.hypot(dx, dy) || 1;
+          pr.vx = (dx / d) * sp;
+          pr.vy = (dy / d) * sp;
+          pr.angle = Math.atan2(pr.vy, pr.vx);
+          // 시전자에게 돌아오면 사라진다(복귀 비행 종료)
+          if (d < 30) pr.life = 0;
+        }
+      }
       if (pr.trail) {
         pr.trail.push({ x: pr.x, y: pr.y });
         if (pr.trail.length > 8) pr.trail.shift();
@@ -1620,7 +1674,8 @@ export class Game {
           const rr = e.r + pr.r;
           if (dist2(pr.x, pr.y, e.x, e.y) < rr * rr) {
             pr.hits.add(e.id);
-            const dmg = this.damageEnemy(e, pr.dmg, {
+            const dmgMul = pr.returned && pr.return ? (pr.return.dmgMul === undefined ? 1 : pr.return.dmgMul) : 1;
+            const dmg = this.damageEnemy(e, pr.dmg * dmgMul, {
               color: pr.color,
               critChance: pr.critChance,
               knock: pr.knock,
@@ -1692,6 +1747,10 @@ export class Game {
       color: '#ffd9a0',
       ...spec,
       src: spec.src || this.dmgSrc || null,
+      // 왕복형이 복귀 시 관통을 되돌리기 위해 발사 시점의 관통 수를 보존한다
+      pierce0: spec.pierce === undefined ? 1 : spec.pierce,
+      returnT: 0,
+      returned: false,
       trail: spec.trail === true ? [] : spec.trail || null,
       hits: new Set(),
     };
@@ -1752,6 +1811,41 @@ export class Game {
           }
           this.cam.shake = Math.min(18, this.cam.shake + 6);
           Audio.play('bolt');
+        } else if (tg.type === 'seismic') {
+          // 대지 강타 — 지면 폭발(적만 맞는다). 초월이면 폭발 지점에 잔류 균열을 남긴다.
+          this.areaDamage(tg.x, tg.y, tg.radius, tg.dmg, {
+            color: tg.color || '#c9965a',
+            critChance: 0.1,
+            knock: 26,
+            heavy: true,
+            src: tg.src || null,
+          });
+          this.effects.push({ type: 'quakeBurst', x: tg.x, y: tg.y, t: 0, life: 0.5, color: tg.color || '#c9965a', radius: tg.radius });
+          if (tg.crack) {
+            // 중첩/장판 수 제한 — 오래된 균열부터 정리한다(무한 누적 방지)
+            const maxCracks = tg.crack.max || 6;
+            let guard = 0;
+            while (this.hazards.filter((h) => h.kind === 'crack').length >= maxCracks && guard++ < 24) {
+              const idx = this.hazards.findIndex((h) => h.kind === 'crack');
+              if (idx < 0) break;
+              this.hazards.splice(idx, 1);
+            }
+            const tickEvery = 0.4;
+            this.addHazard({
+              kind: 'crack',
+              x: tg.x,
+              y: tg.y,
+              r: tg.radius * 0.82,
+              life: tg.crack.life || 1.8,
+              tickEvery,
+              tickDmg: (tg.crack.dps || 18) * tickEvery,
+              friendly: true, // 자기 피해 방지 — 플레이어는 균열에 다치지 않는다
+              color: tg.color || '#c9965a',
+              src: tg.src || null,
+            });
+          }
+          this.shake(4, 0.16);
+          Audio.play('quake');
         } else if (tg.type === 'bossZone' || tg.type === 'bossSlam') {
           // 보스 장판 / 착지 강타 — 전조 원이 다 차면 터지고 플레이어만 맞는다
           const isSlam = tg.type === 'bossSlam';
@@ -2148,7 +2242,8 @@ export class Game {
       if (w) {
         w.evo = true;
         w.lv = 5;
-        w.hitTimes.clear();
+        // 초월 시 무기 런타임 상태(연속 타격 기록·발 구르기 대기열 등)를 초기화한다
+        resetWeaponRuntime(w);
         Audio.play('evolve');
         this.shake(17, 0.65);
         this.toast(WEAPONS[w.id].evo.name, '무기 초월', WEAPONS[w.id].evo.color);
@@ -2296,6 +2391,10 @@ export class Game {
     this.bossRings.length = 0;
     this.telegraphs.length = 0;
     for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].bossId !== undefined) this.hazards.splice(i, 1);
+    // 대지 강타 초월이 남긴 잔류 균열도 이 판에서 함께 정리한다(사망·중도나가기 뒤 화면에 남지 않게)
+    for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].kind === 'crack') this.hazards.splice(i, 1);
+    // 무기 런타임 상태(발 구르기 연속 충격파 대기열 등)도 함께 정리 — 사망·중도나가기 뒤에 남지 않게
+    for (const w of this.wpns || []) resetWeaponRuntime(w);
     this.bossQueue.length = 0;
     this.nextBossNotice = null;
     this.bossSpawnDelay = 0;

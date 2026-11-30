@@ -1141,6 +1141,40 @@ export class Renderer {
       const kind = hz.kind || (hz.color.startsWith('#7b') ? 'poison' : 'fire');
       const ice = kind === 'ice';
       const poison = kind === 'poison';
+      if (kind === 'crack') {
+        // 갈라진 대지(초월) — 땅이 벌어진 어두운 틈과 그 안쪽에서 빛나는 열
+        ctx.save();
+        ctx.globalAlpha = 0.95 * Math.max(0, k);
+        for (let i = 0; i < 3; i++) {
+          const a0 = (i / 3) * Math.PI + hz.r * 0.017;
+          const len = hz.r * (0.72 + (i % 2) * 0.22);
+          const steps = 5;
+          ctx.beginPath();
+          for (let s = 0; s <= steps; s++) {
+            const t2 = s / steps;
+            const px = hz.x + Math.cos(a0) * len * (t2 - 0.5) * 2;
+            const py = hz.y + Math.sin(a0) * len * (t2 - 0.5) * 1.1 + Math.sin(s * 2.6 + i) * 5;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = 'rgba(24,15,8,0.9)';
+          ctx.lineWidth = 8;
+          ctx.stroke();
+          ctx.strokeStyle = hexA(hz.color || '#c9965a', 0.55 + Math.sin(hz.t * 6 + i) * 0.18);
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+        }
+        ctx.globalAlpha *= 0.5;
+        const cg = ctx.createRadialGradient(hz.x, hz.y, 2, hz.x, hz.y, hz.r);
+        cg.addColorStop(0, hexA(hz.color || '#c9965a', 0.35));
+        cg.addColorStop(1, 'rgba(60,30,10,0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.ellipse(hz.x, hz.y, hz.r, hz.r * 0.7, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
       ctx.save();
       ctx.globalAlpha = 0.9 * Math.max(0, k);
       const g = ctx.createRadialGradient(hz.x, hz.y, hz.r * 0.1, hz.x, hz.y, hz.r);
@@ -2259,6 +2293,8 @@ export class Renderer {
   drawEffects(ctx, game, view) {
     for (const e of game.effects) {
       if (e.x !== undefined && !this.inView(view, e.x, e.y, (e.radius || 200) + 80)) continue;
+      // 예약 효과(연속 강타) — delay 전에는 그리지 않는다
+      if (e.delay && e.t < e.delay) continue;
       const k = clamp(e.t / e.life, 0, 1);
       const fade = 1 - k;
       if (e.type === 'explosion') {
@@ -2417,6 +2453,189 @@ export class Renderer {
           ctx.lineWidth = Math.max(1, (e.width || 3) * 0.4 * fade);
           ctx.strokeStyle = 'rgba(255,255,255,' + 0.75 * fade + ')';
         }
+        ctx.restore();
+      } else if (e.type === 'hammerSlam') {
+        // 선조의 망치 — 두꺼운 호 + 착지 충격(일반 베기(slash)와 구분되는 '무거운' 강타)
+        const kk = clamp((e.t - (e.delay || 0)) / Math.max(0.001, e.life - (e.delay || 0)), 0, 1);
+        const f = 1 - kk;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const R = (e.radius || 150) * (0.72 + kk * 0.3);
+        const a0 = e.angle - e.arc / 2;
+        const a1 = e.angle + e.arc / 2;
+        // 안쪽 기운 — 채우지 않고 은은하게(흰색으로 뜨지 않게)
+        const gr = ctx.createRadialGradient(e.x, e.y, R * 0.25, e.x, e.y, R);
+        gr.addColorStop(0, hexA(e.color, 0));
+        gr.addColorStop(0.72, hexA(e.color, 0.18 * f));
+        gr.addColorStop(1, hexA(e.color, 0.04 * f));
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.arc(e.x, e.y, R, a0, a1);
+        ctx.closePath();
+        ctx.fill();
+        // 망치 머리 궤적 — 두꺼운 색 호
+        ctx.strokeStyle = hexA(e.color, 0.8 * f);
+        ctx.lineWidth = 13 * f + 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, R, a0, a1);
+        ctx.stroke();
+        // 그 안의 흰 심 — 앞전만 밝게
+        ctx.strokeStyle = `rgba(255,248,232,${0.55 * f * (0.5 + kk * 0.5)})`;
+        ctx.lineWidth = 2.6 * f + 1;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, R * 0.98, a0 + 0.06, a1 - 0.06);
+        ctx.stroke();
+        // 착지 지점 먼지·파편
+        for (let i = 0; i < 6; i++) {
+          const aa = a0 + 0.12 + (i / 5) * (e.arc - 0.24);
+          const rr = R * (0.93 + (i % 2) * 0.05);
+          ctx.fillStyle = `rgba(214,178,128,${0.5 * f})`;
+          ctx.beginPath();
+          ctx.ellipse(e.x + Math.cos(aa) * rr, e.y + Math.sin(aa) * rr * 0.7, 7 * (0.4 + kk), 4 * (0.4 + kk), aa, 0, TAU);
+          ctx.fill();
+        }
+        // 바깥 충격 테 — 강타가 지나간 자리
+        ctx.strokeStyle = hexA(e.color, 0.3 * f);
+        ctx.lineWidth = 2 * f + 1;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, R * 1.08, a0, a1);
+        ctx.stroke();
+        ctx.restore();
+      } else if (e.type === 'stompWave') {
+        // 발 구르기 — 지면을 따라 퍼지는 납작한 이중 파형 + 가장자리 먼지
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const kk = clamp(e.t / e.life, 0, 1);
+        const f = 1 - kk;
+        const rr = lerp(e.from || 14, e.to || 180, kk);
+        ctx.strokeStyle = hexA(e.color, 0.75 * f);
+        ctx.lineWidth = (e.last ? 7 : 5) * f + 1;
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, rr, rr * 0.5, 0, 0, TAU);
+        ctx.stroke();
+        ctx.strokeStyle = hexA(e.color, 0.35 * f);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, rr * 0.66, rr * 0.33, 0, 0, TAU);
+        ctx.stroke();
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * TAU + (e.x % 1);
+          ctx.fillStyle = `rgba(196,164,120,${0.45 * f})`;
+          ctx.beginPath();
+          ctx.ellipse(e.x + Math.cos(a) * rr, e.y + Math.sin(a) * rr * 0.5, 5 * (0.4 + kk), 3 * (0.4 + kk), a, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (e.type === 'quakeBurst') {
+        // 대지 강타 폭발 — 납작한 황토색 기둥과 파편(투사체 폭발과 다른 지면 느낌)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const kk = clamp(e.t / e.life, 0, 1);
+        const f = 1 - kk;
+        const R = (e.radius || 70) * (0.35 + kk * 0.85);
+        const gr = ctx.createRadialGradient(e.x, e.y, 2, e.x, e.y, R);
+        gr.addColorStop(0, `rgba(255,238,196,${0.75 * f})`);
+        gr.addColorStop(0.45, hexA(e.color || '#c9965a', 0.5 * f));
+        gr.addColorStop(1, 'rgba(90,56,24,0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, R, R * 0.62, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = `rgba(118,78,40,${0.7 * f})`;
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * TAU + 0.4;
+          const rr = R * (0.4 + (i % 3) * 0.22);
+          ctx.beginPath();
+          ctx.arc(e.x + Math.cos(a) * rr, e.y + Math.sin(a) * rr * 0.55, 3.4 * f + 1.4, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (e.type === 'quakeLine') {
+        // 대지 강타 예고 — 발밑에서 전방으로 갈라지는 귀열선
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const kk = clamp(e.t / e.life, 0, 1);
+        const f = 1 - kk;
+        ctx.strokeStyle = hexA(e.color || '#c9965a', 0.7 * f);
+        ctx.lineWidth = 3 * f + 1;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        const seg = 6;
+        for (let i = 1; i <= seg; i++) {
+          const t2 = i / seg;
+          const px = lerp(e.x, e.x2, t2);
+          const py = lerp(e.y, e.y2, t2);
+          const off = Math.sin(i * 2.3) * 9 * (1 - t2 * 0.4);
+          ctx.lineTo(px + Math.cos(e.angle + Math.PI / 2) * off, py + Math.sin(e.angle + Math.PI / 2) * off * 0.7);
+        }
+        ctx.stroke();
+        ctx.restore();
+      } else if (e.type === 'thrust') {
+        // 결정타 — 한 점으로 꿉는 얇은 일자 궤적과 끝점 충격
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const kk = clamp(e.t / e.life, 0, 1);
+        const f = 1 - kk;
+        const lg = ctx.createLinearGradient(e.x, e.y, e.x2, e.y2);
+        lg.addColorStop(0, hexA(e.color, 0.1 * f));
+        lg.addColorStop(0.45, hexA(e.color, 0.85 * f));
+        lg.addColorStop(1, `rgba(255,250,225,${0.95 * f})`);
+        ctx.strokeStyle = lg;
+        ctx.lineWidth = 11 * f + 2.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y - 6);
+        ctx.lineTo(e.x2, e.y2);
+        ctx.stroke();
+        // 중심의 흰 심 — 한 점으로 꿿히는 선
+        ctx.strokeStyle = `rgba(255,252,240,${0.9 * f})`;
+        ctx.lineWidth = 3 * f + 1;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y - 6);
+        ctx.lineTo(e.x2, e.y2);
+        ctx.stroke();
+        if (e.hit) {
+          ctx.fillStyle = `rgba(255,240,200,${0.85 * f})`;
+          ctx.beginPath();
+          ctx.arc(e.x2, e.y2, 12 * (0.4 + kk), 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (e.type === 'executeMark') {
+        // 결정타 처치 → 대기 초기화 표시 — 시전자 발밑의 얇은 금빛 고리
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const kk = clamp(e.t / e.life, 0, 1);
+        const f = 1 - kk;
+        ctx.strokeStyle = hexA(e.color, 0.8 * f);
+        ctx.lineWidth = 2.5 * f + 1;
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, (e.radius || 46) * (0.6 + kk * 0.7), (e.radius || 46) * (0.3 + kk * 0.35), 0, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      } else if (e.type === 'executeBurst') {
+        // 처형 — 세로로 내리꽃는 한 칼날과 붉은 섬광
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const kk = clamp(e.t / e.life, 0, 1);
+        const f = 1 - kk;
+        const R = (e.radius || 44) * (0.4 + kk * 0.9);
+        const gr = ctx.createRadialGradient(e.x, e.y - 10, 2, e.x, e.y - 10, R);
+        gr.addColorStop(0, `rgba(255,245,225,${0.9 * f})`);
+        gr.addColorStop(0.5, hexA(e.color || '#ffb070', 0.55 * f));
+        gr.addColorStop(1, 'rgba(120,20,10,0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y - 10, R, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255,250,235,${0.9 * f})`;
+        ctx.lineWidth = 4 * f + 1;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y - 10 - R * 1.4);
+        ctx.lineTo(e.x, e.y - 10 + R * 0.8);
+        ctx.stroke();
         ctx.restore();
       } else if (e.type === 'spark') {
         ctx.save();

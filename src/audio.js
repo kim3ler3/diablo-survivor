@@ -45,6 +45,8 @@ const SFX_CD = {
   die: 900,
   click: 40,
   warn: 900,
+  slam: 120,
+  quake: 130,
 };
 
 const lastPlay = new Map();
@@ -447,6 +449,62 @@ export const Audio = {
       o.start(t);
       o.stop(t + 0.2);
     });
+  },
+
+  // 금속 강타 — 낮게 까라앉는 사각파 + 짧은 금속 공명(선조의 망치·결정타)
+  _sfx_slam() {
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'square';
+    o.frequency.setValueAtTime(180, t);
+    o.frequency.exponentialRampToValueAtTime(46, t + 0.22);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(1600, t);
+    f.frequency.exponentialRampToValueAtTime(320, t + 0.2);
+    const g = this._env(t, 0.004, 0.03, 0.24, 0.26);
+    o.connect(f);
+    f.connect(g);
+    o.start(t);
+    o.stop(t + 0.32);
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.playbackRate.value = 1.1;
+    const nf = ctx.createBiquadFilter();
+    nf.type = 'bandpass';
+    nf.frequency.setValueAtTime(900, t);
+    nf.frequency.exponentialRampToValueAtTime(260, t + 0.18);
+    nf.Q.value = 1.1;
+    const ng = this._env(t, 0.003, 0.02, 0.16, 0.14);
+    src.connect(nf);
+    nf.connect(ng);
+    src.start(t);
+    src.stop(t + 0.22);
+  },
+
+  // 지면 진동 — 아주 낮은 사인 + 저역 노이즈(대지 강타·발 구르기)
+  _sfx_quake() {
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(72, t);
+    o.frequency.exponentialRampToValueAtTime(26, t + 0.42);
+    const g = this._env(t, 0.008, 0.05, 0.42, 0.28);
+    o.connect(g);
+    o.start(t);
+    o.stop(t + 0.52);
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.playbackRate.value = 0.55;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(420, t);
+    f.frequency.exponentialRampToValueAtTime(120, t + 0.35);
+    const ng = this._env(t, 0.006, 0.04, 0.3, 0.16);
+    src.connect(f);
+    f.connect(ng);
+    src.start(t);
+    src.stop(t + 0.4);
   },
 
   _sfx_freeze() {

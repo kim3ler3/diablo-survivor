@@ -180,14 +180,14 @@ await shot('home-390x844');
 const expected = {
   amazon: ['멀티플 샷', '라이트닝 퓨리', '가이드 애로우', '이몰레이션 애로우'],
   sorceress: ['프로즌 오브', '블리자드', '체인 라이트닝', '메테오'],
-  barbarian: ['휠윈드', '더블 스로우', '프렌지', '워 크라이'],
+  barbarian: ['휠윈드', '더블 스로우', '선조의 망치', '대지 강타', '결정타', '발 구르기'],
   paladin: ['블레시드 해머', '피스트 오브 더 헤븐스', '홀리 볼트', '홀리 쇼크'],
   necromancer: ['본 스피어', '포이즌 노바', '시체 폭발', '티스'],
 };
 const expectedEvo = {
   amazon: ['윈드포스 폭풍', '타이탄의 복수', '추적 폭풍', '불사조 화염폭풍'],
   sorceress: ['영원한 겨울', '절대영도', '폭풍의 군주', '탈 라샤의 분노'],
-  barbarian: ['불멸왕의 선풍', '군주의 투척', '광전사의 분노', '전투의 함성'],
+  barbarian: ['불멸왕의 선풍', '쌍둥이 회오리', '세 영웅의 심판', '갈라진 대지', '최후의 일격', '지진의 발'],
   paladin: ['천상의 심판', '천벌', '구원의 빛', '정의의 오라'],
   necromancer: ['뼈의 폭풍', '맹독의 바다', '죽음의 연쇄', '심연의 송곳니'],
 };
@@ -196,8 +196,8 @@ for (const [heroId, names] of Object.entries(expected)) {
   await sleep(120);
   const shown = await page.evaluate(() => [...document.querySelectorAll('#hero-detail .hd-skill b')].map((e) => e.textContent));
   const arsenal = await page.evaluate(() => [...document.querySelectorAll('#home-arsenal .arsenal-chip b')].map((e) => e.textContent));
-  check(`${heroId} 카드에 고유 스킬 4종 표시`, names.every((n) => shown.includes(n)) && shown.length === 4, shown.join(' · '));
-  check(`${heroId} 홈에 초월 진화 4종 안내`, expectedEvo[heroId].every((n) => arsenal.includes(n)) && arsenal.length === 4, arsenal.join(' · '));
+  check(`${heroId} 카드에 고유 스킬 ${names.length}종 표시`, names.every((n) => shown.includes(n)) && shown.length === names.length, shown.join(' · '));
+  check(`${heroId} 홈에 초월 진화 ${expectedEvo[heroId].length}종 안내`, expectedEvo[heroId].every((n) => arsenal.includes(n)) && arsenal.length === expectedEvo[heroId].length, arsenal.join(' · '));
 }
 await shot('home-select-necromancer');
 
@@ -399,7 +399,7 @@ const poolReport = await page.evaluate(() => {
 const OWNER = {
   amazon: ['multiShot', 'lightningFury', 'guidedArrow', 'immolationArrow'],
   sorceress: ['frozenOrb', 'blizzard', 'chainLightning', 'meteor'],
-  barbarian: ['whirlwind', 'doubleThrow', 'frenzy', 'warCry'],
+  barbarian: ['whirlwind', 'doubleThrow', 'hammerOfAncients', 'seismicSlam', 'decisiveStrike', 'groundStomp'],
   paladin: ['blessedHammer', 'fistOfHeavens', 'holyBolt', 'holyShock'],
   necromancer: ['boneSpear', 'poisonNova', 'corpseExplosion', 'teeth'],
 };
@@ -407,8 +407,8 @@ for (const [heroId, own] of Object.entries(OWNER)) {
   const rep = poolReport[heroId];
   const foreign = rep.ids.filter((id) => !own.includes(id));
   check(`${heroId} 카드에 타 직업 스킬 0건`, foreign.length === 0, foreign.join(','));
-  check(`${heroId} 고유 스킬 4종 모두 카드에 등장`, own.every((id) => rep.ids.includes(id)), rep.ids.join(','));
-  check(`${heroId} 초월 진화 4종 카드 등장`, own.every((id) => rep.evo.includes(id)), rep.evo.join(','));
+  check(`${heroId} 고유 스킬 ${own.length}종 모두 카드에 등장`, own.every((id) => rep.ids.includes(id)), rep.ids.join(','));
+  check(`${heroId} 초월 진화 ${own.length}종 카드 등장`, own.every((id) => rep.evo.includes(id)), rep.evo.join(','));
 }
 
 // ---------- 9. 20개 스킬 실제 발동·피해 ----------
