@@ -222,7 +222,11 @@ await page.evaluate(() => {
   const g = window.__ds.game;
   g.debug.god();
   g.player.xpNext = 1e9;
+  // 스폰·가시성만 보는 검사 — 무기를 잠시 비워 화력 상향(v2.6)의 영향을 없앤다
+  const wpns = g.wpns;
+  g.wpns = [];
   g.debug.step(8);
+  g.wpns = wpns;
 });
 const visAt05 = await page.evaluate(() => {
   const g = window.__ds.game;

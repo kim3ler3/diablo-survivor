@@ -221,7 +221,11 @@ await page.evaluate(() => {
   const g = window.__ds.game;
   g.debug.god();
   g.player.xpNext = 1e9;
+  // 스폰·가시성만 보는 검사이므로 무기를 잠시 비워 적이 죽어 사라지는 영향을 없앤다(v2.6 화력 상향 대응)
+  const wpns = g.wpns;
+  g.wpns = [];
   g.debug.step(8);
+  g.wpns = wpns;
 });
 const visAt05 = await page.evaluate(() => {
   const g = window.__ds.game;
@@ -905,6 +909,8 @@ const diffMul = await page.evaluate(() => {
     g.debug.god();
     g.player.xpNext = 1e9;
     g.enemies.length = 0;
+    // v2.6: 난이도 배율이 45초(체력·스폰)/30초(공격력)에 걸쳐 최대로 오르므로, 램프가 끝난 60초에서 비교한다
+    g.time = 60;
     const mob = g.spawnMob('fallen', { x: g.player.x + 200, y: g.player.y });
     g.bossIndex = 0;
     const boss = g.spawnBoss('andariel');
@@ -916,7 +922,7 @@ const diffMul = await page.evaluate(() => {
       mob: { hp: mob.hp, dmg: mob.dmg, gold: mob.gold },
       mobSpeedAvg: speedSum / 60,
       boss: { hp: boss.hp, dmg: boss.dmg, gold: boss.gold },
-      interval: g.mobSpawnInterval(30),
+      interval: g.mobSpawnInterval(60),
       snapshot: g.getSnapshot().difficulty,
     };
     g.enemies.length = 0;
@@ -925,14 +931,14 @@ const diffMul = await page.evaluate(() => {
   return out;
 });
 const near = (a, b, tol = 0.02) => Math.abs(a / b - 1) <= tol;
-check('쉬움 = 기존 밸런스 1.0배', near(diffMul.easy.mob.hp, 15) && near(diffMul.easy.mob.dmg, 6) && near(diffMul.easy.boss.hp, 2200) && diffMul.easy.id === 'easy', JSON.stringify(diffMul.easy));
-check('보통 적 체력 1.5배', near(diffMul.normal.mob.hp, diffMul.easy.mob.hp * 1.5) && near(diffMul.normal.boss.hp, diffMul.easy.boss.hp * 1.5), `${diffMul.easy.mob.hp}→${diffMul.normal.mob.hp} / 보스 ${diffMul.easy.boss.hp}→${diffMul.normal.boss.hp}`);
-check('보통 적·보스 공격력 1.3배', near(diffMul.normal.mob.dmg, diffMul.easy.mob.dmg * 1.3) && near(diffMul.normal.boss.dmg, diffMul.easy.boss.dmg * 1.3), `${diffMul.easy.mob.dmg}→${diffMul.normal.mob.dmg} / 보스 ${diffMul.easy.boss.dmg}→${diffMul.normal.boss.dmg}`);
-check('어려움 적 체력 2.4배', near(diffMul.hard.mob.hp, diffMul.easy.mob.hp * 2.4) && near(diffMul.hard.boss.hp, diffMul.easy.boss.hp * 2.4), `${diffMul.easy.mob.hp}→${diffMul.hard.mob.hp} / 보스 ${diffMul.easy.boss.hp}→${diffMul.hard.boss.hp}`);
-check('어려움 적·보스 공격력 1.7배', near(diffMul.hard.mob.dmg, diffMul.easy.mob.dmg * 1.7) && near(diffMul.hard.boss.dmg, diffMul.easy.boss.dmg * 1.7), `${diffMul.easy.mob.dmg}→${diffMul.hard.mob.dmg} / 보스 ${diffMul.easy.boss.dmg}→${diffMul.hard.boss.dmg}`);
-check('어려움 적 이속 1.15배', near(diffMul.hard.mobSpeedAvg, diffMul.easy.mobSpeedAvg * 1.15, 0.03), `${diffMul.easy.mobSpeedAvg.toFixed(1)}→${diffMul.hard.mobSpeedAvg.toFixed(1)}`);
-check('보통 스폰 밀도 1.25배(간격 ÷1.25)', near(diffMul.easy.interval / diffMul.normal.interval, 1.25, 0.01), `${diffMul.easy.interval.toFixed(3)}→${diffMul.normal.interval.toFixed(3)}s`);
-check('어려움 스폰 밀도 1.5배(간격 ÷1.5)', near(diffMul.easy.interval / diffMul.hard.interval, 1.5, 0.01), `${diffMul.easy.interval.toFixed(3)}→${diffMul.hard.interval.toFixed(3)}s`);
+check('쉬움 = 기존 밸런스 1.0배(60초 시점)', near(diffMul.easy.mob.hp, 15 * (1 + 60 / 95)) && near(diffMul.easy.mob.dmg, 6 * (1 + 60 / 320)) && near(diffMul.easy.boss.hp, 2200 * 1.35) && diffMul.easy.id === 'easy', JSON.stringify(diffMul.easy));
+check('보통 적 체력 1.95배', near(diffMul.normal.mob.hp, diffMul.easy.mob.hp * 1.95) && near(diffMul.normal.boss.hp, diffMul.easy.boss.hp * 1.95), `${diffMul.easy.mob.hp}→${diffMul.normal.mob.hp} / 보스 ${diffMul.easy.boss.hp}→${diffMul.normal.boss.hp}`);
+check('보통 적·보스 공격력 1.65배', near(diffMul.normal.mob.dmg, diffMul.easy.mob.dmg * 1.65) && near(diffMul.normal.boss.dmg, diffMul.easy.boss.dmg * 1.65), `${diffMul.easy.mob.dmg}→${diffMul.normal.mob.dmg} / 보스 ${diffMul.easy.boss.dmg}→${diffMul.normal.boss.dmg}`);
+check('어려움 적 체력 3.2배', near(diffMul.hard.mob.hp, diffMul.easy.mob.hp * 3.2) && near(diffMul.hard.boss.hp, diffMul.easy.boss.hp * 3.2), `${diffMul.easy.mob.hp}→${diffMul.hard.mob.hp} / 보스 ${diffMul.easy.boss.hp}→${diffMul.hard.boss.hp}`);
+check('어려움 적·보스 공격력 2.35배', near(diffMul.hard.mob.dmg, diffMul.easy.mob.dmg * 2.35) && near(diffMul.hard.boss.dmg, diffMul.easy.boss.dmg * 2.35), `${diffMul.easy.mob.dmg}→${diffMul.hard.mob.dmg} / 보스 ${diffMul.easy.boss.dmg}→${diffMul.hard.boss.dmg}`);
+check('어려움 적 이속 1.23배', near(diffMul.hard.mobSpeedAvg, diffMul.easy.mobSpeedAvg * 1.23, 0.03), `${diffMul.easy.mobSpeedAvg.toFixed(1)}→${diffMul.hard.mobSpeedAvg.toFixed(1)}`);
+check('보통 스폰 밀도 1.42배(간격 ÷1.42)', near(diffMul.easy.interval / diffMul.normal.interval, 1.42, 0.01), `${diffMul.easy.interval.toFixed(3)}→${diffMul.normal.interval.toFixed(3)}s`);
+check('어려움 스폰 밀도 1.78배(간격 ÷1.78)', near(diffMul.easy.interval / diffMul.hard.interval, 1.78, 0.01), `${diffMul.easy.interval.toFixed(3)}→${diffMul.hard.interval.toFixed(3)}s`);
 check('보통 금화 1.2배 · 어려움 1.5배', near(diffMul.normal.mob.gold, 1.2) && near(diffMul.hard.mob.gold, 1.5) && near(diffMul.hard.boss.gold, 60 * 1.5), `몹 ${diffMul.easy.mob.gold}/${diffMul.normal.mob.gold}/${diffMul.hard.mob.gold} · 보스 ${diffMul.easy.boss.gold}/${diffMul.hard.boss.gold}`);
 check('난이도가 스냅샷에 노출', diffMul.easy.snapshot === 'easy' && diffMul.normal.snapshot === 'normal' && diffMul.hard.snapshot === 'hard', JSON.stringify([diffMul.easy.snapshot, diffMul.normal.snapshot, diffMul.hard.snapshot]));
 

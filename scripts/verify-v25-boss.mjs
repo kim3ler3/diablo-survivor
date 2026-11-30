@@ -64,7 +64,7 @@ await js(() => localStorage.clear());
 await page.reload({ waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
 await sleep(250);
-check('버전 2.5.0', (await js(() => window.__ds.version)) === '2.5.0', await js(() => window.__ds.version));
+check('버전 2.6.0', (await js(() => window.__ds.version)) === '2.6.0', await js(() => window.__ds.version));
 
 // ---------- 테스트 도우미 ----------
 // 메인 rAF 루프의 실시간 진행을 멈춰 시뮬레이션 시간을 결정론적으로 만든다(렌더/HUD 갱신은 그대로)
@@ -137,7 +137,7 @@ let s1 = await snap();
 check('1 60초 보스 정상 등장', !!s1.boss && s1.boss.id === 'andariel' && s1.time >= 60 && s1.time < 61.6, `t=${s1.time} boss=${JSON.stringify(s1.boss)}`);
 check('1 보스 상태 = 등장(arriving)', s1.bossStatus === 'arriving' || s1.bossStatus === 'fighting', s1.bossStatus);
 check('1 보스 인덱스 진행 · 대기열 없음', s1.bossIndex === 1 && s1.bossQueue.length === 0, `index=${s1.bossIndex} queue=${JSON.stringify(s1.bossQueue)}`);
-check('1 체력 = 안다리엘 기본(2200)', s1.boss && s1.boss.maxHp === 2200, String(s1.boss && s1.boss.maxHp));
+check('1 체력 = 안다리엘 기본(2200 × v2.6 1.35 = 2970)', s1.boss && s1.boss.maxHp === 2970, String(s1.boss && s1.boss.maxHp));
 const alert1 = await js(() => {
   const g = window.__ds.game;
   return { alert: g.bossAlert ? { name: g.bossAlert.name, life: g.bossAlert.life } : null, banner: g.banner ? g.banner.text : null, rings: g.effects.filter((e) => e.type === 'shockRing').length };
@@ -189,7 +189,7 @@ check('4-UI 다음 보스 대기 안내 표시', d4.nextHidden === false && d4.n
 await step(3.2);
 const s4 = await snap();
 check('4 대기하던 120초 보스 등장', !!s4.boss && s4.boss.id === 'duriel' && s4.bossQueue.length === 0, `boss=${s4.boss && s4.boss.id} queue=${JSON.stringify(s4.bossQueue)}`);
-check('4 등장 순번은 원래 예정 인덱스(체력 1.06배)', s4.boss && Math.round(s4.boss.maxHp) === Math.round(2800 * 1.06), s4.boss && String(s4.boss.maxHp));
+check('4 등장 순번은 원래 예정 인덱스(체력 1.06배 × 1.35)', s4.boss && Math.round(s4.boss.maxHp) === Math.round(2800 * 1.06 * 1.35), s4.boss && String(s4.boss.maxHp));
 await sleep(200);
 const d4b = await domBoss();
 check('4-UI 대기 안내 사라지고 보스 바 표시', d4b.nextHidden === true && d4b.hidden === false && d4b.name === '듀리엘', JSON.stringify(d4b));

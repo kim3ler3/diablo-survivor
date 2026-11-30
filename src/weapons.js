@@ -469,6 +469,7 @@ export function updateWeapon(game, wpn, dt) {
           dmg: s.dmg,
           burn: s.burn,
           color: def.color,
+          src: game.dmgSrc || wpn.id,
         });
       }
       Audio.play('meteor');
@@ -547,6 +548,7 @@ export function updateWeapon(game, wpn, dt) {
           cross: Math.round(s.cross),
           crossDmg: s.dmg * s.crossDmg,
           color: def.color,
+          src: game.dmgSrc || wpn.id,
         });
       }
       Audio.play('bolt');

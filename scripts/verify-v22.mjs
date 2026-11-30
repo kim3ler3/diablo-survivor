@@ -313,13 +313,13 @@ check('영구 보너스 배율(공 ×2 · 방 피해 ×0.5 · 체 ×2)', Math.ab
 await js(() => window.__ds.ui.toHome());
 await startRun('amazon', 'forest', 'easy', false);
 const sb = await state();
-check('영구 강화가 시작 스탯에 반영', sb.perm.atk === 100 && sb.perm.def === 100 && sb.perm.hp === 100 && sb.maxHp === 200, `maxHp ${sb.maxHp} perm ${JSON.stringify(sb.perm)}`);
+check('영구 강화가 시작 스탯에 반영', sb.perm.atk === 100 && sb.perm.def === 100 && sb.perm.hp === 100 && sb.maxHp === 208, `maxHp ${sb.maxHp} perm ${JSON.stringify(sb.perm)}`);
 check('공격 배율 ×2 반영(dmgMult)', Math.abs(sb.dmgMult - 2) < 1e-6, `dmgMult ${sb.dmgMult}`);
 check('방어 배율 0.5 반영(defMul)', Math.abs(sb.defMul - 0.5) < 1e-6, `defMul ${sb.defMul}`);
 const taken = await js(() => window.__ds.game.debug.hurtTake(100));
 check('방어 100강 → 받는 피해 100 → 50', Math.abs(taken - 50) < 0.01, `taken ${taken}`);
 const hpAfter = (await state()).hp;
-check('체력 100강 → 최대 200', (await state()).maxHp === 200 && Math.abs(hpAfter - 150) <= 1, `hp ${hpAfter}`);
+check('체력 100강 → 최대 208 (v2.6 아마존 104)', (await state()).maxHp === 208 && Math.abs(hpAfter - 158) <= 1, `hp ${hpAfter}`);
 await js(() => {
   window.__ds.game.debug.god();
   window.__ds.game.player.hp = window.__ds.game.player.maxHp;
@@ -329,7 +329,7 @@ await js(() => {
 await js(() => window.__ds.ui.logout());
 await startRun('amazon', 'forest', 'easy');
 const sg = await state();
-check('게스트 대조군: 강화 0 · maxHp 100', sg.perm.atk === 0 && sg.maxHp === 100 && Math.abs(sg.dmgMult - 1) < 1e-6, JSON.stringify({ maxHp: sg.maxHp, dmgMult: sg.dmgMult }));
+check('게스트 대조군: 강화 0 · maxHp 104', sg.perm.atk === 0 && sg.maxHp === 104 && Math.abs(sg.dmgMult - 1) < 1e-6, JSON.stringify({ maxHp: sg.maxHp, dmgMult: sg.dmgMult }));
 await js(() => window.__ds.ui.login('hero1', '1234'));
 
 // ---------- 5. 체력바 (HUD + 발밑) ----------
@@ -714,7 +714,15 @@ const gemXp2 = await js(() => {
   const xpGain = target.xp;
   g.player.x = target.x;
   g.player.y = target.y;
+  // v2.6 화력 상향 대응: 이 스텝에서 적이 죽어 새 보석이 드롭되면 "5→4" 가정이 깨진다.
+  // 보석 획득만 보는 구간이므로 무기와 적을 잠시 비워 둔다.
+  const savedWpns = g.wpns;
+  const savedEnemies = g.enemies;
+  g.wpns = [];
+  g.enemies = [];
   g.debug.step(0.25);
+  g.wpns = savedWpns;
+  g.enemies = savedEnemies;
   return { xpGain, xp: g.player.xp, gems: g.pickups.filter((x) => x.type === 'gem').length, gemCount: g.gemCount };
 });
 check('연속플레이 7단계 — 2번째 판 경험치 획득', gemXp2.xp === gemXp2.xpGain, JSON.stringify(gemXp2));

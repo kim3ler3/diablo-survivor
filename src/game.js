@@ -103,6 +103,7 @@ export class Game {
     this.kills = 0;
     this.gold = 0;
     this.totalDamage = 0;
+    this.xpTotal = 0;
     this.spawnTimer = 0.4;
     this.eliteTimer = 24;
     this.bossIndex = 0;
@@ -139,6 +140,12 @@ export class Game {
     this.timeSlowed = 0;
     this.settled = false;
     this.runSettledInfo = null;
+    // v2.6 측정용 카운터 — 밸런스 판정에는 영향이 없고 누적만 한다(난수 호출 없음)
+    this.dmgBy = {};
+    this.hurtBy = {};
+    this.hurtEvents = 0;
+    this.lastHurt = null;
+    this.dmgSrc = null;
   }
 
   setViewport(w, h) {
@@ -314,7 +321,11 @@ export class Game {
     this.updatePlayer(dt);
     this.updateWaves(dt);
     this.updateBossQueue(dt);
-    for (const w of this.wpns) updateWeapon(this, w, dt);
+    for (const w of this.wpns) {
+      this.dmgSrc = w.id;
+      updateWeapon(this, w, dt);
+    }
+    this.dmgSrc = null;
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
     this.updateEnemyBullets(dt);
@@ -539,10 +550,11 @@ export class Game {
       for (let i = 0; i < batch; i++) this.spawnMob();
     }
 
-    // 엘리트 떼
+    // 엘리트 떼 — 난이도가 높을수록 더 자주 나온다
     this.eliteTimer -= dt;
     if (this.eliteTimer <= 0 && t > 20) {
-      this.eliteTimer = 26;
+      const D = this.difficulty || DIFFICULTIES[0];
+      this.eliteTimer = D.id === 'hard' ? 20 : D.id === 'normal' ? 23 : 26;
       const n = 2 + Math.floor(t / 70);
       for (let i = 0; i < n; i++) this.spawnMob(stage.elite, { elite: true });
       this.toast('정예 출현', '강력한 적이 다가온다', '#ff9f5c');
@@ -555,8 +567,11 @@ export class Game {
   // 난이도별 일반 몹 스폰 간격 — 보통 1.25배, 어려움 1.5배 밀도
   mobSpawnInterval(t = this.time) {
     const D = this.difficulty || DIFFICULTIES[0];
+    // 난이도 스폰 증가는 처음부터 전부 걸지 않고 45초에 걸쳐 올린다 — 초반 학살 방지(공정성)
+    const ramp = clamp(t / 45, 0, 1);
+    const spawnMul = 1 + (D.spawnMul - 1) * ramp;
     const areaMul = clamp(((this.viewW || this.w) * (this.viewH || this.h)) / (390 * 844), 1, 3.5);
-    return Math.max(0.1, (0.8 - t * 0.0032) / Math.sqrt(areaMul) / D.spawnMul);
+    return Math.max(0.1, (0.8 - t * 0.0032) / Math.sqrt(areaMul) / spawnMul);
   }
 
   // 줌아웃한 만큼 더 먼 곳에서 스폰한다 — 화면 사각형 테두리 바깥에서 등장해
@@ -599,7 +614,12 @@ export class Game {
     const def = MOBS[typeId] || MOBS.fallen;
     const D = this.difficulty || DIFFICULTIES[0];
     const pos = opts.x !== undefined ? { x: opts.x, y: opts.y } : this.spawnPosition(opts.elite ? 120 : 70);
-    const tMul = 1 + this.time / 95;
+    // 후반 압박 — 60초까지는 기존과 같고, 120초 이후부터 무리의 체력·공격력이 가파르게 오른다
+    const late = Math.min(1, Math.max(0, (this.time - 60) / 120));
+    const tMul = (1 + this.time / 95) * (1 + late * late * 1.5);
+    // 난이도 배율도 초반에는 단계적으로 — 체력 45초, 공격력 30초에 걸쳐 최대치
+    const rampS = clamp(this.time / 45, 0, 1);
+    const rampD = clamp(this.time / 30, 0, 1);
     const elite = !!opts.elite;
     const e = {
       id: ENTITY_ID++,
@@ -609,9 +629,9 @@ export class Game {
       y: pos.y,
       r: (def.size / 2) * (elite ? 1.55 : 1) * 0.72,
       size: def.size * (elite ? 1.55 : 1),
-      hp: def.hp * tMul * (elite ? 5.5 : 1) * D.hpMul,
+      hp: def.hp * tMul * (elite ? 5.5 : 1) * (1 + (D.hpMul - 1) * rampS),
       speed: def.speed * (elite ? 0.92 : 1) * rand(0.92, 1.06) * D.speedMul,
-      dmg: def.dmg * (elite ? 1.6 : 1) * (1 + this.time / 320) * D.dmgMul,
+      dmg: def.dmg * (elite ? 1.5 : 1) * (1 + this.time / 320 + late * late * 0.5) * (1 + (D.dmgMul - 1) * rampD),
       xp: def.xp * (elite ? 8 : 1),
       gold: def.gold * (elite ? 8 : 1) * D.goldMul,
       elite,
@@ -714,8 +734,8 @@ export class Game {
       y: pos.y,
       r: def.size * 0.34,
       size: def.size,
-      hp: def.hp * hpMul * D.hpMul,
-      maxHp: def.hp * hpMul * D.hpMul,
+      hp: def.hp * hpMul * D.hpMul * 1.35,
+      maxHp: def.hp * hpMul * D.hpMul * 1.35,
       speed: def.speed * D.speedMul,
       dmg: def.dmg * D.dmgMul,
       xp: def.xp,
@@ -780,7 +800,7 @@ export class Game {
         e.poisonTick = (e.poisonTick || 0) - dt;
         if (e.poisonTick <= 0) {
           e.poisonTick = 0.5;
-          this.damageEnemy(e, (e.poisonDps || 0) * 0.5, { color: '#8de08a', tag: 'dot' });
+          this.damageEnemy(e, (e.poisonDps || 0) * 0.5, { color: '#8de08a', tag: 'dot', src: e.poisonSrc || null });
           if (e.dead) continue;
         }
       }
@@ -1227,7 +1247,7 @@ export class Game {
   }
 
   addHazard(spec) {
-    const hz = { t: 0, tick: 0, ...spec };
+    const hz = { t: 0, tick: 0, src: this.dmgSrc || null, ...spec };
     this.hazards.push(hz);
     return hz;
   }
@@ -1354,6 +1374,13 @@ export class Game {
     const dir = opts.dir !== undefined ? opts.dir : Math.atan2(e.y - this.player.y, e.x - this.player.x);
     e.hitDir = dir;
     this.totalDamage += dealt;
+    const src = opts.src || this.dmgSrc;
+    if (src) {
+      const b = this.dmgBy[src] || (this.dmgBy[src] = { dmg: 0, hits: 0, kills: 0 });
+      b.dmg += dealt;
+      b.hits++;
+      e.lastHitSrc = src;
+    }
     if (opts.knock) e.knockX += Math.cos(e.angle || 0) * opts.knock;
     const color = crit ? '#ffe36b' : opts.color || '#fff1d6';
     this.spawnDamageText(e, final, opts, crit, color);
@@ -1394,6 +1421,7 @@ export class Game {
   killEnemy(e) {
     if (e.dead) return;
     e.dead = true;
+    if (e.lastHitSrc && this.dmgBy[e.lastHitSrc]) this.dmgBy[e.lastHitSrc].kills++;
     this.kills++;
     this.stats.killed++;
     this.gold += Math.round(e.gold);
@@ -1465,6 +1493,23 @@ export class Game {
     const taken = Math.max(1, dmg / (1 + this.perm.def * 0.01));
     p.lastTaken = taken;
     p.hp -= taken;
+    {
+      const kind = from
+        ? from.boss
+          ? 'bossContact'
+          : from.def
+            ? (from.elite ? 'eliteContact' : 'mobContact')
+            : from.ownerId !== undefined
+              ? 'bossProjectile'
+              : from.dps !== undefined
+                ? 'bossHazard'
+                : 'bossZone'
+        : 'other';
+      const id = from && from.def ? from.def.id : from && from.bossId ? from.bossId : null;
+      this.hurtBy[kind] = (this.hurtBy[kind] || 0) + 1;
+      this.hurtEvents++;
+      this.lastHurt = { kind, id, at: +this.time.toFixed(2), dmg: +taken.toFixed(1) };
+    }
     p.invuln = 0.55;
     p.hurtT = 0.6;
     this.shake(11, 0.4);
@@ -1541,6 +1586,7 @@ export class Game {
               slow: pr.slow,
               slowDur: pr.slowDur,
               blockable: false,
+              src: pr.src || null,
             });
           }
         }
@@ -1575,6 +1621,7 @@ export class Game {
               critChance: pr.critChance,
               knock: pr.knock,
               dir: Math.atan2(pr.vy, pr.vx),
+              src: pr.src || null,
             });
             if (pr.slow) {
               e.slow = Math.max(e.slow, pr.slow);
@@ -1588,6 +1635,7 @@ export class Game {
             if (pr.dot) {
               e.poisonDps = Math.max(e.poisonDps || 0, pr.dot);
               e.poisonT = Math.max(e.poisonT || 0, pr.dotDur || 2);
+              e.poisonSrc = pr.src || null;
             }
             if (pr.onHit) pr.onHit(this, e, pr);
             if (pr.pierce > 0) pr.pierce--;
@@ -1600,7 +1648,7 @@ export class Game {
       }
       if (hit || blocked || pr.life <= 0 || pr.x < 0 || pr.y < 0 || pr.x > WORLD.w || pr.y > WORLD.h) {
         if (pr.boom) {
-          this.explode(pr.x, pr.y, pr.boom.radius, pr.boom.dmg, pr.boom.color, pr.boom);
+          this.explode(pr.x, pr.y, pr.boom.radius, pr.boom.dmg, pr.boom.color, { ...pr.boom, src: pr.src || null });
         }
         if (hit && pr.shatter) {
           for (let k = 0; k < pr.shatter; k++) {
@@ -1618,6 +1666,7 @@ export class Game {
               color: pr.color,
               slow: 0.5,
               slowDur: 1.4,
+              src: pr.src || null,
             });
           }
         }
@@ -1638,6 +1687,7 @@ export class Game {
       spin: 0,
       color: '#ffd9a0',
       ...spec,
+      src: spec.src || this.dmgSrc || null,
       trail: spec.trail === true ? [] : spec.trail || null,
       hits: new Set(),
     };
@@ -1646,17 +1696,19 @@ export class Game {
   }
 
   explode(x, y, radius, dmg, color = '#ff9a4a', opts = {}) {
+    const src = opts.src || this.dmgSrc || null;
     for (const e of this.enemies) {
       if (e.dead) continue;
       if (dist2(x, y, e.x, e.y) < (radius + e.r) * (radius + e.r)) {
-        this.damageEnemy(e, dmg, { color, critChance: 0.12, knock: 40, heavy: true });
+        this.damageEnemy(e, dmg, { color, critChance: 0.12, knock: 40, heavy: true, src });
       }
     }
     this.effects.push({ type: 'explosion', x, y, t: 0, life: 0.55, color, radius });
     this.shake(9, 0.3);
     Audio.play('meteor');
     if (opts.burn) {
-      this.hazards.push({ x, y, r: radius * 0.9, t: 0, life: opts.burn, dps: dmg * 0.25, tick: 0, color });
+      // 플레이어가 남긴 불길 — 적만 태우고 시전자(영웅)는 다치지 않는다(v2.6 버그 수정)
+      this.hazards.push({ x, y, r: radius * 0.9, t: 0, life: opts.burn, dps: dmg * 0.25, tick: 0, color, src, friendly: true });
     }
   }
 
@@ -1670,11 +1722,11 @@ export class Game {
       if (tg.t >= tg.delay) {
         const p = this.player;
         if (tg.type === 'meteor') {
-          this.explode(tg.x, tg.y, tg.radius, tg.dmg, tg.color || '#ff8a45', { burn: tg.burn });
+          this.explode(tg.x, tg.y, tg.radius, tg.dmg, tg.color || '#ff8a45', { burn: tg.burn, src: tg.src || null });
         } else if (tg.type === 'fist') {
           // 피스트 오브 더 헤븐스 — 천상의 기둥 + 십자 성탄
           this.effects.push({ type: 'pillar', x: tg.x, y: tg.y, t: 0, life: 0.6, color: tg.color || '#fff0a8', radius: tg.radius });
-          this.areaDamage(tg.x, tg.y, tg.radius, tg.dmg, { color: tg.color || '#fff0a8', critChance: 0.1, knock: 34, heavy: true });
+          this.areaDamage(tg.x, tg.y, tg.radius, tg.dmg, { color: tg.color || '#fff0a8', critChance: 0.1, knock: 34, heavy: true, src: tg.src || null });
           const n = tg.cross || 4;
           for (let k = 0; k < n; k++) {
             const a = (k / n) * TAU + 0.42;
@@ -1691,6 +1743,7 @@ export class Game {
               angle: a,
               color: tg.color || '#fff0a8',
               blockable: false,
+              src: tg.src || null,
             });
           }
           this.cam.shake = Math.min(18, this.cam.shake + 6);
@@ -1760,7 +1813,7 @@ export class Game {
           for (const e of this.enemies) {
             if (e.dead) continue;
             if (dist2(hz.x, hz.y, e.x, e.y) < (hz.r + e.r) * (hz.r + e.r)) {
-              this.damageEnemy(e, dmg, { color: hz.color, tag: 'dot' });
+              this.damageEnemy(e, dmg, { color: hz.color, tag: 'dot', src: hz.src || null });
               if (hz.slow) {
                 e.slow = Math.max(e.slow, hz.slow);
                 e.slowT = Math.max(e.slowT, hz.slowDur || 1.2);
@@ -1926,6 +1979,7 @@ export class Game {
   addXp(n) {
     const p = this.player;
     p.xp += n;
+    this.xpTotal = (this.xpTotal || 0) + n;
     while (p.xp >= p.xpNext) {
       p.xp -= p.xpNext;
       p.level++;

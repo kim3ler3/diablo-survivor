@@ -63,7 +63,7 @@ await page.reload({ waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
 await sleep(300);
 
-check('버전 2.4 이후(데미지 표시 유지)', ['2.4.0', '2.5.0'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
+check('버전 2.4 이후(데미지 표시 유지)', ['2.4.0', '2.5.0', '2.6.0'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
 check('기본 표시 모드 = 간략(brief)', (await js(() => window.__ds.game.dmgMode)) === 'brief', await js(() => window.__ds.game.dmgMode));
 check('저장소 기본값 없음', (await js(() => localStorage.getItem('diablo-survivor-dmg-mode'))) === null);
 

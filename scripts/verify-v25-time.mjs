@@ -65,7 +65,7 @@ await js(() => localStorage.clear());
 await page.reload({ waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
 await sleep(250);
-check('버전 2.5.0', (await js(() => window.__ds.version)) === '2.5.0', await js(() => window.__ds.version));
+check('버전 2.6.0', (await js(() => window.__ds.version)) === '2.6.0', await js(() => window.__ds.version));
 const su = await js(() => window.__ds.ui.signup('timecheck1', '1234'));
 check('실측용 계정 생성', su.ok === true, JSON.stringify(su));
 await js(() => window.__ds.ui.toHome());
