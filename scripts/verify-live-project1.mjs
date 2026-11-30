@@ -105,7 +105,17 @@ async function runViewport({ label, w, h, mobile }) {
   }));
   check(`[${label}] 스테이지 선택 화면 — 3종`, !stageScreen.stageHidden && stageScreen.cards.length === 3, stageScreen.cards.join(','));
   await js(() => { document.querySelector('#stage-list .stage-card[data-stage="forest"]').click(); });
-  await sleep(2600);
+  await page.waitForFunction(() => window.__ds && window.__ds.game.time > 2, { timeout: 20000 });
+  await sleep(300);
+  // HUD 9칸을 실제로 채워 그려지는지 본다 — 무기 3 + 패시브 6
+  await js(() => {
+    const g = window.__ds.game;
+    const ds = window.__ds;
+    for (const id of ds.heroSkills(window.__ds.game.hero.id).map((w) => w.id).slice(0, 3)) g.debug.maxWeapon(id);
+    for (const p of ['attackPower', 'attackSpeed', 'moveSpeed', 'magnet', 'vitality', 'projectiles']) g.debug.givePassive(p, 1);
+    if (ds.ui.setSpeed) ds.ui.setSpeed(1);
+  });
+  await sleep(500);
 
   const battle = await js(() => {
     const g = window.__ds.game;
@@ -123,9 +133,9 @@ async function runViewport({ label, w, h, mobile }) {
       enemies: g.enemies.length, weapons: g.wpns.length,
     };
   });
-  check(`[${label}] 전투 진입 — 게임이 실제로 진행 중`, (battle.phase === 'playing' || battle.phase === 'levelup') && battle.time > 1, `${battle.phase} t=${battle.time}`);
+  check(`[${label}] 전투 진입 — 게임이 실제로 진행 중`, (battle.phase === 'playing' || battle.phase === 'levelup') && battle.time > 2, `${battle.phase} t=${battle.time}`);
   check(`[${label}] HUD 표시 — 스테이지·난이도·타이머`, battle.hudVisible && battle.stageName === '어둠의 숲' && battle.diffBadge === '쉬움', `${battle.stageName} · ${battle.diffBadge} · ${battle.timer}`);
-  check(`[${label}] HUD 슬롯 9칸(무기 3 + 패시브 6)`, battle.slots && battle.slots.count === 9 && battle.slots.max === 9 && battle.slots.items.length === 9, JSON.stringify({ count: battle.slots?.count, max: battle.slots?.max, items: battle.slots?.items?.length }));
+  check(`[${label}] HUD 슬롯 9칸(무기 3 + 패시브 6) — 실제로 그려짐`, battle.slots && battle.slots.count === 9 && battle.slots.max === 9 && battle.slots.items.length === 9 && battle.slots.weapons === 3 && battle.slots.passives === 6, JSON.stringify({ count: battle.slots?.count, max: battle.slots?.max, w: battle.slots?.weapons, p: battle.slots?.passives, items: battle.slots?.items?.length }));
   const p2 = await shot(page, `battle-${label}`);
 
   // ---------- 일시정지 · 피해표시 3모드 ----------
