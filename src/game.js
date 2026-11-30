@@ -22,6 +22,10 @@ let ENTITY_ID = 1;
 // v2.5 — 보스 공격 후 빈틈(recovery) 동안 받는 피해 배율
 const BOSS_RECOVER_VULN = 1.25;
 
+// v2.8.4 — 보스 CC(기절·빙결) 배율. 보스 패턴(전조→발동→빈틈)은 멈추지 않아야 하므로
+// 장판·투사체가 거는 빙결도 보스에게는 짧게만 건다(발 구르기 bossStunMul 0.25와 같은 기준).
+const BOSS_CC_MUL = 0.25;
+
 // '#rrggbb' → 'r,g,b' (캔버스 rgba() 문자열용)
 function hexRgb(hex) {
   const h = String(hex || '#ff8a5c').replace('#', '');
@@ -146,6 +150,8 @@ export class Game {
     this.hurtEvents = 0;
     this.lastHurt = null;
     this.dmgSrc = null;
+    // v2.8.4 — 파편 방출 식별자(같은 방출 1회당 대상 1타). 새 판에서 0부터 다시 센다.
+    this.shardEmitSeq = 0;
   }
 
   setViewport(w, h) {
@@ -1389,7 +1395,13 @@ export class Game {
       b.hits++;
       e.lastHitSrc = src;
     }
-    if (opts.knock) e.knockX += Math.cos(e.angle || 0) * opts.knock;
+    if (opts.knock) {
+      // v2.8.4 버그 수정 — 넉백은 '맞은 방향(dir)' 또는 '플레이어 반대 방향'으로 밀어야 한다.
+      // 이전에는 e.angle(적→플레이어)을 그대로 써서 넉백이 적을 플레이어 쪽으로 끌어당겼고,
+      // X축 성분만 더해서 세로 방향의 적은 전혀 밀리지 않았다.
+      e.knockX += Math.cos(dir) * opts.knock;
+      e.knockY += Math.sin(dir) * opts.knock;
+    }
     const color = crit ? '#ffe36b' : opts.color || '#fff1d6';
     this.spawnDamageText(e, final, opts, crit, color);
     // 피격 방향으로 튀는 파편
@@ -1574,6 +1586,9 @@ export class Game {
     const list = this.projectiles;
     for (let i = list.length - 1; i >= 0; i--) {
       const pr = list[i];
+      // v2.8.4 — 최종 보스 처치로 endRun → cleanupRunFx가 이 배열을 비우면 남은 인덱스가 undefined가 된다.
+      // (telegraphs · hazards 루프와 같은 방어)
+      if (!pr) continue;
       // 유도 화살 — 살아 있는 표적을 계속 쫓아 방향을 튼다
       if (pr.homing) {
         const target = pr.target && !pr.target.dead ? pr.target : this.nearestEnemy(pr.x, pr.y, 760, pr.hits);
@@ -1597,6 +1612,8 @@ export class Game {
         if (pr.emitT <= 0) {
           pr.emitT = pr.emit.every;
           const base = Math.atan2(pr.vy, pr.vx);
+          // v2.8.4 — 방출 1회에 고유 id를 붙인다(같은 방출의 파편이 한 대상을 1회만 때리게).
+          const emitId = (this.shardEmitSeq = (this.shardEmitSeq || 0) + 1);
           for (let k = 0; k < pr.emit.count; k++) {
             const side = k % 2 ? 1 : -1;
             const a = base + side * (Math.PI / 2) + (Math.random() - 0.5) * 0.5;
@@ -1615,6 +1632,7 @@ export class Game {
               slow: pr.slow,
               slowDur: pr.slowDur,
               blockable: false,
+              shardEmit: emitId,
               src: pr.src || null,
             });
           }
@@ -1673,7 +1691,16 @@ export class Game {
           if (e.dead || pr.hits.has(e.id)) continue;
           const rr = e.r + pr.r;
           if (dist2(pr.x, pr.y, e.x, e.y) < rr * rr) {
+            // v2.8.4 — 같은 방출에서 나온 파편은 한 대상을 1회만 때린다. 방출은 구체 중심에서
+            // 일어나므로 몸집 큰 보스 안에서는 파편 전부가 같은 프레임에 꽂혔다. 중복 파편은 피해 없이
+            // 그 자리에서 흡수한다(관통 소모 없음 · 살아 있는 파편 수가 늘지 않아 비용도 그대로).
+            // 판정은 충돌 분기 안에서만 한다 — 모든 적 × 모든 투사체마다 검사하면 비용이 커진다.
+            if (pr.shardEmit !== undefined && e.shardEmit === pr.shardEmit) {
+              hit = true;
+              break;
+            }
             pr.hits.add(e.id);
+            if (pr.shardEmit !== undefined) e.shardEmit = pr.shardEmit;
             const dmgMul = pr.returned && pr.return ? (pr.return.dmgMul === undefined ? 1 : pr.return.dmgMul) : 1;
             const dmg = this.damageEnemy(e, pr.dmg * dmgMul, {
               color: pr.color,
@@ -1689,7 +1716,10 @@ export class Game {
               e.slowT = Math.max(e.slowT, pr.slowDur || 1.5);
             }
             if (pr.freeze) {
-              e.stun = Math.max(e.stun, pr.freeze);
+              // v2.8.4 — 보스는 빙결도 짧게만(패턴 정지는 없음). 이전에는 보스에도 전체 빙결이 걸려
+              // 블리자드 초월 장판 안에서 보스가 사실상 영구 정지했다.
+              const fz = pr.freeze;
+              e.stun = Math.max(e.stun, e.boss ? fz * BOSS_CC_MUL : fz);
               e.slow = 1;
               e.slowT = Math.max(e.slowT, pr.freeze + 0.4);
             }
@@ -1933,7 +1963,10 @@ export class Game {
                 e.slow = Math.max(e.slow, hz.slow);
                 e.slowT = Math.max(e.slowT, hz.slowDur || 1.2);
               }
-              if (hz.freeze) e.stun = Math.max(e.stun, hz.freeze);
+              if (hz.freeze) {
+                // v2.8.4 — 장판 빙결도 보스에게는 짧게만(발 구르기 bossStunMul 0.25와 같은 기준)
+                e.stun = Math.max(e.stun, e.boss ? hz.freeze * BOSS_CC_MUL : hz.freeze);
+              }
             }
           }
         }
@@ -2454,14 +2487,11 @@ export class Game {
     this.eBullets.length = 0;
     this.bossRings.length = 0;
     this.telegraphs.length = 0;
-    for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].bossId !== undefined) this.hazards.splice(i, 1);
-    // 대지 강타 초월이 남긴 잔류 균열도 이 판에서 함께 정리한다(사망·중도나가기 뒤 화면에 남지 않게)
-    for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].kind === 'crack') this.hazards.splice(i, 1);
-    // 화살비가 남긴 낙하 장판도 같은 규칙으로 정리한다(사망·재시작·스테이지 변경 뒤 잔류 금지)
-    for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].kind === 'arrowfield') this.hazards.splice(i, 1);
-    // v2.8.3 — 파열의 잔류 서리·허드라 설치물과 그 화염탄도 이 판에서 함께 정리한다(잔류 0)
-    for (let i = this.hazards.length - 1; i >= 0; i--) if (this.hazards[i].kind === 'frost' || this.hazards[i].kind === 'hydra') this.hazards.splice(i, 1);
-    for (let i = this.projectiles.length - 1; i >= 0; i--) if (this.projectiles[i].kind === 'hydraShell' || this.projectiles[i].src === 'emberWyrm') this.projectiles.splice(i, 1);
+    // v2.8.4 — 플레이어가 만든 장판·투사체도 남김없이 정리한다.
+    // 이전에는 bossId 장판·crack·arrowfield·frost·hydra·hydraShell만 지워서 블리자드 얼음 장판·독 웅덩이·
+    // 불길 장판과 일반 투사체가 결과 화면 뒤에 그대로 남았다(종류별 목록을 관리하는 방식이라 누락이 생긴다).
+    this.hazards.length = 0;
+    this.projectiles.length = 0;
     // 무기 런타임 상태(발 구르기 연속 충격파 대기열 등)도 함께 정리 — 사망·중도나가기 뒤에 남지 않게
     for (const w of this.wpns || []) resetWeaponRuntime(w);
     this.bossQueue.length = 0;

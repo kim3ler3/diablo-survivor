@@ -103,6 +103,7 @@ export const activeHeroes = () => HEROES.filter((h) => isHeroEnabled(h.id));
 export const ACTIVE_HEROES = heroesWhereEnabled(HEROES);
 export const ACTIVE_HERO_IDS = ACTIVE_HEROES.map((h) => h.id);
 export const DEFAULT_HERO_ID = ACTIVE_HEROES.length ? ACTIVE_HEROES[0].id : HEROES[0].id;
+// (참고) 패시브 연결표는 아래 WEAPONS 정의 뒤 `passivePairs` 참고 — v2.8.4에서 3/3/3/3/3/3으로 정리했다.
 /** 비활성 직업이 선택·저장돼 있으면 활성 직업(첫 번째)으로 안전하게 바꾼다 */
 export const resolveHeroId = (id) => (isHeroEnabled(id) ? id : DEFAULT_HERO_ID);
 
