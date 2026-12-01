@@ -6,6 +6,20 @@ Vite + Vanilla JS + Canvas 2D + Web Audio API. 외부 음원·폰트 없이 합�
 > **v3.0.0-rc1은 로컬 후보 빌드다.** 이 저장소의 `dist/`는 로컬 운영 빌드이고, **원격 푸시·gh-pages 갱신·라이브 배포는 하지 않았다**(사용자 승인 전 금지).
 > 라이브(기존 v2.9.0 계열): https://kim3ler3.github.io/diablo-survivor/
 
+## PROJECT 3 PHASE C — 직업 캐릭터 6상태 애니메이션 (로컬)
+
+직업 3종(바바리안·아마존·소서리스)의 그래픽을 **PHASE B 「애쉬컷」 파이프라인**으로 다시 만들고, 렌더러에 상태 머신을 넣었다.
+
+- **걷기 4 → 8프레임**: 다리 자세가 실제로 바뀌는 8포즈 사이클(구 시트는 네 칸이 거의 같았다). 칸 256 유지·발끝/골반 앵커 공통.
+- **새 상태 4종**: 공격·시전(4) · 피격(2) · 사망(4) · 대기(2). 우선순위 `사망 > 피격 > 공격 > 이동 > 대기`.
+- **끊김 없는 전환**: 걷기 위상은 상태와 무관하게 계속 흐르고, 모든 시트가 같은 발끝·골반 앵커를 쓴다. 달리며 공격하면 3° 기울인다.
+- **공격 트리거는 직업 고유 무기만** — 레벨업으로 얻은 다른 무기는 캐릭터 모션을 흔들지 않는다.
+- **사망 연출**: 4프레임이 끝난 뒤 결과 화면이 뜬다(약 0.84초). 정산·기록은 즉시.
+- **WebP 상태 시트 + 유휴 로딩**: 15장 880KB(교체 전 983KB) — 프레임은 5배, 용량은 10% 감소. 걷기·대기만 먼저 받고 공격·피격·사망은 유휴 시간에.
+- **히트박스 불변**(`p.r=17`) · 밸런스·저장 스키마·도감/무기/보스 ID 무변경. 판정 원은 발 폭 안에 들어온다(실측 1.1~2.25배).
+- 검증: `node scripts/verify-project3-phase-c.mjs`(54체크) + 기존 10스위트 840체크 통과. **푸시·배포 없음.**
+- 규격·파이프라인: `docs/CHARACTER_ANIMATION.md` · 시각 자료: `/workspace/reports/diablo-survivor-project3-phase-c/`
+
 ## v3.0.0-rc1 (PROJECT 2 PHASE H) — 최종 통합 검증
 
 전투 수치·밸런스·콘텐츠는 **PHASE G와 같다**(바꾸지 않았다). 이번 단계는 검증과 정리다.
@@ -333,8 +347,10 @@ src/render.js         Canvas 2D 렌더러(줌 변환, 바닥 텍스처, 스프�
 src/audio.js          Web Audio BGM·효과음 합성
 src/data.js           영웅·직업별 스킬·패시브·몬스터·보스·스테이지 데이터
 src/icons.js          인라인 SVG 아이콘(스킬 20종)
+src/sprites.js        직업 상태 시트 규격(칸·앵커·fps) — PHASE C
 src/style.css         다크 판타지 UI
-public/assets/        PNG 일러스트 22장 + 5영웅 걷기 시트 5장(1024×256)
+public/assets/        PNG 일러스트 22장 + 5영웅 걷기 시트 5장(1024×256, 비활성 2직업용)
+public/assets/hero/   활성 3직업 상태 시트 15장(WebP) + 초상화 3장 — PHASE C
 scripts/verify-v21.mjs  v2.1 headless 검증(186개 체크 + 스크린샷)
 scripts/verify-v27.mjs  v2.7 활성 직업 3종·비활성 차단·초월 12종·저장 호환·재활성화 검증(96개 체크 + 4해상도 스크린샷)
 scripts/verify-v25-boss.mjs v2.5 보스 대기열·패턴·HUD 검증(83개 체크 + 스크린샷)
@@ -354,6 +370,8 @@ scripts/verify.mjs      v1.0 시절 검증(기록용, v2.0에서는 실패함)
 ## 검증
 
 ```bash
+node scripts/verify-project3-phase-c.mjs  # PROJECT 3 PHASE C — 직업 6상태·시트 규격·히트박스 정합(54체크)
+node scripts/shot-project3-phase-c.mjs    # PHASE C 상태별 스크린샷(390×844 + 확대 크롭 + PC)
 node scripts/verify-v285-balance.mjs # v2.8.5 PHASE D(18종 수치 계약 · 집계 100% · 초월>Lv5 · 1↔3배속 · 표본 판 · 측정 요약 임계값)
 node scripts/verify-v284-audit.mjs  # v2.8.4 감사(패시브 3/3/3/3/3/3 · 18종 버그 감사 · 카드 시뮬레이션)
 node scripts/verify-v28-base.mjs   # v2.8 기반 정리 검증(슬롯 3 · HUD 9칸 · enabled · 데이터 보존 · 4해상도 스크린샷, 103개 체크)

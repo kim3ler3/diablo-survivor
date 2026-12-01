@@ -6,6 +6,7 @@ import { FX, WEAPON_FX } from './fx.js';
 import { EnemyGrid, CandidatePool, byId } from './spatial.js';
 // PROJECT 2 PHASE B — 영구 강화 수치는 stats.js 한 곳에서만 정한다(계정 화면과 전투가 같은 곡선을 쓴다)
 import { statMul, damageTakenMul, damageReductionPct as defReductionPct, MAX_UPGRADE } from './stats.js';
+import { ATTACK_HOLD, DEATH_HOLD, WALK_PHASE_RATE, heroSheets } from './sprites.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -251,6 +252,9 @@ export class Game {
       walkPhase: 0,
       idleTime: 0,
       dustT: 0,
+      // PHASE C — 상태 애니메이션(공격/시전 · 피격 · 사망)
+      atkT: 0,
+      deathT: 0,
     };
     this.player = p;
     // 계정 영구 강화(공·방·체)를 시작 스탯에 반영
@@ -349,6 +353,10 @@ export class Game {
   updateAmbient(dt) {
     // 일시정지/카드 선택 중에도 배경 이펙트는 천천히
     this.updateShake(dt);
+    // PHASE C — 사망 연출은 결과 화면 뒤에서도 계속 진행된다(마지막 프레임에서 멈춤)
+    if (this.player && this.phase === 'dead') {
+      this.player.deathT = Math.min(DEATH_HOLD + 0.4, (this.player.deathT || 0) + dt);
+    }
     if (this.bossAlert) {
       this.bossAlert.t += dt;
       if (this.bossAlert.t >= this.bossAlert.life) this.bossAlert = null;
@@ -369,11 +377,14 @@ export class Game {
     this.updatePlayer(dt);
     this.updateWaves(dt);
     this.updateBossQueue(dt);
+    // PHASE C — 이번 프레임에 직업 고유 무기가 발동했는지(공격/시전 모션 트리거)
+    this.heroFired = false;
     for (const w of this.wpns) {
       this.dmgSrc = w.id;
       this.dmgEvo = !!w.evo;
       updateWeapon(this, w, dt);
     }
+    if (this.heroFired && this.hero) this.player.atkT = Math.max(this.player.atkT || 0, ATTACK_HOLD);
     this.dmgSrc = null;
     this.dmgEvo = false;
     this.updateEnemies(dt);
@@ -417,7 +428,7 @@ export class Game {
     p.moving = len > 0.08;
     // 걸음 위상 — 이동 중에만 진행(속도 버프만큼 빨라진다), 멈추면 대기 시간 누적
     if (p.moving) {
-      p.walkPhase = (p.walkPhase || 0) + dt * 9 * (p.speedMul || 1);
+      p.walkPhase = (p.walkPhase || 0) + dt * WALK_PHASE_RATE * (p.speedMul || 1);
       p.idleTime = 0;
     } else {
       p.idleTime = (p.idleTime || 0) + dt;
@@ -446,6 +457,8 @@ export class Game {
     p.invuln = Math.max(0, p.invuln - dt);
     p.hurtT = Math.max(0, p.hurtT - dt);
     p.healFlash = Math.max(0, p.healFlash - dt);
+    // PHASE C — 공격/시전 모션 타이머
+    if (p.atkT > 0) p.atkT = Math.max(0, p.atkT - dt);
     // 보스 냉기 파동에 맞으면 잠시 느려진다
     if (p.slowAuraT > 0) {
       p.slowAuraT = Math.max(0, p.slowAuraT - dt);
@@ -3024,7 +3037,11 @@ export class Game {
         moving: !!p.moving,
         facing: p.facing,
         walkPhase: +(p.walkPhase || 0).toFixed(2),
-        walkFrame: Math.floor(((p.walkPhase || 0) % 4 + 4) % 4),
+        // 걷기 프레임 수는 직업 시트에 따른다(활성 3직업 8칸, 비활성 레거시 4칸)
+      walkFrame: (() => {
+        const n = (this.hero && heroSheets(this.hero.id) ? heroSheets(this.hero.id).walk.n : 4) || 4;
+        return Math.floor((((p.walkPhase || 0) % n) + n) % n);
+      })(),
         idleTime: +(p.idleTime || 0).toFixed(2),
       },
       stage: this.stage?.id,

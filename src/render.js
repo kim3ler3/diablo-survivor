@@ -2,6 +2,7 @@
 import { HEROES, WEAPONS, MOBS, BOSSES, WORLD } from './data.js';
 import { weaponStats, orbitLayout } from './weapons.js';
 import { FX, WEAPON_FX, ALLY_STYLE, ENEMY_STYLE, STATUS_FX, EVO_LAYER } from './fx.js';
+import { SPRITE_BODY, SPRITE_DRAW_H, SHEET_FPS, heroSheets, frameRect, ATTACK_HOLD, HIT_HOLD } from './sprites.js';
 
 const TAU = Math.PI * 2;
 // import.meta.env 는 Vite 빌드에서만 채워진다 — Node 검증 스크립트에서도 모듈을 읽을 수 있게 가드한다
@@ -12,7 +13,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const IMAGES = new Map();
 const GLOWS = new Map();
 
-// 걷기 시트 프레임 규격(assets/hero-{id}-walk.png = 1024×256, 256×256 4칸)
+// 레거시 걷기 시트 규격(비활성 직업 paladin·necromancer 전용 — assets/hero-{id}-walk.png = 1024×256, 256×256 4칸)
+// PHASE C부터 활성 3직업은 상태별 WebP 시트(src/sprites.js)를 쓰고, 이 경로는 재활성화 대비 폴백으로만 남긴다.
 const WALK_FRAME = 256;
 const WALK_FRAMES = 4;
 // 정지(대기) 자세로 쓰는 칸 — 두 발을 모으고 선 전신 프레임(0부터 세어 2번째 칸)
@@ -21,6 +23,8 @@ const WALK_IDLE_FRAME = 1;
 const WALK_BODY_TOP = 20;
 const WALK_BODY_BOTTOM = 244;
 const WALK_BODY_H = WALK_BODY_BOTTOM - WALK_BODY_TOP;
+// 피격 상태로 보여 주는 시간(초) — hurtT는 0.6에서 시작해 줄어든다
+const HURT_TOTAL = 0.6;
 
 // 결정론적 2D 해시 — 화면 밖 좌표를 매번 새로 만들지 않고 그리드 셀에서 소품 위치를 정한다
 function hash2(x, y, seed) {
@@ -83,6 +87,8 @@ export class Renderer {
     this.stageKey = null;
     this.imgMap = {};
     this.spriteCache = new Map();
+    // 상태 시트는 프레임이 많아(직업당 20장) 캐시가 커진다 — 상한을 두고 오래된 것부터 버린다
+    this.spriteCacheMax = 48;
     this.propCache = new Map();
     this.walkSheets = 0;
     // v2.8.6 PHASE E — 연출 진단/기하 기록(검증용). 기본은 꺼져 있어 런타임 비용이 없다.
@@ -106,10 +112,26 @@ export class Renderer {
   }
 
   async preload(onProgress) {
-    const walkList = HEROES.map((h) => h.walkImg || `assets/hero-${h.id}-walk.png`);
+    // PHASE C — 활성 직업은 상태별 시트(걷기·대기 우선, 공격·피격·사망은 뒤이어 비동기),
+    //           비활성 직업은 레거시 4프레임 걷기 시트를 그대로 쓴다.
+    const walkList = [];
+    const primary = [];
+    const extra = [];
+    for (const h of HEROES) {
+      const bag = heroSheets(h.id);
+      if (bag) {
+        primary.push(bag.walk.src, bag.idle.src);
+        extra.push(bag.attack.src, bag.hit.src, bag.death.src);
+        walkList.push(bag.walk.src);
+      } else {
+        const src = h.walkImg || `assets/hero-${h.id}-walk.png`;
+        primary.push(src);
+        walkList.push(src);
+      }
+    }
     const list = [
       ...HEROES.map((h) => h.img),
-      ...walkList,
+      ...primary,
       ...Object.values(MOBS).map((m) => m.img),
       ...Object.values(BOSSES).map((m) => m.img),
     ];
@@ -122,9 +144,22 @@ export class Renderer {
         onProgress?.(done / list.length);
       })
     );
-    // 5영웅 걷기 시트 로드 수(검증·디버그용)
     this.walkSheets = walkList.filter((src) => this.imgMap[src]).length;
+    // 공격·피격·사망 시트 — 첫 화면을 막지 않도록 다음 틱에 이어 받는다(없으면 걷기/대기로 자연 폴백)
+    this.extraSheets = extra;
+    const idleCb = () => {
+      this.extraSheets.forEach((src) => {
+        if (!this.imgMap[src]) loadImage(src).then((img) => { this.imgMap[src] = img; });
+      });
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(idleCb, { timeout: 1200 });
+    else setTimeout(idleCb, 60);
     return list.length;
+  }
+
+  /** 상태별 시트가 모두 로드됐는지(검증·디버그용) */
+  sheetLoaded(src) {
+    return !!this.imgMap[src];
   }
 
   /**
@@ -141,6 +176,15 @@ export class Renderer {
     return g;
   }
 
+  /** 스프라이트 캐시 상한 — 넘으면 가장 먼저 넣은 항목부터 버린다(모바일 캔버스 메모리 보호) */
+  cacheSprite(key, sp) {
+    if (this.spriteCache.size >= this.spriteCacheMax) {
+      const oldest = this.spriteCache.keys().next().value;
+      if (oldest !== undefined && oldest !== key) this.spriteCache.delete(oldest);
+    }
+    this.spriteCache.set(key, sp);
+  }
+
   getImg(src) {
     return this.imgMap[src] || null;
   }
@@ -149,7 +193,32 @@ export class Renderer {
     return hero.walkImg || `assets/hero-${hero.id}-walk.png`;
   }
 
-  // 걷기 시트의 한 칸(256×256)을 장치 픽셀로 잘라 캐시한다 — 4프레임 순환 시 재샘플링 비용 0
+  // 상태별 시트의 한 칸을 장치 픽셀 크기로 잘라 캐시한다 — 프레임이 바뀌어도 재샘플링 비용 0
+  getSheetSprite(sheet, frame, bodyH) {
+    const img = this.imgMap[sheet.src];
+    if (!img) return null;
+    const q = Math.max(12, Math.round(bodyH / 4) * 4);
+    const f = ((frame % sheet.n) + sheet.n) % sheet.n;
+    const key = 'sheet|' + sheet.src + '|' + f + '|' + q + '|' + this.dpr;
+    let sp = this.spriteCache.get(key);
+    if (sp !== undefined) return sp;
+    const s = q / SPRITE_BODY; // 시트 단위 → 화면 단위(몸높이 224 기준)
+    const wCss = sheet.cw * s;
+    const hCss = sheet.ch * s;
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(wCss * this.dpr));
+    c.height = Math.max(1, Math.round(hCss * this.dpr));
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    const r = frameRect(sheet, f);
+    g.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+    sp = { c, w: wCss, h: hCss, ax: sheet.ax * s, foot: sheet.foot * s };
+    this.cacheSprite(key, sp);
+    return sp;
+  }
+
+  // 레거시 걷기 시트의 한 칸(256×256)을 장치 픽셀로 잘라 캐시한다 — 4프레임 순환 시 재샘플링 비용 0
   getWalkSprite(src, frame, bodyH) {
     const img = this.imgMap[src];
     if (!img) return null;
@@ -2924,16 +2993,143 @@ export class Renderer {
     }
   }
 
+  /**
+   * 플레이어 애니메이션 상태 — 우선순위: 사망 > 피격 > 공격/시전 > 이동 > 대기.
+   *
+   * 자동 공격 게임이라 '이동'과 '공격'이 동시에 성립한다. 상·하체 분리 합성은 무기 궤적이
+   * 낮게 지나가는 프레임(바바리안 강타·아마존 사격)에서 무기를 잘라 먹어 오히려 어색해지므로,
+   *   · 상태는 위 우선순위로 하나만 그린다(겹쳐 그리지 않는다)
+   *   · 걷기 위상(p.walkPhase)은 상태와 무관하게 계속 흐른다 → 공격이 끝나면 다리 자세가 이어져 끊기지 않는다
+   *   · 모든 상태가 같은 골반 앵커(ax)·발끝(foot)을 공유한다 → 상태가 바뀌어도 캐릭터가 튀지 않는다
+   *   · 달리며 공격할 때는 진행 방향으로 3° 기울여 '달리며 휘두르는' 인상을 준다
+   * 라는 규칙으로 정리했다.
+   */
+  heroAnimState(p) {
+    if ((p.deathT || 0) > 0 || p.hp <= 0) return 'death';
+    if (p.hurtT > HURT_TOTAL - HIT_HOLD) return 'hit';
+    if ((p.atkT || 0) > 0) return 'attack';
+    if (p.moving) return 'walk';
+    return 'idle';
+  }
+
+  /** 상태 안에서의 프레임 — 걷기는 위상, 나머지는 상태 경과 시간으로 고른다 */
+  heroAnimFrame(sheet, p, state) {
+    if (state === 'walk') {
+      const w = Math.floor(p.walkPhase || 0);
+      return ((w % sheet.n) + sheet.n) % sheet.n;
+    }
+    const fps = SHEET_FPS[state] || 8;
+    let t = 0;
+    if (state === 'death') t = p.deathT || 0;
+    else if (state === 'hit') t = HURT_TOTAL - p.hurtT;
+    else if (state === 'attack') t = ATTACK_HOLD - (p.atkT || 0);
+    else t = p.idleTime || 0;
+    const k = Math.floor(t * fps);
+    // 공격·피격·사망은 마지막 프레임에서 멈춘다(순환하지 않는다)
+    if (state === 'attack' || state === 'hit' || state === 'death') return Math.max(0, Math.min(sheet.n - 1, k));
+    return ((k % sheet.n) + sheet.n) % sheet.n;
+  }
+
+  /** 상태 시트 중 실제로 로드된 것 — 없으면 걷기 → 대기 순으로 자연 폴백 */
+  pickSheet(bag, state) {
+    const order = [state, state === 'death' ? 'hit' : null, 'walk', 'idle'].filter(Boolean);
+    for (const k of order) {
+      const sh = bag[k];
+      if (sh && this.imgMap[sh.src]) return { state: k, sheet: sh };
+    }
+    return null;
+  }
+
+  /** 직업 캐릭터 그리기 — 상태 시트(활성 3직업) 또는 레거시 4프레임 걷기(비활성 직업) */
+  drawHeroSprite(ctx, p, hero) {
+    const breathe = p.moving ? 0 : Math.sin((p.idleTime || 0) * 3);
+    const stride = p.moving ? Math.abs(Math.sin(p.walkPhase * Math.PI * 0.5)) : 0;
+    const bob = p.moving ? -stride * 2.4 : breathe * 0.9;
+    const state0 = this.heroAnimState(p);
+    // 피격 직후엔 피격 자세를 보여 주고, 그 뒤에 무적 깜빡임을 켠다(자세가 가려지지 않게)
+    const hurtElapsed = HURT_TOTAL - p.hurtT;
+    const blink = p.invuln > 0 && p.hurtT > 0 && hurtElapsed > HIT_HOLD && Math.floor(this.t * 26) % 2 === 0;
+    if (blink) return;
+    this.lastPlayerState = state0;
+    const bag = heroSheets(hero.id);
+    const pick = bag && this.pickSheet(bag, state0);
+    const fx = p.facing < 0 ? -1 : 1;
+    if (pick) {
+      const { state, sheet } = pick;
+      const frame = this.heroAnimFrame(sheet, p, state);
+      const sprite = this.getSheetSprite(sheet, frame, SPRITE_DRAW_H);
+      if (sprite) {
+        this.lastPlayerMode = state;
+        this.lastWalkFrame = frame;
+        this.lastSheet = { src: sheet.src, state, frame, n: sheet.n, w: sprite.w, h: sprite.h };
+        if (state === 'idle') {
+          this.lastBreath = breathe;
+          // 검증용 — 대기 스프라이트의 실체(전신 여부·발끝 기준)를 들여다볼 수 있게 캔버스까지 노출
+          this.lastIdleSheet = { src: sheet.src, frame, w: sprite.w, h: sprite.h, footY: sprite.foot, c: sprite.c };
+        }
+        ctx.save();
+        ctx.translate(p.x, p.y + 8 + bob);
+        if (state === 'attack' && p.moving) ctx.rotate(fx * 0.05);
+        ctx.scale(fx, state === 'idle' ? 1 + breathe * 0.014 : 1);
+        ctx.drawImage(sprite.c, -sprite.ax, -sprite.foot, sprite.w, sprite.h);
+        ctx.restore();
+        return;
+      }
+    }
+    // ---- 레거시: 비활성 직업(팔라딘·네크로맨서) 4프레임 걷기 시트 ----
+    const walkImg = this.getImg(this.walkSrc(hero));
+    if (p.moving && walkImg) {
+      const frame = Math.floor(((p.walkPhase % WALK_FRAMES) + WALK_FRAMES) % WALK_FRAMES);
+      this.lastPlayerMode = 'walk';
+      this.lastWalkFrame = frame;
+      const sprite = this.getWalkSprite(this.walkSrc(hero), frame, 124);
+      if (sprite) {
+        ctx.save();
+        ctx.translate(p.x, p.y + 8 + bob);
+        ctx.scale(fx, 1);
+        ctx.drawImage(sprite.c, -sprite.cx, -sprite.footY, sprite.w, sprite.h);
+        ctx.restore();
+      }
+      return;
+    }
+    if (walkImg) {
+      this.lastPlayerMode = 'idle-walk';
+      this.lastWalkFrame = WALK_IDLE_FRAME;
+      this.lastBreath = breathe;
+      const sprite = this.getWalkSprite(this.walkSrc(hero), WALK_IDLE_FRAME, 124);
+      if (sprite) {
+        this.lastIdleSheet = { src: this.walkSrc(hero), frame: WALK_IDLE_FRAME, w: sprite.w, h: sprite.h, footY: sprite.footY };
+        ctx.save();
+        ctx.translate(p.x, p.y + 8 + bob);
+        ctx.scale(fx, 1 + breathe * 0.014);
+        ctx.drawImage(sprite.c, -sprite.cx, -sprite.footY, sprite.w, sprite.h);
+        ctx.restore();
+      }
+      return;
+    }
+    const img = this.getImg(hero.img);
+    if (img) {
+      this.lastPlayerMode = 'idle';
+      this.lastBreath = breathe;
+      const sprite = this.getSprite(hero.img, 92);
+      ctx.save();
+      ctx.translate(p.x, p.y + 8 + bob);
+      ctx.scale(fx, 1 + breathe * 0.014);
+      if (sprite) ctx.drawImage(sprite.c, -sprite.w * 0.45, -sprite.h, sprite.w, sprite.h);
+      ctx.restore();
+      return;
+    }
+    ctx.fillStyle = hero.aura;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 10, 16, 0, TAU);
+    ctx.fill();
+  }
+
   drawPlayer(ctx, game) {
     const p = game.player;
     const hero = game.hero;
-    const img = this.getImg(hero.img);
-    const walkImg = this.getImg(this.walkSrc(hero));
-    const size = 92; // 정지 포트레이트 기준 높이(기존과 동일)
-    const walkBodyH = 124; // 전신 걷기 스프라이트의 몸 높이 — 머리 크기가 포트레이트와 이어지게
     const stride = p.moving ? Math.abs(Math.sin(p.walkPhase * Math.PI * 0.5)) : 0;
     const breathe = p.moving ? 0 : Math.sin((p.idleTime || 0) * 3);
-    const bob = p.moving ? -stride * 2.4 : breathe * 0.9;
     // 오라 + 횃불빛
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -2959,52 +3155,7 @@ export class Renderer {
       }
       ctx.restore();
     }
-    const blink = p.invuln > 0 && p.hurtT > 0 && Math.floor(this.t * 26) % 2 === 0;
-    if (p.moving && walkImg && !blink) {
-      // 4프레임 순환 — 걸음 진행도(walkPhase)에 맞춰 다리 자세가 바뀐다
-      const frame = Math.floor(((p.walkPhase % WALK_FRAMES) + WALK_FRAMES) % WALK_FRAMES);
-      this.lastPlayerMode = 'walk';
-      this.lastWalkFrame = frame;
-      const sprite = this.getWalkSprite(this.walkSrc(hero), frame, walkBodyH);
-      if (sprite) {
-        ctx.save();
-        ctx.translate(p.x, p.y + 8 + bob);
-        ctx.scale(p.facing < 0 ? -1 : 1, 1);
-        ctx.drawImage(sprite.c, -sprite.cx, -sprite.footY, sprite.w, sprite.h);
-        ctx.restore();
-      }
-    } else if (walkImg && !blink) {
-      // 걷다 멈춰도 전신 비율과 다리가 그대로 이어지도록 차렷 프레임으로 대기한다
-      this.lastPlayerMode = 'idle-walk';
-      this.lastWalkFrame = WALK_IDLE_FRAME;
-      this.lastBreath = breathe;
-      const sprite = this.getWalkSprite(this.walkSrc(hero), WALK_IDLE_FRAME, walkBodyH);
-      if (sprite) {
-        this.lastIdleSheet = { src: this.walkSrc(hero), frame: WALK_IDLE_FRAME, w: sprite.w, h: sprite.h, footY: sprite.footY };
-        ctx.save();
-        ctx.translate(p.x, p.y + 8 + bob);
-        // 숨쉬기 — 정지 중 아주 미세하게 부푼다(좌우 반전은 이동 때와 동일)
-        ctx.scale(p.facing < 0 ? -1 : 1, 1 + breathe * 0.014);
-        ctx.drawImage(sprite.c, -sprite.cx, -sprite.footY, sprite.w, sprite.h);
-        ctx.restore();
-      }
-    } else if (img && !blink) {
-      // 걷기 시트가 아직 로드되지 않았을 때만 기존 상반신 포트레이트로 폴백
-      this.lastPlayerMode = 'idle';
-      this.lastBreath = breathe;
-      const sprite = this.getSprite(hero.img, size);
-      ctx.save();
-      ctx.translate(p.x, p.y + 8 + bob);
-      // 숨쉬기 — 정지 중 아주 미세하게 부푼다
-      ctx.scale(p.facing < 0 ? -1 : 1, 1 + breathe * 0.014);
-      if (sprite) ctx.drawImage(sprite.c, -sprite.w * 0.45, -sprite.h, sprite.w, sprite.h);
-      ctx.restore();
-    } else if (!img) {
-      ctx.fillStyle = hero.aura;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 10, 16, 0, TAU);
-      ctx.fill();
-    }
+    this.drawHeroSprite(ctx, p, hero);
     if (p.hurtT > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -3034,8 +3185,8 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
     }
-    // 발밑 체력바 — 그림자 아래, 캐릭터 발끝 바로 밑
-    this.drawPlayerHpBar(ctx, p);
+    // 발밑 체력바 — 그림자 아래, 캐릭터 발끝 바로 밑 (사망 연출 중에는 그리지 않는다)
+    if (this.heroAnimState(p) !== 'death') this.drawPlayerHpBar(ctx, p);
   }
 
   // 플레이어 위쪽 재그리기 — 스프라이트와 체력바만(오라·그림자 중복 없이)
@@ -3043,44 +3194,8 @@ export class Renderer {
     const p = game.player;
     const hero = game.hero;
     if (!p || !hero) return;
-    const walkImg = this.getImg(this.walkSrc(hero));
-    const img = this.getImg(hero.img);
-    const walkBodyH = 124;
-    const stride = p.moving ? Math.abs(Math.sin(p.walkPhase * Math.PI * 0.5)) : 0;
-    const breathe = p.moving ? 0 : Math.sin((p.idleTime || 0) * 3);
-    const bob = p.moving ? -stride * 2.4 : breathe * 0.9;
-    const blink = p.invuln > 0 && p.hurtT > 0 && Math.floor(this.t * 26) % 2 === 0;
-    if (blink) return;
-    if (p.moving && walkImg) {
-      const frame = Math.floor(((p.walkPhase % WALK_FRAMES) + WALK_FRAMES) % WALK_FRAMES);
-      const sprite = this.getWalkSprite(this.walkSrc(hero), frame, walkBodyH);
-      if (sprite) {
-        ctx.save();
-        ctx.translate(p.x, p.y + 8 + bob);
-        ctx.scale(p.facing < 0 ? -1 : 1, 1);
-        ctx.drawImage(sprite.c, -sprite.cx, -sprite.footY, sprite.w, sprite.h);
-        ctx.restore();
-      }
-    } else if (walkImg) {
-      const sprite = this.getWalkSprite(this.walkSrc(hero), WALK_IDLE_FRAME, walkBodyH);
-      if (sprite) {
-        ctx.save();
-        ctx.translate(p.x, p.y + 8 + bob);
-        ctx.scale(p.facing < 0 ? -1 : 1, 1 + breathe * 0.014);
-        ctx.drawImage(sprite.c, -sprite.cx, -sprite.footY, sprite.w, sprite.h);
-        ctx.restore();
-      }
-    } else if (img) {
-      const sprite = this.getSprite(hero.img, 92);
-      if (sprite) {
-        ctx.save();
-        ctx.translate(p.x, p.y + 8 + bob);
-        ctx.scale(p.facing < 0 ? -1 : 1, 1 + breathe * 0.014);
-        ctx.drawImage(sprite.c, -sprite.w * 0.45, -sprite.h, sprite.w, sprite.h);
-        ctx.restore();
-      }
-    }
-    this.drawPlayerHpBar(ctx, p);
+    this.drawHeroSprite(ctx, p, hero);
+    if (this.heroAnimState(p) !== 'death') this.drawPlayerHpBar(ctx, p);
   }
 
   roundRectPath(ctx, x, y, w, h, r) {

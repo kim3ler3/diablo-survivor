@@ -116,7 +116,14 @@ check('무기 30종 · 초월 18종 · 슬롯 무기3/패시브6 · HUD 9칸 유
   const diffCore = (d) => ({ id: d.id, hpMul: d.hpMul, dmgMul: d.dmgMul, spawnMul: d.spawnMul, speedMul: d.speedMul, goldMul: d.goldMul });
   const diffSame = dataMod.DIFFICULTIES.every((d, i) => prev.DIFFICULTIES[i] && JSON.stringify(diffCore(d)) === JSON.stringify(diffCore(prev.DIFFICULTIES[i])));
   const stageSame = dataMod.STAGES.every((s, i) => s.id === prev.STAGES[i].id && s.duration === prev.STAGES[i].duration && s.bossAt.join(',') === prev.STAGES[i].bossAt.join(','));
-  check('보스 6 · 영웅 · 패시브 수치가 v2.8.3과 완전 일치', JSON.stringify([dataMod.BOSSES, dataMod.HEROES, dataMod.PASSIVES]) === JSON.stringify([prev.BOSSES, prev.HEROES, prev.PASSIVES]));
+  // PHASE C — 직업 그래픽 리뉴얼로 영웅의 그림 경로(img·walkImg)만 새 자산으로 바뀌었다.
+  //   수치·이름·무기·패시브·보스는 그대로여야 하므로 그림 경로를 뺀 전 필드를 비교한다(분리이지 완화가 아니다).
+  const heroCore = (h) => { const { img, walkImg, ...rest } = h; return rest; };
+  check(
+    '보스 6 · 영웅(능력치) · 패시브 수치가 v2.8.3과 완전 일치',
+    JSON.stringify([dataMod.BOSSES, dataMod.HEROES.map(heroCore), dataMod.PASSIVES]) === JSON.stringify([prev.BOSSES, prev.HEROES.map(heroCore), prev.PASSIVES]),
+    '그림 경로(img·walkImg) 제외 비교'
+  );
   check('몹 10종 기본 능력치 · 난이도 기존 배율 · 스테이지 3종 기본 구조가 v2.8.3과 일치(PHASE D는 특성·구성만 추가)', mobsSame && diffSame && stageSame);
 }
 note(`  연결표: ${Object.entries(PAIRING).map(([k, v]) => `${PNAME[k]} = ${v.join('·')}`).join(' / ')}`);

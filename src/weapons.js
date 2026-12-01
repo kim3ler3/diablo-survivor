@@ -246,6 +246,7 @@ function fireWhirlwind(game, wpn, s, def, dt) {
       wpn.fxT = 0.45;
       castFx(game, wpn, def, p.x, p.y, wpn.orbit, { radius: s.radius, band: s.band, arc: TAU });
       Audio.play(weaponSfx(wpn, 'hammer'), { pitch: wpn.evo ? 0.94 : 1.06 });
+      noteHeroFire(game, wpn);
     }
   }
   if (wpn.evo && s.shockwave) {
@@ -451,6 +452,14 @@ function corpseTargets(game, count) {
   return scored.slice(0, count).map((x) => x.c);
 }
 
+
+// PHASE C — 직업 고유 무기가 발동한 프레임을 게임에 알린다(공격/시전 모션 트리거).
+// 다른 무기(레벨업으로 얻은 것)는 캐릭터 모션을 흔들지 않는다 — 직업 정체성이 우선.
+function noteHeroFire(game, wpn) {
+  if (!game || !game.hero || !wpn || wpn.id !== game.hero.weapon) return;
+  game.heroFired = true;
+}
+
 export function updateWeapon(game, wpn, dt) {
   const def = WEAPONS[wpn.id];
   if (!def) return;
@@ -477,6 +486,7 @@ export function updateWeapon(game, wpn, dt) {
   wpn.cd -= dt;
   if (wpn.cd > 0) return;
   wpn.cd = s.cd;
+  noteHeroFire(game, wpn);
 
   switch (wpn.id) {
     // ================= 🏹 아마존 =================

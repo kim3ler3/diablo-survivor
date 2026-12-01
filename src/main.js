@@ -3,6 +3,7 @@ import './style.css';
 import { HEROES, STAGES, WEAPONS, WEAPON_IDS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, allWeaponsFor, heroById, isHeroEnabled, isWeaponEnabled, activeHeroes, heroesWhereEnabled, resolveHeroId, contentModeOf, setContentMode, DEFAULT_HERO_ID, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, MAX_WEAPONS, MAX_PASSIVES } from './data.js';
 import { Renderer } from './render.js';
 import { Game } from './game.js';
+import { DEATH_HOLD } from './sprites.js';
 import { Audio } from './audio.js';
 import { iconSvg } from './icons.js';
 import * as Account from './account.js';
@@ -1329,7 +1330,13 @@ function show(name) {
 }
 
 // ---------- 게임 시작 ----------
+let overTimer = null; // 사망 연출 뒤 결과 화면을 띄우는 타이머(PHASE C)
+function clearOverTimer() {
+  if (overTimer) { clearTimeout(overTimer); overTimer = null; }
+}
+
 function startGame(stageId) {
+  clearOverTimer();
   Audio.init();
   Audio.resume();
   // 계정 영구 강화(공·방·체)를 이번 판 스탯에 반영한다
@@ -1357,6 +1364,7 @@ function startGame(stageId) {
 }
 
 function toHome() {
+  clearOverTimer();
   game.phase = 'menu';
   game.reset();
   show('home');
@@ -2162,9 +2170,16 @@ function bindGameHooks() {
       el.classList.add('on');
     },
     onEnd: (info) => {
+      // 정산·기록은 즉시(보상 유실 없이), 결과 화면만 사망 연출(4프레임) 뒤에 띄운다.
+      // 다른 화면으로 나갔거나 새 판을 시작했으면 띄우지 않는다.
       settleRun(info);
       saveRecord(info);
-      showOver(info);
+      if (!info.victory && !info.quit) {
+        overTimer = setTimeout(() => {
+          overTimer = null;
+          if (game.phase === 'dead') showOver(info);
+        }, DEATH_HOLD * 1000 + 220);
+      } else showOver(info);
     },
     onWarn: () => {
       $('#hud-boss-warn').classList.remove('hidden');
@@ -2352,7 +2367,15 @@ async function boot() {
     difficulties: DIFFICULTIES.map((d) => ({ id: d.id, name: d.name, hp: d.hpMul, dmg: d.dmgMul, spawn: d.spawnMul, speed: d.speedMul, gold: d.goldMul })),
     assets: total,
     walkSheets: renderer.walkSheets,
-    walkFrames: 4,
+    walkFrames: 8,
+    // PHASE C — 현재 그려진 캐릭터 상태(검증·디버그용)
+    anim: () => ({
+      state: renderer.lastPlayerState || null,
+      mode: renderer.lastPlayerMode || null,
+      frame: renderer.lastWalkFrame,
+      sheet: renderer.lastSheet || null,
+    }),
+    sheetLoaded: (src) => renderer.sheetLoaded(src),
     state: () => game.getSnapshot(),
     accountState: () => Account.state(),
     version: '3.0.0',

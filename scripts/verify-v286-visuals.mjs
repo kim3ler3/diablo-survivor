@@ -251,7 +251,18 @@ if (STAGE === 'all' || STAGE === 'core') {
     const mobsSame = Object.keys(base.MOBS).every((id) => data.MOBS[id] && JSON.stringify(core(data.MOBS[id])) === JSON.stringify(core(base.MOBS[id])));
     const diffCore = (d) => ({ id: d.id, hpMul: d.hpMul, dmgMul: d.dmgMul, spawnMul: d.spawnMul, speedMul: d.speedMul, goldMul: d.goldMul });
     const diffSame = data.DIFFICULTIES.every((d, i) => diffCore(d) && JSON.stringify(diffCore(d)) === JSON.stringify(diffCore(base.DIFFICULTIES[i])));
-    check('영웅·패시브·보스 데이터는 v2.8.5와 완전히 동일', JSON.stringify([data.HEROES, data.PASSIVES, data.BOSSES]) === JSON.stringify([base.HEROES, base.PASSIVES, base.BOSSES]));
+    // PHASE C — 직업 그래픽 리뉴얼로 그림 경로(img·walkImg)만 새 자산으로 바뀌었다.
+    //   능력치·이름·무기·패시브·보스는 한 글자도 달라지지 않아야 하므로, 그림 경로를 뺀 전 필드를 비교한다.
+    //   (그림 경로는 아래에서 새 기준으로 따로 검사한다 — 완화가 아니라 분리다)
+    const heroCore = (h) => {
+      const { img, walkImg, ...rest } = h;
+      return rest;
+    };
+    check(
+      '영웅(능력치·이름·무기)·패시브·보스 데이터는 v2.8.5와 완전히 동일',
+      JSON.stringify([data.HEROES.map(heroCore), data.PASSIVES, data.BOSSES]) === JSON.stringify([base.HEROES.map(heroCore), base.PASSIVES, base.BOSSES]),
+      '그림 경로(img·walkImg) 제외 비교'
+    );
     check('몹 기본 능력치·난이도 기존 배율·스테이지 기본 구조도 그대로(PHASE D는 특성·구성만 추가)', mobsSame && diffSame && data.STAGES.every((s, i) => s.id === base.STAGES[i].id && s.duration === base.STAGES[i].duration && s.bossAt.join(',') === base.STAGES[i].bossAt.join(',')));
   } else {
     note(`  (기준 백업 없음: ${BASE_FILE})`);
@@ -669,7 +680,7 @@ if (STAGE === 'all' || STAGE === 'live') {
   const chromium = (await import('/workspace/.tmp/pptr/node_modules/@sparticuz/chromium/build/index.js')).default;
   const puppeteer = (await import('/workspace/.tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js')).default;
   const ROOT = process.env.DS_DIST || '/workspace/drafts/diablo-survivor/dist';
-  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
+  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json' };
   const server = http.createServer((req, res) => {
     const url = decodeURIComponent((req.url || '/').split('?')[0]).replace(/^\/diablo-survivor/, '') || '/';
     const file = path.join(ROOT, url === '/' ? 'index.html' : url);

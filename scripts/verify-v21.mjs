@@ -563,16 +563,23 @@ await shot('play-necromancer-corpse');
 
 // ---------- 12. v2.1 — 걷기 애니메이션 · 배경 디테일 · 타격감 ----------
 const HERO_IDS = ['amazon', 'sorceress', 'barbarian', 'paladin', 'necromancer'];
+// PHASE C — 활성 3직업은 상태별 WebP 시트(걷기 8칸), 비활성 2직업은 레거시 4칸 PNG를 쓴다.
 const walkAssets = await page.evaluate(() => {
   const r = window.__ds.renderer;
   const list = ['amazon', 'sorceress', 'barbarian', 'paladin', 'necromancer'].map((h) => {
-    const img = r.getImg('assets/hero-' + h + '-walk.png');
-    return { h, ok: !!img, w: img ? img.naturalWidth : 0, hh: img ? img.naturalHeight : 0 };
+    const legacy = r.getImg('assets/hero-' + h + '-walk.png');
+    const sheet = r.getImg('assets/hero/' + h + '-walk.webp');
+    const img = sheet || legacy;
+    return { h, ok: !!img, w: img ? img.naturalWidth : 0, hh: img ? img.naturalHeight : 0, sheet: !!sheet };
   });
   return { walkSheets: window.__ds.walkSheets, frames: window.__ds.walkFrames, list };
 });
-check('v2.1 걷기 시트 5영웅 로드', walkAssets.walkSheets === 5 && walkAssets.list.every((x) => x.ok && x.w === 1024 && x.hh === 256), JSON.stringify(walkAssets.list));
-check('v2.1 걷기 프레임 4칸', walkAssets.frames === 4, String(walkAssets.frames));
+check(
+  'v2.1 걷기 시트 5영웅 로드(활성 3직업 WebP 8칸 · 비활성 2직업 PNG 4칸)',
+  walkAssets.walkSheets === 5 && walkAssets.list.every((x) => x.ok && (x.sheet ? x.w >= 640 : x.w === 1024 && x.hh === 256)),
+  JSON.stringify(walkAssets.list)
+);
+check('걷기 프레임 8칸(PHASE C에서 4 → 8 확장)', walkAssets.frames === 8, String(walkAssets.frames));
 
 const walkReport = await page.evaluate(() => {
   const g = window.__ds.game;
@@ -593,7 +600,7 @@ const walkReport = await page.evaluate(() => {
     const p1 = g.getSnapshot().player;
     const dust = g.particles.filter((x) => x.type === 'dust').length;
     const frames = [];
-    for (let f = 0; f < 4; f++) {
+    for (let f = 0; f < 8; f++) {
       g.player.walkPhase = f + 0.2;
       g.player.moveX = 1;
       g.player.moveY = 0.15;
@@ -614,7 +621,9 @@ for (const h of HERO_IDS) {
   const r = walkReport[h];
   check(`${h} 이동 시 walkPhase 증가`, r.p1.moving === true && r.p1.walkPhase > r.p0.walkPhase + 2, `${r.p0.walkPhase} → ${r.p1.walkPhase}`);
   check(`${h} 걷기 중 발밑 먼지 스폰`, r.dust > 0, `dust ${r.dust}개`);
-  check(`${h} 4프레임 순환(0→1→2→3)`, JSON.stringify(r.frames) === '[0,1,2,3]', JSON.stringify(r.frames));
+  // PHASE C — 활성 3직업은 상태 시트 8칸, 비활성 2직업은 레거시 4칸
+  const want = ['amazon', 'sorceress', 'barbarian'].includes(h) ? '[0,1,2,3,4,5,6,7]' : '[0,1,2,3,0,1,2,3]';
+  check(`${h} 걷기 프레임 순환(${want.length > 12 ? '0→7' : '0→3 레거시 2회전'})`, JSON.stringify(r.frames) === want, JSON.stringify(r.frames));
   check(`${h} 정지 시 대기 전환`, r.idle.moving === false && r.idle.idleTime > 0 && r.idle2.idleTime > r.idle.idleTime, `idle ${r.idle.idleTime} → ${r.idle2.idleTime}`);
 }
 // 실제 렌더 경로 — 이동 중엔 걷기 프레임, 멈추면 걷기 시트의 차렷 전신 프레임
@@ -643,27 +652,39 @@ const modeReport = await page.evaluate(() => {
     breath: r.lastBreath,
     idleTime: g.getSnapshot().player.idleTime,
   };
-  // 시트 차렷 프레임(1번째 칸) 아래쪽에 다리 픽셀이 실제로 있는지 — 포트레이트 대체 없이 전신이 그려지는 근거
-  const img = r.getImg(r.walkSrc(g.hero));
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const gx = c.getContext('2d');
-  gx.drawImage(img, 1 * 256, 0, 256, 256, 0, 0, 256, 256);
-  const px = gx.getImageData(90, 196, 76, 46).data;
+  // 대기 스프라이트 아래쪽(발끝 위 45%)에 다리 픽셀이 실제로 있는지 — 포트레이트 대체 없이 전신이 그려지는 근거
+  // PHASE C: 활성 직업은 상태 시트(WebP)의 대기 캔버스를 그대로 검사한다.
   let legPx = 0;
-  for (let i = 3; i < px.length; i += 4) if (px[i] > 40) legPx++;
+  const spr = r.lastIdleSheet;
+  if (spr && spr.c) {
+    const c = document.createElement('canvas');
+    c.width = spr.c.width; c.height = spr.c.height;
+    const gx = c.getContext('2d');
+    gx.drawImage(spr.c, 0, 0);
+    const y0 = Math.max(0, Math.round(c.height * 0.55));
+    const px = gx.getImageData(0, y0, c.width, c.height - y0).data;
+    for (let i = 3; i < px.length; i += 4) if (px[i] > 40) legPx++;
+  } else {
+    const img = r.getImg(r.walkSrc(g.hero));
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const gx = c.getContext('2d');
+    gx.drawImage(img, 1 * 256, 0, 256, 256, 0, 0, 256, 256);
+    const px = gx.getImageData(90, 196, 76, 46).data;
+    for (let i = 3; i < px.length; i += 4) if (px[i] > 40) legPx++;
+  }
   // 걷기 시트 미로드 상황을 흉내내 포트레이트 폴백이 살아 있는지
-  const saved = r.imgMap[r.walkSrc(g.hero)];
-  delete r.imgMap[r.walkSrc(g.hero)];
+  const walkKey = r.walkSrc(g.hero);
+  const saved = r.imgMap[walkKey];
+  delete r.imgMap[walkKey];
   g.renderer.draw(g, 1 / 60);
   const fallback = { mode: r.lastPlayerMode };
-  r.imgMap[r.walkSrc(g.hero)] = saved;
+  if (saved) r.imgMap[walkKey] = saved;
   g.renderer.draw(g, 1 / 60);
   return { walking, idle, legPx, fallback };
 });
-check('이동 중 걷기 스프라이트 렌더', modeReport.walking.mode === 'walk' && modeReport.walking.frame >= 0 && modeReport.walking.frame <= 3, JSON.stringify(modeReport.walking));
-check('정지 중 전신 차렷 프레임 대기 렌더(숨쉬기)', modeReport.idle.mode === 'idle-walk' && modeReport.idle.frame === 1 && typeof modeReport.idle.breath === 'number' && modeReport.idle.idleTime > 0, JSON.stringify(modeReport.idle));
+check('이동 중 걷기 스프라이트 렌더', modeReport.walking.mode === 'walk' && modeReport.walking.frame >= 0 && modeReport.walking.frame <= 7, JSON.stringify(modeReport.walking));
+check('정지 중 전신 대기 프레임 렌더(숨쉬기)', (modeReport.idle.mode === 'idle' || modeReport.idle.mode === 'idle-walk') && modeReport.idle.frame >= 0 && typeof modeReport.idle.breath === 'number' && modeReport.idle.idleTime > 0, JSON.stringify(modeReport.idle));
 check('정지 대기 스프라이트가 전신 높이(포트레이트 92px 아님)', !!modeReport.idle.sheet && modeReport.idle.sheet.h > 120 && modeReport.idle.sheet.footY > 120, JSON.stringify(modeReport.idle.sheet));
 check('차렷 프레임에 다리 픽셀 존재', modeReport.legPx > 200, `legPx ${modeReport.legPx}`);
 check('걷기 시트 미로드 시에만 포트레이트 폴백', modeReport.fallback.mode === 'idle', JSON.stringify(modeReport.fallback));
