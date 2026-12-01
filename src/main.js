@@ -182,9 +182,12 @@ function renderRecord() {
   const s = Account.state();
   if (s.loggedIn) {
     const best = Account.bestOverall();
+    const v = recordsView();
+    const tail = ` · 최초 클리어 <b>${v.cleared}/${v.total}</b>`;
     el.innerHTML = best
-      ? `<b>${escapeHtml(s.id)}</b> 최고 기록 · 진행도 <b>${best.bestPct}%</b> · 처치 ${best.bestKills} · ${best.cleared ? '클리어' : '미클리어'}`
-      : `<b>${escapeHtml(s.id)}</b> — 아직 기록이 없다. 첫 생존을 남겨라.`;
+      ? `<b>${escapeHtml(s.id)}</b> 최고 기록 · 진행도 <b>${best.bestPct}%</b>${tail}`
+      : `<b>${escapeHtml(s.id)}</b> — 아직 기록이 없다. 첫 생존을 남겨라.${tail}`;
+    renderHomeLinks();
     return;
   }
   let rec = null;
@@ -193,7 +196,16 @@ function renderRecord() {
   } catch {}
   el.textContent = rec
     ? `최고 기록 · ${rec.stage} · 레벨 ${rec.level} · 처치 ${rec.kills} · ${rec.time}`
-    : '로그인하면 금전 · 강화 · 기록이 계정에 저장된다. 지금은 게스트로 플레이한다.';
+    : '게스트 플레이 중 · 기록은 이 기기에만 남는다';
+  renderHomeLinks();
+}
+
+/** 홈의 작은 링크(전적·저장·안내) 상태 — 처음 쓰는 사람에게 “안내”를 깜박이게 한다 */
+function renderHomeLinks() {
+  const guide = $('#btn-guide');
+  if (guide) guide.classList.toggle('new', !guideSeen());
+  const rec = $('#btn-records');
+  if (rec) rec.classList.toggle('has', Account.state().loggedIn);
 }
 
 function saveRecord(info) {
@@ -284,6 +296,7 @@ function renderAccount() {
   }
   const dataBox = $('#acct-data');
   if (dataBox && $('#modal-account') && !$('#modal-account').classList.contains('hidden')) dataBox.classList.toggle('hidden', !s.loggedIn);
+  renderHomeLinks();
   renderStorageNotice();
 }
 
@@ -380,19 +393,371 @@ function renderStorageNotice() {
   }
 }
 
-// ---------- 데이터 내보내기 · 가져오기 ----------
-function dataMsg(text, ok = false) {
-  const el = $('#data-msg');
+// ==========================================================================
+// PROJECT 2 PHASE G — 시스템 UI · 사용 편의성
+//   · 확인 모달(기본 window.confirm 대체) · 조작/성장 안내 · 전적 · 저장/복구
+//   · 영구 강화 전후 효과/상한 · 도전과제 진행도·필터 · 도감 상세 · 결과 보상 계산
+// ==========================================================================
+
+// ---------- 화면 설정 저장(안내를 봤는지 등) ----------
+const UI_PREFS_KEY = 'diablo-survivor-ui-prefs';
+function readStore(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writeStore(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function uiPrefs() {
+  try {
+    const v = JSON.parse(readStore(UI_PREFS_KEY) || '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+}
+function setUiPrefs(patch) {
+  const next = { ...uiPrefs(), ...patch };
+  writeStore(UI_PREFS_KEY, JSON.stringify(next));
+  return next;
+}
+const guideSeen = () => !!uiPrefs().guideSeen;
+const hintsSeen = () => !!uiPrefs().hintsSeen;
+
+// ---------- 확인 모달 (window.confirm 대체) ----------
+let confirmResolve = null;
+function askConfirm({ kicker = 'CONFIRM', title = '확인', body = '', okText = '확인', cancelText = '취소', tone = '' } = {}) {
+  const el = $('#modal-confirm');
+  if (!el) return Promise.resolve(false);
+  $('#confirm-kicker').textContent = kicker;
+  $('#confirm-title').textContent = title;
+  $('#confirm-body').innerHTML = body;
+  $('#confirm-ok').textContent = okText;
+  $('#confirm-cancel').textContent = cancelText;
+  el.dataset.tone = tone;
+  el.classList.remove('hidden');
+  return new Promise((resolve) => {
+    confirmResolve = resolve;
+  });
+}
+function answerConfirm(result) {
+  const el = $('#modal-confirm');
+  if (el) el.classList.add('hidden');
+  const r = confirmResolve;
+  confirmResolve = null;
+  if (r) r(!!result);
+}
+
+// ---------- 조작 · 성장 안내 ----------
+const GUIDE_STEPS = [
+  {
+    n: '01',
+    key: '이동',
+    icon: 'boot',
+    color: '#8ee0c0',
+    body: '화면을 <b>드래그</b>하면 그 방향으로 움직인다. PC는 <b>WASD</b> 또는 방향키.\n<b>두 손가락</b>(마우스 휠)로 시야를 넓히고 좁힌다 — 넓게 보면 위험을 먼저 본다.',
+    tip: '공격은 자동이다. 조준하지 않아도 알아서 쏜다.',
+  },
+  {
+    n: '02',
+    key: '레벨업 · 3지선다',
+    icon: 'fist',
+    color: '#ff7a5c',
+    body: '적을 처치하면 경험치가 떨어진다. 레벨이 오르면 <b>카드 3장</b> 중 하나를 고른다(PC는 <b>1·2·3</b> 키).',
+    tip: '같은 무기를 다시 고르면 레벨이 올라간다 (최대 Lv.5).',
+  },
+  {
+    n: '03',
+    key: '초월',
+    icon: 'orb',
+    color: '#c98bff',
+    body: '무기를 <b>Lv.5</b>까지 올리고 그 무기의 <b>짝 패시브 Lv.1</b>을 얻으면 초월의 기회가 열린다.\n보물상자·레벨업 카드에 <b>초월</b> 카드가 나타나면 성능이 크게 바뀐다.',
+    tip: '무기 도감에서 무기별 짝 패시브와 초월 조건을 확인할 수 있다.',
+  },
+  {
+    n: '04',
+    key: '전장 · 난이도 · 금전',
+    icon: 'coin',
+    color: '#ffd679',
+    body: '전장 <b>3곳 × 난이도 3단계</b>. 어려울수록 금전을 더 준다.\n한 판이 끝나면 <b>진행도 · 보스 · 난이도 배율 · 최초 클리어</b>로 금전을 받는다.',
+    tip: '중도 나가기는 진행도만 — 보스·배율 보상이 없다.',
+  },
+  {
+    n: '05',
+    key: '영구 강화 · 저장',
+    icon: 'plus',
+    color: '#ffb066',
+    body: '홈의 <b>영구 강화소</b>에서 금전으로 공·방·체를 <b>100강</b>까지 영구 강화한다 — 다음 판이 확실히 강해진다.\n계정에 저장되고, <b>저장</b>에서 내보내기·가져오기로 백업한다.',
+    tip: '도전과제 20종은 달성 후 “받기”를 눌러 금전 보상을 받는다.',
+  },
+];
+let guideStep = 0;
+
+function renderGuide() {
+  const step = GUIDE_STEPS[guideStep];
+  if (!step) return;
+  const dots = $('#guide-dots');
+  if (dots) {
+    dots.innerHTML = GUIDE_STEPS.map((s, i) => `<button type="button" class="guide-dot${i === guideStep ? ' on' : ''}" data-step="${i}" aria-label="${i + 1}단계 ${escapeHtml(s.key)}">${s.n}</button>`).join('');
+    dots.querySelectorAll('.guide-dot').forEach((el) => {
+      el.addEventListener('click', () => {
+        guideStep = Number(el.dataset.step) || 0;
+        renderGuide();
+      });
+    });
+  }
+  const body = $('#guide-body');
+  if (body) {
+    body.innerHTML =
+      `<div class="guide-head" style="--c:${step.color}"><span class="guide-ico">${iconSvg(step.icon, step.color, 26)}</span>` +
+      `<span class="guide-titles"><b>${escapeHtml(step.key)}</b><small>${step.n} / ${String(GUIDE_STEPS.length).padStart(2, '0')}</small></span></div>` +
+      `<p class="guide-text">${step.body.replace(/\n/g, '<br/>')}</p>` +
+      `<p class="guide-tip">${step.tip}</p>`;
+  }
+  const prev = $('#guide-prev');
+  const next = $('#guide-next');
+  if (prev) prev.disabled = guideStep === 0;
+  if (next) next.textContent = guideStep >= GUIDE_STEPS.length - 1 ? '알겠다' : '다음';
+  const never = $('#guide-never');
+  if (never) never.classList.toggle('hidden', guideStep < GUIDE_STEPS.length - 1);
+}
+
+function openGuide(step = 0) {
+  guideStep = Math.max(0, Math.min(GUIDE_STEPS.length - 1, Number(step) || 0));
+  renderGuide();
+  $('#modal-guide').classList.remove('hidden');
+  Audio.play('click');
+  return guideStep;
+}
+
+function closeGuide(markSeen = true) {
+  hideModal('#modal-guide');
+  if (markSeen) {
+    setUiPrefs({ guideSeen: true });
+    renderHomeLinks();
+  }
+}
+
+// ---------- 전적 (3전장 × 3난이도 · 최초 클리어) ----------
+function recordsView() {
+  const s = Account.state();
+  const rows = STAGES.map((st) => ({
+    id: st.id,
+    name: st.name,
+    sub: st.sub,
+    floor: st.floor,
+    diffs: DIFFICULTIES.map((d) => {
+      const r = (s.records && s.records[st.id] && s.records[st.id][d.id]) || null;
+      return {
+        id: d.id,
+        name: d.name,
+        color: d.color,
+        rec: r
+          ? {
+              bestPct: Number(r.bestPct) || 0,
+              bestKills: Number(r.bestKills) || 0,
+              bestLevel: Number(r.bestLevel) || 0,
+              runs: Number(r.runs) || 0,
+              victories: Number(r.victories) || 0,
+              cleared: !!r.cleared,
+              clearedAt: Number(r.clearedAt) || 0,
+              updatedAt: Number(r.updatedAt) || 0,
+            }
+          : null,
+      };
+    }),
+  }));
+  const all = rows.flatMap((r) => r.diffs);
+  const cleared = all.filter((c) => c.rec && c.rec.cleared).length;
+  const best = all.reduce((m, c) => Math.max(m, c.rec ? c.rec.bestPct : 0), 0);
+  const runs = all.reduce((n, c) => n + (c.rec ? c.rec.runs : 0), 0);
+  const victories = all.reduce((n, c) => n + (c.rec ? c.rec.victories : 0), 0);
+  return { loggedIn: s.loggedIn, id: s.id, rows, total: all.length, cleared, best, runs, victories };
+}
+
+function fmtDate(ts) {
+  if (!ts) return '—';
+  try {
+    const d = new Date(ts);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  } catch {
+    return '—';
+  }
+}
+
+function renderRecords() {
+  const v = recordsView();
+  const box = $('#rec-body');
+  if (!box) return;
+  const sub = $('#rec-sub');
+  if (sub) {
+    sub.innerHTML = v.loggedIn
+      ? `<b>${escapeHtml(v.id)}</b> · 클리어 <b>${v.cleared} / ${v.total}</b> · 최고 진행도 <b>${v.best}%</b> · 총 도전 <b>${fmtGold(v.runs)}회</b>`
+      : '로그인하면 전장·난이도별 기록과 최초 클리어 보상이 계정에 남는다';
+  }
+  const foot = $('#rec-foot b');
+  if (foot) foot.textContent = `${v.cleared} / ${v.total}`;
+  box.innerHTML =
+    v.rows
+      .map(
+        (r) => `
+      <section class="rec-stage" data-stage="${r.id}">
+        <div class="rec-stage-head">
+          <i class="rec-stage-dot stage-art-${r.floor}"></i>
+          <b>${escapeHtml(r.name)}</b><small>${escapeHtml(r.sub || '')}</small>
+        </div>
+        <div class="rec-cells">
+          ${r.diffs
+            .map((c) => {
+              const rec = c.rec;
+              const cls = !rec ? 'none' : rec.cleared ? 'cleared' : 'open';
+              const badge = rec && rec.cleared ? '<i class="rec-first">최초 클리어 ✓</i>' : rec ? '<i class="rec-first off">최초 클리어 —</i>' : '<i class="rec-first off">기록 없음</i>';
+              return `<div class="rec-cell ${cls}" style="--c:${c.color}" data-diff="${c.id}">
+                <span class="rec-diff">${c.name}</span>
+                <b class="rec-pct">${rec ? rec.bestPct + '%' : '—'}</b>
+                <span class="rec-state">${rec ? (rec.cleared ? '클리어' : '미클리어') : '도전 없음'}</span>
+                ${badge}
+                <small>${rec ? `도전 ${rec.runs}회 · 처치 ${fmtGold(rec.bestKills)}` : ''}</small>
+              </div>`;
+            })
+            .join('')}
+        </div>
+      </section>`
+      )
+      .join('') +
+    (v.loggedIn
+      ? '<p class="rec-note">최초 클리어는 전장×난이도마다 한 번뿐이며 보너스 <b>+150금전</b>이 함께 들어온다.</p>'
+      : '<p class="rec-note">로그인하면 기록이 저장된다 · <button type="button" class="link-btn" data-act="login">로그인</button></p>');
+  box.querySelectorAll('[data-act="login"]').forEach((el) => el.addEventListener('click', () => openAccount('login')));
+  return v;
+}
+
+function openRecords() {
+  renderRecords();
+  $('#modal-records').classList.remove('hidden');
+  Audio.play('click');
+  return true;
+}
+
+// ---------- 저장 · 복구 화면 ----------
+const ST_KIND_LABEL = {
+  '': '정상',
+  ok: '정상',
+  migrated: '이전 버전 → 새 형식',
+  'migrated-saved': '이전 버전 → 새 형식',
+  'corrupt-json': '손상 원본 보존',
+  'corrupt-reset': '손상 → 빈 계정',
+  'backup-restore': '직전 정상본으로 복구',
+  'out-of-range': '비정상 값 정리',
+  'missing-fields': '필수 값 복구',
+  quota: '저장 공간 부족',
+  security: '저장소 차단',
+  unavailable: '저장소 사용 불가',
+  compacted: '오래된 기록 정리',
+  conflict: '다른 탭과 동시 저장',
+  'future-version': '더 새 버전 저장본',
+  unknown: '알 수 없는 오류',
+};
+const ST_STATUS_LABEL = { ok: '정상', warn: '주의', error: '오류' };
+
+function storageView() {
+  const h = Account.storageHealth();
+  const s = Account.state();
+  return {
+    status: h.status || 'ok',
+    kind: h.kind || '',
+    kindLabel: ST_KIND_LABEL[h.kind || ''] || h.kind || '정상',
+    notice: h.notice || '',
+    guide: h.guide || '',
+    version: h.version,
+    rev: h.rev,
+    backupAt: h.backupAt || 0,
+    failures: h.failures || 0,
+    quota: !!h.quota,
+    conflicts: h.conflicts || 0,
+    syncs: h.syncs || 0,
+    recoveries: Array.isArray(h.recoveries) ? h.recoveries.slice(-4).reverse() : [],
+    futureVersion: !!h.futureVersion,
+    loggedIn: s.loggedIn,
+    id: s.id,
+    gold: s.gold,
+    runs: s.runs,
+  };
+}
+
+function renderStorage() {
+  const v = storageView();
+  const box = $('#st-health');
+  if (!box) return;
+  box.dataset.status = v.status;
+  const rec = v.recoveries
+    .map((r) => `<li>${escapeHtml(fmtDate(r.at))} · ${escapeHtml(ST_KIND_LABEL[r.kind] || r.kind || '기록')}</li>`)
+    .join('');
+  box.innerHTML = `
+    <div class="st-rows">
+      <div><span>상태</span><b class="st-status ${v.status}">${ST_STATUS_LABEL[v.status] || '정상'}${v.kind ? ' · ' + escapeHtml(v.kindLabel) : ''}</b></div>
+      <div><span>저장 형식</span><b>v${v.version} · rev ${v.rev}</b></div>
+      <div><span>마지막 백업</span><b>${fmtDate(v.backupAt)}</b></div>
+      <div><span>계정</span><b>${v.loggedIn ? escapeHtml(v.id) + ' · ' + fmtGold(v.gold) + '금전 · ' + v.runs + '판' : '게스트(저장 없음)'}</b></div>
+      <div><span>저장 실패</span><b>${v.failures}회${v.quota ? ' · 공간 부족 있음' : ''}</b></div>
+      <div><span>다른 탭 동기화</span><b>${v.syncs}회${v.conflicts ? ' · 충돌 ' + v.conflicts + '회' : ''}</b></div>
+    </div>
+    ${v.notice ? `<p class="st-notice">${escapeHtml(v.notice)}${v.guide ? '<span>' + escapeHtml(v.guide) + '</span>' : ''}</p>` : ''}
+    ${rec ? `<ul class="st-recoveries">${rec}</ul>` : ''}`;
+  const sub = $('#st-sub');
+  if (sub) sub.innerHTML = '계정 저장 상태와 백업·복구를 한 곳에서 관리한다. 저장은 <b>이 브라우저</b>에만 있다.';
+  const state = $('#st-state b');
+  if (state) state.textContent = ST_STATUS_LABEL[v.status] || '정상';
+  const data = $('#st-data');
+  if (data) data.classList.toggle('guest', !v.loggedIn);
+  $('#st-export').disabled = !v.loggedIn;
+  $('#st-import').disabled = !v.loggedIn;
+  const loginBtn = $('#st-login');
+  if (loginBtn) loginBtn.classList.toggle('hidden', v.loggedIn);
+  if (!v.loggedIn) stMsg('게스트는 저장되지 않는다 · 로그인하면 진행도를 파일로 백업할 수 있다.', false);
+  else if (!/\S/.test($('#st-msg').textContent)) stMsg('', false);
+  return v;
+}
+
+function openStorage() {
+  renderStorage();
+  $('#modal-storage').classList.remove('hidden');
+  Audio.play('click');
+  return true;
+}
+
+function stMsg(text, ok = false) {
+  const el = $('#st-msg');
   if (!el) return;
   el.textContent = text || '';
   el.classList.toggle('ok', !!text && ok);
 }
 
+// ---------- 데이터 내보내기 · 가져오기 ----------
+function reportMsg(sel, text, ok = false) {
+  const el = $(sel);
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('ok', !!text && ok);
+}
+function dataMsg(text, ok = false) {
+  reportMsg('#data-msg', text, ok);
+}
+
 /** 진행도 JSON을 파일로 내려받는다(비밀번호 정보 없음). */
-function doExport() {
+function doExport(report = dataMsg) {
   const res = Account.exportAccount();
   if (!res.ok) {
-    dataMsg(res.msg || '내보낼 수 없어요.', false);
+    report(res.msg || '내보낼 수 없어요.', false);
     return res;
   }
   try {
@@ -405,52 +770,58 @@ function doExport() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    dataMsg(`내보냈어요 — ${res.filename} (${Math.max(1, Math.round(res.bytes / 1024))}KB · 비밀번호 미포함)`, true);
+    report(`내보냈어요 — ${res.filename} (${Math.max(1, Math.round(res.bytes / 1024))}KB · 비밀번호 미포함)`, true);
   } catch (e) {
-    dataMsg('파일을 만들지 못했어요. 브라우저 다운로드 권한을 확인해 주세요.', false);
+    report('파일을 만들지 못했어요. 브라우저 다운로드 권한을 확인해 주세요.', false);
   }
   return res;
 }
 
-/** 파일 내용을 검증 → 요약 확인 → 적용. 검증에 실패하면 기존 데이터는 그대로다. */
-function applyImportText(text) {
+/**
+ * 파일 내용을 검증 → 게임 스타일 확인 모달 → 적용. 검증에 실패하면 기존 데이터는 그대로다.
+ * (PHASE G — 기본 window.confirm 대신 앱 안의 확인 모달을 쓴다)
+ */
+async function applyImportText(text, report = dataMsg) {
   const v = Account.validateImport(text);
   if (!v.ok) {
     const first = v.errors && v.errors.length ? ` (${v.errors[0].path}: ${v.errors[0].msg})` : '';
-    dataMsg((v.msg || '가져올 수 없어요.') + first, false);
+    report((v.msg || '가져올 수 없어요.') + first, false);
     return v;
   }
   const s = v.summary;
-  const ask = `가져오면 지금 계정의 진행도를 덮어씁니다.\n\n· 금전 ${fmtGold(s.gold)}\n· 강화 공 ${s.upgrades.atk} / 방 ${s.upgrades.def} / 체 ${s.upgrades.hp}\n· 클리어 전장 ${s.cleared}/3\n· 도전과제 ${s.challengesDone}/20 (수령 대기 ${s.challengesPending})\n· 도감 ${s.codexWeapons + s.codexEvolved + s.codexPassives}/42\n\n계속할까요?`;
-  let ok = true;
-  try {
-    ok = typeof window.confirm === 'function' ? window.confirm(ask) : true;
-  } catch (e) {
-    ok = false;
-  }
+  const body =
+    `<ul class="cf-list">` +
+    `<li><span>금전</span><b>${fmtGold(s.gold)}</b></li>` +
+    `<li><span>강화</span><b>공 ${s.upgrades.atk} · 방 ${s.upgrades.def} · 체 ${s.upgrades.hp}</b></li>` +
+    `<li><span>클리어 전장</span><b>${s.cleared}/3</b></li>` +
+    `<li><span>도전과제</span><b>${s.challengesDone}/20 (수령 대기 ${s.challengesPending})</b></li>` +
+    `<li><span>도감</span><b>${s.codexWeapons + s.codexEvolved + s.codexPassives}/42</b></li>` +
+    `</ul><p class="cf-note">가져오면 지금 계정의 진행도를 덮어씁니다. 아이디·비밀번호는 그대로 유지된다.</p>`;
+  const ok = await askConfirm({ kicker: 'IMPORT SAVE', title: '진행도를 덮어쓸까요?', body, okText: '가져오기', cancelText: '취소', tone: 'warn' });
   if (!ok) {
-    dataMsg('가져오기를 취소했어요.', false);
+    report('가져오기를 취소했어요.', false);
     return { ok: false, reason: 'cancel', msg: '가져오기를 취소했어요.' };
   }
   const res = Account.importAccount(text);
-  dataMsg(res.msg || (res.ok ? '가져왔어요.' : '가져오지 못했어요.'), !!res.ok);
+  report(res.msg || (res.ok ? '가져왔어요.' : '가져오지 못했어요.'), !!res.ok);
   if (res.ok) {
     renderAccount();
     renderHeroes();
     renderRecord();
+    if ($('#modal-storage') && !$('#modal-storage').classList.contains('hidden')) renderStorage();
   }
   return res;
 }
 
-function doImportFile(file) {
+function doImportFile(file, report = dataMsg) {
   if (!file) return null;
   if (file.size > 2 * 1024 * 1024) {
-    dataMsg('파일이 너무 커요(2MB 이하만 가능).', false);
+    report('파일이 너무 커요(2MB 이하만 가능).', false);
     return null;
   }
   const reader = new FileReader();
-  reader.onload = () => applyImportText(String(reader.result || ''));
-  reader.onerror = () => dataMsg('파일을 읽지 못했어요.', false);
+  reader.onload = () => applyImportText(String(reader.result || ''), report);
+  reader.onerror = () => report('파일을 읽지 못했어요.', false);
   reader.readAsText(file);
   return reader;
 }
@@ -478,8 +849,8 @@ function renderShop() {
     const maxed = lv >= Account.MAX_UPGRADE;
     const cost1 = Account.upgradeCost(lv);
     const cost10 = Account.upgradeCostTotal(lv, 10);
-    const can1 = s.gold >= cost1 && !maxed;
     const can10 = s.gold >= cost10 && lv <= Account.MAX_UPGRADE - 10;
+    const can1 = s.gold >= cost1 && !maxed;
     const gain = Account.stepGain(lv) * 100;
     return `
       <div class="shop-row ${maxed ? 'maxed' : ''}" data-stat="${key}" style="--c:${st.color}">
@@ -490,16 +861,61 @@ function renderShop() {
           <span class="shop-eff">${shopEffHtml(key, lv)}</span>
         </div>
         <div class="shop-track"><div class="shop-fill" style="width:${lv}%"></div></div>
+        <div class="shop-delta">${shopDeltaHtml(key, lv, maxed)}
+          <span class="sd-cap">${maxed ? '<b class="sd-maxed">상한 도달</b>' : `상한까지 <b>${Account.MAX_UPGRADE - lv}강</b>`}</span>
+        </div>
         <div class="shop-actions">
           <span class="shop-cost">${maxed ? 'MAX' : `다음 1강 <b>${gain.toFixed(2)}%</b> · <b>${cost1}</b>금전`}</span>
           <button class="shop-buy" data-stat="${key}" data-n="1" ${can1 ? '' : 'disabled'}>+1강 <small>${cost1}</small></button>
           <button class="shop-buy" data-stat="${key}" data-n="10" ${can10 ? '' : 'disabled'}>+10강 <small>${cost10}</small></button>
         </div>
+        ${maxed || can1 ? '' : `<p class="shop-lack">보유 <b>${fmtGold(s.gold)}</b> · 1강에 <b>${cost1 - s.gold}</b>금전 부족</p>`}
       </div>`;
   }).join('');
   list.querySelectorAll('.shop-buy').forEach((btn) => {
     btn.addEventListener('click', () => buyFromShop(btn.dataset.stat, Number(btn.dataset.n)));
   });
+}
+
+/** 강화 효과 수치 — 방어력은 "받는 피해 감소"로 보여 준다 */
+function shopVal(key, lv) {
+  if (key === 'def') return `−${Account.damageReductionPct(lv).toFixed(1)}%`;
+  return `+${(Account.statBonus(lv) * 100).toFixed(1)}%`;
+}
+
+/** 현재 → 1강 후 / 10강 후 효과 (PHASE G: 강화 전후 효과 표시) */
+function shopDeltaHtml(key, lv, maxed) {
+  if (maxed) return `<span class="sd-now">현재 <b>${shopVal(key, lv)}</b></span><span class="sd-n1">최대치 · 더 올릴 수 없다</span>`;
+  const n10 = Math.min(Account.MAX_UPGRADE, lv + 10);
+  const add10 = n10 - lv;
+  return (
+    `<span class="sd-now">현재 <b>${shopVal(key, lv)}</b></span>` +
+    `<span class="sd-arrow">→</span>` +
+    `<span class="sd-n1">+1강 <b>${shopVal(key, lv + 1)}</b></span>` +
+    (add10 > 1 ? `<span class="sd-n10">+${add10}강 <b>${shopVal(key, n10)}</b></span>` : '')
+  );
+}
+
+let shopVisitSpent = 0;
+let shopVisitBuys = 0;
+
+function shopFeedback(res) {
+  const el = $('#shop-feedback');
+  if (!el) return;
+  if (!res || res.ok) {
+    if (res && res.ok) {
+      shopVisitSpent += res.spent || 0;
+      shopVisitBuys += res.added || 0;
+    }
+    el.className = 'shop-feedback';
+    el.innerHTML =
+      `<b>${escapeHtml(res.msg)}</b>` +
+      `<span>이번 방문 +${shopVisitBuys}강 · ${fmtGold(shopVisitSpent)}금전 사용 · 남은 ${fmtGold(res.gold)}금전${res.reachedMax ? ' · 상한 도달' : ''}</span>`;
+  } else {
+    el.className = 'shop-feedback err';
+    el.innerHTML = `<b>${escapeHtml(res.msg || '강화할 수 없어요.')}</b><span>${fmtGold(Account.state().gold)}금전 보유</span>`;
+  }
+  el.classList.remove('hidden');
 }
 
 function buyFromShop(stat, n = 1) {
@@ -508,14 +924,16 @@ function buyFromShop(stat, n = 1) {
   const res = Account.buyUpgrade(stat, n);
   if (res.ok) Audio.play('chest');
   else Audio.play('hurt');
-  if (res.ok) renderShop();
-  const sub = $('#shop-sub');
-  if (sub) sub.innerHTML = res.ok ? `<b style="color:#8dffa8">${res.msg}</b>` : `<b style="color:#ff8f7c">${res.msg}</b>`;
+  if (res.ok) {
+    renderShop();
+    const row = document.querySelector(`#shop-list .shop-row[data-stat="${stat}"]`);
+    if (row) {
+      row.classList.add('flash');
+      setTimeout(() => row.classList.remove('flash'), 420);
+    }
+  }
+  shopFeedback(res);
   renderAccount();
-  clearTimeout(buyFromShop._t);
-  buyFromShop._t = setTimeout(() => {
-    if (!$('#modal-shop').classList.contains('hidden')) renderShop();
-  }, 1600);
   return res;
 }
 
@@ -524,6 +942,13 @@ function openShop() {
     openAccount('login');
     acctMsg('영구 강화는 로그인한 계정에만 저장된다. 먼저 로그인해 주세요.', false);
     return false;
+  }
+  shopVisitSpent = 0;
+  shopVisitBuys = 0;
+  const fb = $('#shop-feedback');
+  if (fb) {
+    fb.className = 'shop-feedback hidden';
+    fb.textContent = '';
   }
   renderShop();
   $('#modal-shop').classList.remove('hidden');
@@ -536,6 +961,26 @@ function closeShop() {
 }
 
 // ---------- 도전과제 ----------
+let chFilter = 'all';
+const CH_FILTERS = ['all', 'claim', 'done', 'locked'];
+
+function chRowsFor(rows) {
+  if (chFilter === 'claim') return rows.filter((c) => c.done && !c.claimed);
+  if (chFilter === 'done') return rows.filter((c) => c.done);
+  if (chFilter === 'locked') return rows.filter((c) => !c.done);
+  return rows;
+}
+
+function chFeedback(text, ok = true) {
+  const el = $('#ch-feedback');
+  if (!el) return;
+  el.className = 'ch-feedback' + (ok ? '' : ' err');
+  el.innerHTML = text;
+  el.classList.remove('hidden');
+  clearTimeout(chFeedback._t);
+  chFeedback._t = setTimeout(() => el.classList.add('hidden'), 4200);
+}
+
 function renderChallenges() {
   const acc = Account.state();
   const list = $('#ch-list');
@@ -549,31 +994,53 @@ function renderChallenges() {
     : '로그인하면 도전과제 달성과 보상이 계정에 저장된다';
   $('#ch-gold b').textContent = fmtGold(pendingGold);
   $('#btn-claim-all').disabled = pending.length === 0;
-  list.innerHTML = rows
-    .map((c) => {
-      const cls = c.claimed ? 'done claimed' : c.done ? 'done' : 'locked';
-      const right = c.claimed
-        ? '<span class="ch-state">수령 완료</span>'
-        : c.done
-          ? `<button class="ch-claim" data-ch="${c.id}">+${c.gold} 받기</button>`
-          : `<span class="ch-reward">+${c.gold}</span>`;
-      // 진행도 — 목표가 1보다 큰 항목만 "347 / 500" 처럼 보여 준다
-      const pg = c.progress || { cur: 0, goal: 1 };
-      const progTxt = pg.goal > 1 && !c.done ? `<em class="ch-prog">${fmtGold(pg.cur)} / ${fmtGold(pg.goal)}</em>` : '';
-      return `<div class="ch-row ${cls}" data-ch="${c.id}">
+  // 진행도 요약 (PHASE G)
+  const prog = $('#ch-progress');
+  if (prog) {
+    const claimed = rows.filter((c) => c.claimed).length;
+    prog.innerHTML =
+      `<div class="chbar"><i style="width:${Math.round((done / Math.max(1, rows.length)) * 100)}%"></i></div>` +
+      `<span>달성 <b>${done}</b> / ${rows.length} · 수령 <b>${claimed}</b> · 대기 <b>${pending.length}</b></span>`;
+  }
+  // 필터 탭 — 항목 수를 탭에 같이 보여 준다
+  document.querySelectorAll('#ch-tabs .ch-tab').forEach((el) => {
+    const f = el.dataset.filter;
+    const on = f === chFilter;
+    el.classList.toggle('sel', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const n = f === 'claim' ? pending.length : f === 'done' ? done : f === 'locked' ? rows.length - done : rows.length;
+    el.textContent = `${f === 'claim' ? '수령 가능' : f === 'done' ? '달성' : f === 'locked' ? '미달성' : '전체'} ${n}`;
+  });
+  const shown = chRowsFor(rows);
+  list.innerHTML =
+    shown
+      .map((c) => {
+        const cls = c.claimed ? 'done claimed' : c.done ? 'done' : 'locked';
+        const right = c.claimed
+          ? '<span class="ch-state">수령 완료 ✓</span>'
+          : c.done
+            ? `<button class="ch-claim" data-ch="${c.id}">+${c.gold} 받기</button>`
+            : `<span class="ch-reward">+${c.gold}</span>`;
+        // 진행도 — 목표가 1보다 큰 항목만 "347 / 500" 처럼 보여 준다
+        const pg = c.progress || { cur: 0, goal: 1 };
+        const pct = Math.round((pg.cur / Math.max(1, pg.goal)) * 100);
+        const progTxt = pg.goal > 1 && !c.done ? `<em class="ch-prog">${fmtGold(pg.cur)} / ${fmtGold(pg.goal)}</em>` : '';
+        const bar = pg.goal > 1 ? `<span class="ch-bar"><i style="width:${c.done ? 100 : pct}%"></i></span>` : '';
+        return `<div class="ch-row ${cls}" data-ch="${c.id}">
         <span class="ch-mark">${c.claimed ? '✓' : c.done ? '!' : '·'}</span>
-        <span class="ch-body"><b>${escapeHtml(c.name)}${progTxt}</b><small>${escapeHtml(c.desc)}</small></span>
+        <span class="ch-body"><b>${escapeHtml(c.name)}${progTxt}</b><small>${escapeHtml(c.desc)}</small>${bar}</span>
         ${right}
       </div>`;
-    })
-    .join('');
+      })
+      .join('') || `<p class="ch-empty">${escapeHtml(chFilter === 'claim' ? '받을 보상이 없다 — 달성한 도전과제의 “받기”를 모두 눌렀다.' : '해당하는 도전과제가 없다.')}</p>`;
   list.querySelectorAll('.ch-claim').forEach((btn) => {
     btn.addEventListener('click', () => {
       const res = Account.claimChallenge(btn.dataset.ch);
       Audio.play(res.ok ? 'chest' : 'hurt');
       renderChallenges();
       renderAccount();
-      if (res.ok) $('#ch-sub').innerHTML = `<b style="color:#8dffa8">${escapeHtml(res.msg)}</b>`;
+      if (res.ok) chFeedback(`<b>${escapeHtml(res.msg)}</b><span>보유 ${fmtGold(res.totalGold)}금전</span>`, true);
+      else chFeedback(`<b>${escapeHtml(res.msg || '받을 수 없어요.')}</b>`, false);
     });
   });
 }
@@ -584,6 +1051,9 @@ function openChallenges() {
     acctMsg('도전과제는 로그인한 계정에 쌓인다. 먼저 로그인해 주세요.', false);
     return false;
   }
+  chFilter = 'all';
+  const fb = $('#ch-feedback');
+  if (fb) fb.classList.add('hidden');
   renderChallenges();
   $('#modal-challenges').classList.remove('hidden');
   Audio.play('click');
@@ -595,12 +1065,67 @@ function claimAllChallenges() {
   Audio.play(res.ok ? 'chest' : 'hurt');
   renderChallenges();
   renderAccount();
-  if (res.ok) $('#ch-sub').innerHTML = `<b style="color:#8dffa8">${escapeHtml(res.msg)}</b>`;
+  if (res.ok) chFeedback(`<b>${escapeHtml(res.msg)}</b><span>보유 ${fmtGold(res.totalGold)}금전</span>`, true);
+  else chFeedback(`<b>${escapeHtml(res.msg || '받을 보상이 없어요.')}</b>`, false);
   return res;
 }
 
 // ---------- 무기 도감 ----------
 let codexTab = 'weapons';
+let codexSel = null; // `${kind}:${id}` — 상세를 연 칸
+
+function codexItems(tab, view) {
+  return (view && view[tab]) || [];
+}
+
+function codexKey(it) {
+  return `${it.kind}:${it.kind === 'evolution' ? it.weaponId : it.id}`;
+}
+
+/** 도감 상세 — 해금 조건·시너지·설명 (PHASE G) */
+function codexDetailHtml(it) {
+  if (!it) return '';
+  const kindLabel = it.kind === 'evolution' ? '초월 무기' : it.kind === 'passive' ? '패시브' : '일반 무기';
+  const rows = [];
+  const lock = it.kind === 'evolution' ? !it.done : !it.seen;
+  if (it.kind === 'weapon') {
+    const w = WEAPONS[it.id];
+    const p = PASSIVES[w.passive];
+    rows.push(['공격 방식', it.seen ? it.style : '획득하면 공개']);
+    rows.push(['역할', it.seen ? it.role : '획득하면 공개']);
+    rows.push(['해금 조건', it.seen ? '획득 완료 · 레벨업 카드·보물상자에서 등장' : '판을 진행해 레벨업 카드에 등장하면 자동 발견']);
+    rows.push(['초월 조건', `${it.name === '???' ? '이 무기' : it.name} Lv.5 + ${p.name} Lv.1`]);
+    rows.push(['시너지', it.seen ? `짝 패시브 <b>${p.name}</b> — ${p.desc(1)}` : '획득 후 공개']);
+    rows.push(['최고 기록', it.seen ? `Lv.${it.maxLv} / 5${it.evolved ? ' · 초월 달성' : ''}` : '—']);
+  } else if (it.kind === 'evolution') {
+    const w = WEAPONS[it.weaponId];
+    const p = PASSIVES[w.passive];
+    rows.push(['설명', it.done ? it.style : '초월하면 공개되는 효과']);
+    rows.push(['기본 무기', it.done ? it.baseName : '???']);
+    rows.push(['초월 조건', `${it.done ? it.baseName : '해당 무기'} Lv.5 + ${p.name} Lv.1`]);
+    rows.push(['시너지', it.done ? `짝 패시브 <b>${p.name}</b> — ${p.desc(1)}` : '초월 후 공개']);
+    rows.push(['상태', it.done ? `초월 달성 · ${fmtDate(it.evolvedAt)}` : '미달성']);
+  } else {
+    const p = PASSIVES[it.id];
+    rows.push(['공격 방식', it.seen ? it.style : '획득하면 공개']);
+    rows.push(['역할', it.seen ? it.role : '획득하면 공개']);
+    rows.push(['해금 조건', it.seen ? '발견 완료 · 레벨업 카드에서 등장' : '레벨업 카드에서 패시브로 등장하면 자동 발견']);
+    rows.push(['효과', `${p.desc(Math.max(1, it.lv))} (Lv.1 기준 · 최대 Lv.5)`]);
+    rows.push(['시너지', it.pairs && it.pairs.length ? `초월 짝 무기 · <b>${escapeHtml(it.pairs.join(' · '))}</b>` : '짝 무기 없음']);
+    rows.push(['최고 레벨', it.seen ? `Lv.${it.lv} / 5` : '—']);
+  }
+  return `
+    <div class="cxd" style="--c:${it.color || '#d6b06e'}">
+      <div class="cxd-head">
+        <span class="cxd-ico">${lock ? iconSvg('lock', '#6a5a4a', 20) : iconSvg(it.icon, it.color, 20)}</span>
+        <span class="cxd-title"><b>${escapeHtml(it.name)}</b><small>${kindLabel}${it.tag ? ' · ' + escapeHtml(it.tag) : ''}</small></span>
+        <button type="button" class="cxd-close" id="codex-detail-close" aria-label="상세 닫기">×</button>
+      </div>
+      ${lock ? '<p class="cxd-lock">아직 발견하지 못한 칸이다. 조건을 채우면 이름과 효과가 공개된다.</p>' : ''}
+      <div class="cxd-rows">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+    </div>`;
+}
+
 function renderCodex() {
   const list = $('#codex-list');
   if (!list) return;
@@ -614,29 +1139,74 @@ function renderCodex() {
     const on = el.dataset.tab === codexTab;
     el.classList.toggle('sel', on);
     el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const n = el.dataset.tab === 'weapons' ? s.weaponsSeen : el.dataset.tab === 'evolutions' ? s.evolved : s.passivesSeen;
+    const total = el.dataset.tab === 'passives' ? s.passivesTotal : s.weaponsTotal;
+    el.textContent = `${el.dataset.tab === 'weapons' ? '무기' : el.dataset.tab === 'evolutions' ? '초월' : '패시브'} ${n}/${total}`;
   });
-  const items = view[codexTab] || [];
+  const items = codexItems(codexTab, view);
   list.innerHTML = items
     .map((it) => {
-      const locked = !it.seen;
-      const state = it.kind === 'evolution'
-        ? it.done
-          ? '<i class="cx-state on">초월 달성</i>'
-          : '<i class="cx-state">미달성</i>'
-        : it.kind === 'passive'
-          ? `<i class="cx-state ${it.seen ? 'on' : ''}">${it.seen ? 'Lv.' + it.lv : '미발견'}</i>`
-          : `<i class="cx-state ${it.seen ? 'on' : ''}">${it.seen ? (it.evolved ? '초월 완료' : 'Lv.' + it.maxLv) : '미발견'}</i>`;
-      return `<div class="cx-row ${locked ? 'locked' : ''}" style="--c:${it.color}">
+      const locked = it.kind === 'evolution' ? !it.done : !it.seen;
+      const state =
+        it.kind === 'evolution'
+          ? it.done
+            ? '<i class="cx-state on">초월 달성</i>'
+            : '<i class="cx-state">미달성</i>'
+          : it.kind === 'passive'
+            ? `<i class="cx-state ${it.seen ? 'on' : ''}">${it.seen ? 'Lv.' + it.lv : '미발견'}</i>`
+            : `<i class="cx-state ${it.seen ? 'on' : ''}">${it.seen ? (it.evolved ? '초월 완료' : 'Lv.' + it.maxLv) : '미발견'}</i>`;
+      const sel = codexSel === codexKey(it) ? ' sel' : '';
+      // 조건 줄 — 잠긴 칸에는 "초월 조건: 무기를 획득하면 공개" 같은 어색한 문장을 쓰지 않는다
+      const cond =
+        it.kind === 'passive'
+          ? ''
+          : it.kind === 'evolution'
+            ? it.done
+              ? ` · 초월 조건: ${it.condition}`
+              : ' · 미달성 — 무기 Lv.5 + 짝 패시브 Lv.1'
+            : it.seen
+              ? ` · 초월 조건: ${it.condition}`
+              : ' · 미발견 — 레벨업 카드에서 획득';
+      return `<button type="button" class="cx-row ${locked ? 'locked' : ''}${sel}" style="--c:${it.color}" data-cx="${codexKey(it)}" aria-label="${escapeHtml(it.name)} 상세">
         <span class="cx-ico">${locked ? iconSvg('lock', '#6a5a4a', 18) : iconSvg(it.icon, it.color, 18)}</span>
         <span class="cx-body">
           <b>${escapeHtml(it.name)}</b>
-          <small>${escapeHtml(it.style || (it.kind === 'evolution' ? it.baseName + '의 초월' : '아직 만나지 못했다'))}</small>
-          <em>${escapeHtml(it.role || '')}${it.condition ? ' · 초월 조건: ' + escapeHtml(it.kind === 'weapon' ? it.condition : it.condition) : ''}</em>
+          <small>${escapeHtml(it.style || (it.kind === 'evolution' ? (it.done ? it.baseName + '의 초월' : '아직 만나지 못했다') : '아직 만나지 못했다'))}</small>
+          <em>${escapeHtml(it.role || '')}${escapeHtml(cond)}</em>
         </span>
         ${state}
-      </div>`;
+      </button>`;
     })
     .join('');
+  list.querySelectorAll('.cx-row').forEach((el) => {
+    el.addEventListener('click', () => {
+      const key = el.dataset.cx;
+      codexSel = codexSel === key ? null : key;
+      Audio.play('click');
+      renderCodex();
+    });
+  });
+  const detail = $('#codex-detail');
+  const card = $('#modal-codex');
+  if (detail) {
+    const all = [...codexItems('weapons', view), ...codexItems('evolutions', view), ...codexItems('passives', view)];
+    const it = all.find((x) => codexKey(x) === codexSel);
+    if (it) {
+      detail.innerHTML = codexDetailHtml(it);
+      detail.classList.remove('hidden');
+      if (card) card.classList.add('detail-open');
+      const close = $('#codex-detail-close');
+      if (close)
+        close.addEventListener('click', () => {
+          codexSel = null;
+          renderCodex();
+        });
+    } else {
+      detail.classList.add('hidden');
+      detail.innerHTML = '';
+      if (card) card.classList.remove('detail-open');
+    }
+  }
 }
 
 function openCodex() {
@@ -645,6 +1215,7 @@ function openCodex() {
     acctMsg('무기 도감은 로그인한 계정에 기록된다. 먼저 로그인해 주세요.', false);
     return false;
   }
+  codexSel = null;
   renderCodex();
   $('#modal-codex').classList.remove('hidden');
   Audio.play('click');
@@ -659,15 +1230,32 @@ function closeCodex() {
 function renderStages() {
   const h = heroById(selectedHero) || heroById(DEFAULT_HERO_ID);
   const d = difficultyById(selectedDifficulty);
-  $('#stage-hero-line').innerHTML = `<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 전장을 고르면 3분간의 지옥이 시작된다 · 난이도 <b style="color:${d.color}">${d.name}</b>`;
+  // 좁은 화면에서는 한 줄로 줄인 문장(전장 카드가 화면에 들어오게)
+  const narrow = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 520px)').matches;
+  $('#stage-hero-line').innerHTML = narrow
+    ? `<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 3분 생존 · 난이도 <b style="color:${d.color}">${d.name}</b>`
+    : `<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 전장을 고르면 3분간의 지옥이 시작된다 · 난이도 <b style="color:${d.color}">${d.name}</b>`;
   $('#stage-list').innerHTML = STAGES.map(
     (s) => {
-      const rec = Account.isLoggedIn() ? Account.recordFor(s.id, selectedDifficulty) : null;
+      const recs = DIFFICULTIES.map((df) => ({
+        df,
+        rec: Account.isLoggedIn() ? Account.recordFor(s.id, df.id) : null,
+      }));
+      const rec = (recs.find((x) => x.df.id === selectedDifficulty) || {}).rec || null;
       const recLine = rec
         ? `<div class="stage-rec ${rec.cleared ? 'cleared' : ''}">${rec.cleared ? '클리어' : '미클리어'} · 최고 진행도 <b>${rec.bestPct}%</b> · 도전 ${rec.runs}회</div>`
         : `<div class="stage-rec">${Account.isLoggedIn() ? '이 난이도 기록 없음' : '로그인하면 기록이 저장된다'}</div>`;
+      // 3난이도 기록을 카드 안에서 한눈에 (PHASE G)
+      const chips = recs
+        .map(
+          ({ df, rec: r }) =>
+            `<span class="diff-chip${r ? (r.cleared ? ' cleared' : ' open') : ''}${df.id === selectedDifficulty ? ' sel' : ''}" style="--c:${df.color}" title="${df.name} — ${
+              r ? `최고 ${r.bestPct}% · 도전 ${r.runs}회${r.cleared ? ' · 클리어' : ''}` : '기록 없음'
+            }">${df.name} <b>${r ? r.bestPct + '%' : '—'}</b>${r && r.cleared ? '<i>✓</i>' : ''}</span>`
+        )
+        .join('');
       return `
-    <button class="stage-card" data-stage="${s.id}">
+    <button class="stage-card" data-stage="${s.id}" data-floor="${s.floor}">
       <div class="stage-art stage-art-${s.floor}">
         <img class="stage-art-img" src="${asset(s.art)}" alt="" draggable="false" />
         <span class="stage-time">${Math.round(s.duration / 60)}분</span>
@@ -686,6 +1274,7 @@ function renderStages() {
             )
             .join('')}
         </div>
+        <div class="stage-diffs">${chips}</div>
         ${recLine}
       </div>
     </button>`;
@@ -764,6 +1353,7 @@ function startGame(stageId) {
   buildSlots();
   updateHud(true);
   Audio.play('click');
+  if (!hintsSeen()) hudHint('화면을 드래그해 이동 · 공격은 자동 — 3분을 버텨라', 6500);
 }
 
 function toHome() {
@@ -1003,6 +1593,7 @@ function openCards(chest) {
     el.addEventListener('click', () => pick(choices[Number(el.dataset.idx)]));
   });
   $('#modal-levelup').classList.remove('hidden');
+  syncLevelupTip();
   Audio.play('click');
 }
 
@@ -1016,6 +1607,11 @@ function pips(c) {
 function pick(card) {
   hideModal('#modal-levelup');
   game.applyCard(card);
+  syncLevelupTip();
+  if (!evoHintShown && game.wpns.some((w) => w.lv >= 5 && !w.evo)) {
+    evoHintShown = true;
+    hudHint('무기 <b>Lv.5</b> — 그 무기의 <b>짝 패시브 Lv.1</b>을 얻으면 초월 기회가 열린다', 6500);
+  }
 }
 
 // ---------- 정산 (보상 내역 구조화 · 한 판 1회 · runId 중복 차단) ----------
@@ -1026,6 +1622,7 @@ function settleRun(info) {
     return info.reward;
   }
   settledSerial = runSerial;
+  const firstRunReward = !hintsSeen();
   const res = Account.settleRun({
     runId: info.runId,
     accountId: runAccountId,
@@ -1045,11 +1642,71 @@ function settleRun(info) {
     coins: info.coins,
   });
   info.reward = res;
+  info.firstRunReward = firstRunReward && !!res.ok;
+  if (res.ok && firstRunReward) setUiPrefs({ hintsSeen: true });
   renderAccount();
   return res;
 }
 
+// ---------- HUD 안내(첫 판 튜토리얼 힌트) ----------
+let hudHintTimer = null;
+function hudHint(html, ms = 5200) {
+  const el = $('#hud-hint');
+  if (!el) return;
+  clearTimeout(hudHintTimer);
+  el.innerHTML = html;
+  el.classList.remove('hidden', 'fade');
+  hudHintTimer = setTimeout(() => {
+    el.classList.add('fade');
+    hudHintTimer = setTimeout(() => el.classList.add('hidden'), 420);
+  }, ms);
+}
+function hideHudHint() {
+  const el = $('#hud-hint');
+  if (!el) return;
+  clearTimeout(hudHintTimer);
+  el.classList.add('hidden');
+}
+let evoHintShown = false;
+
+function syncLevelupTip() {
+  const el = $('#levelup-tip');
+  if (!el) return;
+  const first = !hintsSeen();
+  const lv = game.player ? game.player.level : 0;
+  el.classList.toggle('hidden', !(first || lv <= 3));
+  el.innerHTML = game.pendingChest
+    ? '보물상자 — <b>초월</b> 카드가 보이면 성능이 크게 바뀐다'
+    : '카드를 누르면 선택된다 · PC는 <b>1·2·3</b> 키';
+}
+
 // ---------- 결과 화면 ----------
+/** 보상 계산식을 그대로 보여 준다(항목별 합이 합계와 맞는지 눈으로 확인된다) */
+function rewardCalcHtml(r) {
+  const base = Number(r.base) || 0;
+  const boss = Number(r.boss) || 0;
+  const db = Number(r.difficultyBonus) || 0;
+  const sb = Number(r.stageBonus) || 0;
+  const dm = Number(r.difficultyMul) || 1;
+  const sm = Number(r.stageMul) || 1;
+  const fc = Number(r.firstClearGold) || 0;
+  let txt = `진행도 <b>×1</b> = ${fmtGold(base)}`;
+  if (boss) txt += ` · 보스 <b>+${fmtGold(boss)}</b>`;
+  if (db || sb) txt += ` → 난이도 <b>×${dm}</b> · 전장 <b>×${sm}</b> = ${fmtGold(base + boss + db + sb)}`;
+  if (fc) txt += ` · 최초 클리어 <b>+${fmtGold(fc)}</b>`;
+  return `<b>계산</b> ${txt} · 합계 <b>${fmtGold(r.gold)}</b>금전`;
+}
+
+/** 다음에 노릴 목표 — 아직 클리어하지 않은 전장·난이도 */
+function nextGoalHtml() {
+  if (!Account.isLoggedIn()) return '로그인하면 기록·보상이 계정에 남는다 — 보상이 사라지기 전에 로그인하자.';
+  const v = recordsView();
+  const open = [];
+  for (const row of v.rows) for (const c of row.diffs) if (!(c.rec && c.rec.cleared)) open.push(`${row.name} ${c.name}`);
+  if (!open.length) return '모든 전장·난이도를 클리어했다 — 더 높은 기록으로 도전하자.';
+  return `다음 목표 — <b>${escapeHtml(open[0])}</b> 클리어 (최초 클리어 +150금전) · 남은 칸 <b>${open.length}</b>`;
+}
+
 function showOver(info) {
   const win = info.victory;
   const quit = !!info.quit;
@@ -1103,8 +1760,21 @@ function showOver(info) {
     rewardEl.innerHTML =
       `<div class="rw-head"><b>+${fmtGold(r.gold)} 금전</b><span>보유 ${fmtGold(r.totalGold)}금전</span></div>` +
       `<ul class="rw-lines">${rows}${chRows}</ul>` +
-      (chRows ? '<p class="rw-note">도전과제 보상은 홈의 <b>도전과제</b>에서 수령한다.</p>' : '') +
-      (badges.length ? `<p class="rw-badges">${badges.map((b) => `<i>${escapeHtml(b)}</i>`).join('')}</p>` : '');
+      `<p class="rw-calc">${rewardCalcHtml(r)}</p>` +
+      `<p class="rw-coins">전투 중 금화 <b>${fmtGold(info.gold || 0)}</b> · 처치 <b>${fmtGold(info.kills || 0)}</b> · 레벨 <b>${info.level}</b><span>금화는 이 판에서만 쓰인다 · 결과 금전은 계정에 남는다</span></p>` +
+      (chRows ? '<p class="rw-note">도전과제 보상은 홈의 <b>도전과제</b>에서 수령한다 — “받기”를 눌러야 들어온다.</p>' : '') +
+      (badges.length ? `<p class="rw-badges">${badges.map((b) => `<i>${escapeHtml(b)}</i>`).join('')}</p>` : '') +
+      `<p class="rw-next">${nextGoalHtml()}</p>` +
+      (info.firstRunReward ? '<button type="button" class="rw-cta" id="over-shop">영구 강화소에서 금전을 힘으로 바꾸기</button>' : '');
+    if (info.firstRunReward) {
+      const cta = $('#over-shop');
+      if (cta)
+        cta.addEventListener('click', () => {
+          hideModal('#modal-over');
+          toHome();
+          openShop();
+        });
+    }
   } else if (r.reason === 'duplicate' || r.reason === 'already') {
     rewardEl.className = 'over-reward guest';
     rewardEl.innerHTML = `<b>이미 정산된 판이다</b><span>같은 판은 두 번 정산되지 않는다 · 보유 ${fmtGold(r.totalGold || 0)}금전</span>`;
@@ -1119,7 +1789,14 @@ function showOver(info) {
     rewardEl.innerHTML = `<b>계정이 바뀌어 이 판은 정산하지 않았다</b><span>다른 탭에서 로그아웃·계정 전환이 있었다 · 보유 ${fmtGold(r.totalGold || 0)}금전</span>`;
   } else {
     rewardEl.className = 'over-reward guest';
-    rewardEl.innerHTML = `<b>로그인하면 이 보상을 받는다</b><span>이번 판 진행도 ${r.pct}% · 보상 내역은 로그인한 계정에만 남는다</span>`;
+    rewardEl.innerHTML = `<b>로그인하면 이 보상을 받는다</b><span>이번 판 진행도 ${r.pct}% · 보상 내역은 로그인한 계정에만 남는다</span><button type="button" class="rw-cta" id="over-login">로그인하고 보상 받기</button>`;
+    const loginCta = $('#over-login');
+    if (loginCta)
+      loginCta.addEventListener('click', () => {
+        hideModal('#modal-over');
+        toHome();
+        openAccount('login');
+      });
   }
   rewardEl.classList.remove('hidden');
   $('#modal-over').classList.remove('hidden');
@@ -1394,6 +2071,80 @@ $('#file-import').addEventListener('change', (e) => {
   e.target.value = '';
 });
 
+// PHASE G — 전적 · 저장/복구 · 확인 모달 · 조작 안내
+$('#btn-records').addEventListener('click', openRecords);
+$('#btn-stage-records').addEventListener('click', openRecords);
+$('#btn-rec-close').addEventListener('click', () => hideModal('#modal-records'));
+$('#btn-storage').addEventListener('click', openStorage);
+$('#btn-st-close').addEventListener('click', () => hideModal('#modal-storage'));
+$('#st-export').addEventListener('click', () => {
+  Audio.play('click');
+  doExport(stMsg);
+});
+$('#st-import').addEventListener('click', () => {
+  Audio.play('click');
+  const input = $('#st-file');
+  if (input) input.click();
+});
+$('#st-file').addEventListener('change', (e) => {
+  const file = e.target.files && e.target.files[0];
+  doImportFile(file, stMsg);
+  e.target.value = '';
+});
+$('#st-login').addEventListener('click', () => {
+  hideModal('#modal-storage');
+  openAccount('login');
+});
+$('#btn-guide').addEventListener('click', () => openGuide(0));
+$('#btn-pause-guide').addEventListener('click', () => openGuide(0));
+const homeSteps = $('#home-steps');
+if (homeSteps) {
+  homeSteps.addEventListener('click', () => openGuide(0));
+  homeSteps.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openGuide(0);
+    }
+  });
+}
+$('#guide-prev').addEventListener('click', () => {
+  if (guideStep > 0) {
+    guideStep -= 1;
+    renderGuide();
+    Audio.play('click');
+  }
+});
+$('#guide-next').addEventListener('click', () => {
+  Audio.play('click');
+  if (guideStep < GUIDE_STEPS.length - 1) {
+    guideStep += 1;
+    renderGuide();
+  } else closeGuide(true);
+});
+$('#guide-close').addEventListener('click', () => closeGuide(true));
+$('#guide-never').addEventListener('click', () => {
+  setUiPrefs({ guideSeen: true, hintsSeen: true });
+  closeGuide(false);
+});
+$('#confirm-ok').addEventListener('click', () => {
+  Audio.play('click');
+  answerConfirm(true);
+});
+$('#confirm-cancel').addEventListener('click', () => {
+  Audio.play('click');
+  answerConfirm(false);
+});
+$('#modal-confirm').addEventListener('click', (e) => {
+  if (e.target === $('#modal-confirm')) answerConfirm(false);
+});
+document.querySelectorAll('#ch-tabs .ch-tab').forEach((el) => {
+  el.addEventListener('click', () => {
+    chFilter = CH_FILTERS.includes(el.dataset.filter) ? el.dataset.filter : 'all';
+    Audio.play('click');
+    renderChallenges();
+  });
+});
+
 // ---------- 게임 훅 ----------
 function bindGameHooks() {
   game.hooks = {
@@ -1458,6 +2209,7 @@ async function boot() {
   fit();
   renderHeroes();
   renderAccount();
+  renderHomeLinks();
   syncMuteBtn();
   Audio.onMuteChange(syncMuteBtn);
   const loadingEl = $('#loading');
@@ -1510,6 +2262,39 @@ async function boot() {
       },
       codex: () => Account.codex(),
       settleRun,
+      // PHASE G — 전적 · 저장/복구 · 안내 · 확인 모달
+      openRecords,
+      closeRecords: () => hideModal('#modal-records'),
+      renderRecords,
+      records: () => recordsView(),
+      openStorage,
+      closeStorage: () => hideModal('#modal-storage'),
+      renderStorage,
+      storage: () => storageView(),
+      openGuide,
+      closeGuide,
+      guide: () => ({ step: guideStep, steps: GUIDE_STEPS.map((s) => s.key), seen: guideSeen(), hintsSeen: hintsSeen() }),
+      setGuideSeen: (v) => {
+        setUiPrefs({ guideSeen: !!v });
+        renderHomeLinks();
+        return guideSeen();
+      },
+      confirmOpen: () => !$('#modal-confirm').classList.contains('hidden'),
+      answerConfirm,
+      challengeFilter: (f) => {
+        if (CH_FILTERS.includes(f)) chFilter = f;
+        if ($('#modal-challenges')) renderChallenges();
+        return chFilter;
+      },
+      codexSelect: (key) => {
+        codexSel = key || null;
+        if ($('#modal-codex')) renderCodex();
+        return codexSel;
+      },
+      hudHintText: () => {
+        const el = $('#hud-hint');
+        return el && !el.classList.contains('hidden') ? el.textContent : '';
+      },
       accountUi: () => renderAccount(),
       login: (id, pw) => {
         setAcctMode('login');
@@ -1570,7 +2355,7 @@ async function boot() {
     walkFrames: 4,
     state: () => game.getSnapshot(),
     accountState: () => Account.state(),
-    version: '2.11.0',
+    version: '2.12.0',
     // v2.8 — 슬롯 상한(검증·HUD 공통 기준). 무기 3 · 패시브 6 = 최대 9칸
     slots: { maxWeapons: MAX_WEAPONS, maxPassives: MAX_PASSIVES, maxSlots: MAX_WEAPONS + MAX_PASSIVES },
     content: {

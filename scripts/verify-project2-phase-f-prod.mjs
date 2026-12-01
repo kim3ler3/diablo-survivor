@@ -173,6 +173,15 @@ if (downloaded) {
   const input = await page.$('#file-import');
   await input.uploadFile(downloaded);
   await sleep(700);
+  // PHASE G — 가져오기 확인은 window.confirm 대신 앱 안의 확인 모달로 바뀌었다.
+  const confirmShown = await page.evaluate(() => {
+    const m = document.querySelector('#modal-confirm');
+    if (!m || m.classList.contains('hidden')) return false;
+    document.querySelector('#confirm-ok').click();
+    return true;
+  });
+  check('P6c-2 가져오기 확인은 앱 안 모달로 뜨고 "가져오기"로 진행된다', confirmShown, confirmShown ? '모달 확인' : '모달 없음');
+  await sleep(700);
   const imported = await page.evaluate(() => ({
     msg: document.querySelector('#data-msg').textContent,
     gold: JSON.parse(localStorage.getItem('diablo_survivor_v22_accounts')).produser.gold,

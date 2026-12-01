@@ -110,7 +110,7 @@ await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout:
 await sleep(450);
 
 note('\n========== A. 로드 · 버전 ==========');
-check('버전 2.7.0 이후(2.8.0-base 포함)', ['2.7.0', '2.8.0-base', '2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0', '2.11.0'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
+check('버전 2.7.0 이후(2.8.0-base 포함)', ['2.7.0', '2.8.0-base', '2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0', '2.11.0', '2.12.0'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
 const summary0 = await js(() => window.__ds.content.summary());
 note(`content 기본 모드: ${summary0.mode}`);
 check('콘텐츠 모드 기본 = active(출시 콘텐츠)', summary0.mode === 'active');
