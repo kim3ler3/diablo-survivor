@@ -2568,7 +2568,7 @@ export class Game {
           this.pickups.splice(i, 1);
           this.gemCombo++;
           this.comboTimer = 0.6;
-          Audio.play('gem');
+          Audio.play('gem', { combo: this.gemCombo });
           this.stats.pickups++;
           this.effects.push({ type: 'gemSpark', x: g.x, y: g.y, t: 0, life: 0.3, color: '#8ff7ff' });
           continue;

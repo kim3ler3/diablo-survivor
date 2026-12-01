@@ -65,7 +65,7 @@ await js(() => localStorage.clear());
 await page.reload({ waitUntil: 'networkidle0', timeout: 45000 });
 await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 30000 });
 await sleep(250);
-check('버전 2.6 이상', ['2.6.0', '2.7.0', '2.8.0-base', '2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0', '2.11.0', '2.12.0'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
+check('버전 2.6 이상', ['2.6.0', '2.7.0', '2.8.0-base', '2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0', '2.11.0', '2.12.0', '3.0.0'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
 const su = await js(() => window.__ds.ui.signup('timecheck1', '1234'));
 check('실측용 계정 생성', su.ok === true, JSON.stringify(su));
 await js(() => window.__ds.ui.toHome());

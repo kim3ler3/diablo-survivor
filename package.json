@@ -1,9 +1,9 @@
 {
   "name": "diablo-survivor",
   "private": true,
-  "version": "2.12.0",
+  "version": "3.0.0",
   "type": "module",
-  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (2.12.0 + PROJECT 2 PHASE B/C/D/E/F/G — 영구 성장 곡선 · 보상 구조 · 도전과제 · 무기 도감 · 스테이지 차별화 · 전투 밸런스 · 저장/계정 안정성 · 시스템 UI/사용 편의성, 로컬 전용)",
+  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (3.0.0-rc1 + PROJECT 2 PHASE A~H — 영구 성장 곡선 · 보상 구조 · 도전과제 · 무기 도감 · 스테이지 차별화 · 전투 밸런스 · 저장/계정 안정성 · 시스템 UI/사용 편의성 · 최종 통합 검증, 로컬 전용)",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5241",
     "build": "vite build",
@@ -42,9 +42,15 @@
     "verify:project2:f": "node scripts/verify-project2-phase-f.mjs",
     "verify:project2:f:prod": "node scripts/verify-project2-phase-f-prod.mjs",
     "verify:project2:g": "node scripts/verify-project2-phase-g.mjs",
-    "verify:project2:g:prod": "node scripts/verify-project2-phase-g-prod.mjs"
+    "verify:project2:g:prod": "node scripts/verify-project2-phase-g-prod.mjs",
+    "verify:project2:h": "node scripts/verify-project2-phase-h.mjs",
+    "verify:project2:h:prod": "node scripts/verify-project2-phase-h-prod.mjs"
   },
   "devDependencies": {
     "vite": "^7.1.3"
+  },
+  "engines": {
+    "node": ">=20.19 <27",
+    "npm": ">=10"
   }
 }

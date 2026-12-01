@@ -241,7 +241,7 @@ async function setVP(vp) {
 // ---------- B. 로드·데이터 노출 ----------
 note('\n========== B. 로드 · 콘텐츠 노출 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.1 이상(2.8.2·2.8.3·2.8.4)', ['2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0', '2.11.0', '2.12.0'].includes(version), version);
+check('버전 2.8.1 이상(2.8.2·2.8.3·2.8.4)', ['2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0', '2.11.0', '2.12.0', '3.0.0'].includes(version), version);
 const summary = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
 check('활성 무기 18종(바바리안 6 · 아마존 6 · 소서리스 6)', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));

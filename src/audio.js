@@ -894,9 +894,10 @@ export const Audio = {
     src.stop(t + 0.2);
   },
 
-  _sfx_gem() {
+  _sfx_gem(opts = {}) {
     const t = ctx.currentTime;
-    const base = 880 * (1 + Math.min(0.5, (opts_combo() || 0) * 0.03));
+    // 콤보는 부르는 쪽(game)이 넘겨 준다 — 운영 빌드에 디버그 API 참조를 남기지 않는다
+    const base = 880 * (1 + Math.min(0.5, (opts.combo || 0) * 0.03));
     const o = ctx.createOscillator();
     o.type = 'sine';
     o.frequency.setValueAtTime(base, t);
@@ -1080,10 +1081,6 @@ export const Audio = {
     }
   },
 };
-
-function opts_combo() {
-  return window.__ds?.game?.gemCombo || 0;
-}
 
 function verbSendGuess(v) {
   return v;

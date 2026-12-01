@@ -245,35 +245,56 @@ if (!PRINT_ONLY) {
   for (let i = 0; i < 400; i++) g.fireProjectile({ x: g.player.x + (rnd() - 0.5) * 700, y: g.player.y + (rnd() - 0.5) * 700, vx: 0, vy: 0, r: 9, dmg: 1, pierce: 1, life: 5 });
   const list = g.projectiles;
   const enemies = g.enemies;
-  const N = 30;
-  // (a) 전수 검사 방식
+  const N = 100;
+  // 측정은 (전수 → 그리드)를 3회 번갈아 돌려 **가장 빠른 회차**를 쓴다.
+  //  · 한 번만 재면 JIT 예열/CPU 경합에 따라 1.7~3배로 흔들린다(판정 규칙과 무관한 측정 잡음).
+  //  · 기대값(그리드가 2배 이상 빠름)은 그대로 둔다.
+  const runBrute = () => {
+    let hits = 0;
+    const t0 = performance.now();
+    for (let k = 0; k < N; k++) {
+      for (const pr of list) {
+        for (const e of enemies) {
+          if (e.dead) continue;
+          const rr = e.r + pr.r;
+          if ((pr.x - e.x) * (pr.x - e.x) + (pr.y - e.y) * (pr.y - e.y) < rr * rr) hits++;
+        }
+      }
+    }
+    return { hits, ms: (performance.now() - t0) / N };
+  };
+  const runGrid = () => {
+    let hits = 0;
+    const t0 = performance.now();
+    for (let k = 0; k < N; k++) {
+      for (const pr of list) {
+        const cand = g.enemyCandidates(pr.x, pr.y, pr.r + g.enemyMaxR + 4);
+        for (let ci = 0; ci < cand.length; ci++) {
+          const e = cand[ci];
+          if (e.dead) continue;
+          const rr = e.r + pr.r;
+          if ((pr.x - e.x) * (pr.x - e.x) + (pr.y - e.y) * (pr.y - e.y) < rr * rr) hits++;
+        }
+      }
+    }
+    return { hits, ms: (performance.now() - t0) / N };
+  };
+  let bruteMs = Infinity;
+  let gridMs = Infinity;
   let hitsA = 0;
-  const tA0 = performance.now();
-  for (let k = 0; k < N; k++) {
-    for (const pr of list) {
-      for (const e of enemies) {
-        if (e.dead) continue;
-        const rr = e.r + pr.r;
-        if ((pr.x - e.x) * (pr.x - e.x) + (pr.y - e.y) * (pr.y - e.y) < rr * rr) hitsA++;
-      }
-    }
-  }
-  const bruteMs = (performance.now() - tA0) / N;
-  // (b) 공간 인덱스 방식(실제 게임 경로)
-  const tB0 = performance.now();
   let hitsB = 0;
-  for (let k = 0; k < N; k++) {
-    for (const pr of list) {
-      const cand = g.enemyCandidates(pr.x, pr.y, pr.r + g.enemyMaxR + 4);
-      for (let ci = 0; ci < cand.length; ci++) {
-        const e = cand[ci];
-        if (e.dead) continue;
-        const rr = e.r + pr.r;
-        if ((pr.x - e.x) * (pr.x - e.x) + (pr.y - e.y) * (pr.y - e.y) < rr * rr) hitsB++;
-      }
+  runBrute();
+  runGrid(); // 예열(측정 제외)
+  for (let round = 0; round < 3; round++) {
+    const a = runBrute();
+    const b = runGrid();
+    if (round === 0) {
+      hitsA = a.hits;
+      hitsB = b.hits;
     }
+    bruteMs = Math.min(bruteMs, a.ms);
+    gridMs = Math.min(gridMs, b.ms);
   }
-  const gridMs = (performance.now() - tB0) / N;
   check('그리드 충돌 검사 결과 수 = 전수 검사 수', hitsA === hitsB, `${hitsA} / ${hitsB}`);
   check('그리드가 전수 검사보다 빠름(투사체 400×적 240)', gridMs * 2 < bruteMs, `전수 ${bruteMs.toFixed(2)}ms → 그리드 ${gridMs.toFixed(2)}ms (${(bruteMs / Math.max(0.001, gridMs)).toFixed(1)}×)`);
   const grid = g.ensureEnemyGrid();

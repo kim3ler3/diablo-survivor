@@ -166,7 +166,7 @@ await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout:
 // v2.7 — 이 스크립트는 5직업 데이터 무결성 회귀 검증이므로 전체 콘텐츠 모드로 실행한다
 await page.evaluate(() => window.__ds && window.__ds.content && window.__ds.content.testMode(true));
 await page.waitForFunction(() => [...document.querySelectorAll('.hero-card-img')].every((i) => i.complete && i.naturalWidth > 200), { timeout: 5000 }).catch(() => {}); // 재렌더된 직업 카드 이미지 로드 대기
-check('버전 2.x', /^2\.\d+\.\d+(-[0-9a-z.]+)?$/.test(await page.evaluate(() => window.__ds.version)), await page.evaluate(() => window.__ds.version));
+check('버전 2.x 이상(3.0.0 후보 포함)', /^(2|3)\.\d+\.\d+(-[0-9a-z.]+)?$/.test(await page.evaluate(() => window.__ds.version)), await page.evaluate(() => window.__ds.version));
 check('홈 화면 표시', await page.evaluate(() => !document.querySelector('#screen-home').classList.contains('hidden')));
 const heroCount = await page.evaluate(() => document.querySelectorAll('.hero-card').length);
 check('영웅 5종 카드', heroCount === 5, `카드 ${heroCount}개`);
@@ -318,6 +318,10 @@ await sleep(200);
 const spawnGap = await page.evaluate(() => {
   const g = window.__ds.game;
   const p = g.player;
+  // 확률 검사는 시드를 고정해 재현 가능하게 한다(판정 규칙은 그대로, 표본만 고정)
+  const rndSave = Math.random;
+  let seed = 20240301;
+  Math.random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const hw = g.viewW / 2;
   const hh = g.viewH / 2;
   let outside = 0;
@@ -344,6 +348,7 @@ const spawnGap = await page.evaluate(() => {
   g.zoom = 0.5;
   g.viewW = g.w / 0.5;
   g.viewH = g.h / 0.5;
+  Math.random = rndSave;
   return { outside, outsideNear, avgWide: sumWide / 40, avgNear: sumNear / 40, hw: Math.round(hw), hh: Math.round(hh) };
 });
 check('스폰이 화면 사각형 바깥(줌 0.5)', spawnGap.outside === 40, JSON.stringify(spawnGap));

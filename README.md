@@ -1,9 +1,21 @@
-# ⚔️ 디아블로 서바이버 (Diablo Survivor) v2.12.0
+# ⚔️ 디아블로 서바이버 (Diablo Survivor) v3.0.0-rc1
 
 탕탕특공대(뱀파이어 서바이버류) 스타일의 **다크 판타지 로그라이크 서바이버** 웹 게임.
 Vite + Vanilla JS + Canvas 2D + Web Audio API. 외부 음원·폰트 없이 합성 음악과 기존 SD 일러스트만 사용한다.
 
-**라이브**: https://kim3ler3.github.io/diablo-survivor/
+> **v3.0.0-rc1은 로컬 후보 빌드다.** 이 저장소의 `dist/`는 로컬 운영 빌드이고, **원격 푸시·gh-pages 갱신·라이브 배포는 하지 않았다**(사용자 승인 전 금지).
+> 라이브(기존 v2.9.0 계열): https://kim3ler3.github.io/diablo-survivor/
+
+## v3.0.0-rc1 (PROJECT 2 PHASE H) — 최종 통합 검증
+
+전투 수치·밸런스·콘텐츠는 **PHASE G와 같다**(바꾸지 않았다). 이번 단계는 검증과 정리다.
+
+- **통합 검증 스크립트 신규** — `scripts/verify-project2-phase-h.mjs`(통합 시나리오) · `scripts/verify-project2-phase-h-prod.mjs`(운영 빌드).
+- **기존 회귀 전수 재실행** — v2.0~v2.12 + PROJECT 1 + PROJECT 2 A~G 22종을 최종 트리에서 다시 돌려 전부 통과.
+- **성능 재측정** — PROJECT 1(v2.8.7)과 같은 조건(`scripts/perf-v287.mjs`)으로 v3.0.0 후보를 측정해 프레임 시간이 유지됨을 확인.
+- **재현 가능한 빌드 환경** — `package.json`의 `engines`(Node 20.19~26)와 `.nvmrc`(22.14.0, LTS) 추가. Node 22·26에서 같은 산출물 해시가 나오는지 확인.
+- 버전 표기 `2.12.0` → `3.0.0`, 로컬 커밋 + 로컬 태그 `v3.0.0-rc1`. **푸시 없음.**
+- 상세: `/workspace/reports/DARK_SURVIVORS_PROJECT2_최종통합보고서.md`
 
 ## v2.12.0 (PROJECT 2 PHASE G) 변경점 — 시스템 UI · 사용 편의성
 
