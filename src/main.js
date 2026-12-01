@@ -252,6 +252,16 @@ function renderAccount() {
     $('#btn-shop').classList.remove('hidden');
     $('#btn-login').classList.add('hidden');
     $('#btn-logout').classList.remove('hidden');
+    $('#btn-challenges').classList.remove('hidden');
+    $('#btn-codex').classList.remove('hidden');
+    const chBadge = $('#ch-badge');
+    if (chBadge) {
+      const p = s.challenges.pending;
+      chBadge.textContent = String(p);
+      chBadge.classList.toggle('hidden', p <= 0);
+    }
+    const chBtn = $('#btn-challenges');
+    if (chBtn) chBtn.title = `도전과제 ${s.challenges.done}/${s.challenges.total} 달성 · 받을 보상 ${s.challenges.pending}건`;
   } else {
     badge.textContent = 'GUEST';
     badge.classList.remove('on');
@@ -260,6 +270,8 @@ function renderAccount() {
     $('#btn-shop').classList.add('hidden');
     $('#btn-login').classList.remove('hidden');
     $('#btn-logout').classList.add('hidden');
+    $('#btn-challenges').classList.add('hidden');
+    $('#btn-codex').classList.add('hidden');
   }
 }
 
@@ -399,6 +411,126 @@ function openShop() {
 
 function closeShop() {
   hideModal('#modal-shop');
+}
+
+// ---------- 도전과제 ----------
+function renderChallenges() {
+  const acc = Account.state();
+  const list = $('#ch-list');
+  if (!list) return;
+  const rows = Account.challenges();
+  const done = rows.filter((c) => c.done).length;
+  const pending = rows.filter((c) => c.done && !c.claimed);
+  const pendingGold = pending.reduce((s, c) => s + c.gold, 0);
+  $('#ch-sub').innerHTML = acc.loggedIn
+    ? `달성 <b>${done} / ${rows.length}</b> · 받을 보상 <b>${pending.length}건 ${fmtGold(pendingGold)}금전</b> · 보상은 한 번만 받을 수 있다`
+    : '로그인하면 도전과제 달성과 보상이 계정에 저장된다';
+  $('#ch-gold b').textContent = fmtGold(pendingGold);
+  $('#btn-claim-all').disabled = pending.length === 0;
+  list.innerHTML = rows
+    .map((c) => {
+      const cls = c.claimed ? 'done claimed' : c.done ? 'done' : 'locked';
+      const right = c.claimed
+        ? '<span class="ch-state">수령 완료</span>'
+        : c.done
+          ? `<button class="ch-claim" data-ch="${c.id}">+${c.gold} 받기</button>`
+          : `<span class="ch-reward">+${c.gold}</span>`;
+      // 진행도 — 목표가 1보다 큰 항목만 "347 / 500" 처럼 보여 준다
+      const pg = c.progress || { cur: 0, goal: 1 };
+      const progTxt = pg.goal > 1 && !c.done ? `<em class="ch-prog">${fmtGold(pg.cur)} / ${fmtGold(pg.goal)}</em>` : '';
+      return `<div class="ch-row ${cls}" data-ch="${c.id}">
+        <span class="ch-mark">${c.claimed ? '✓' : c.done ? '!' : '·'}</span>
+        <span class="ch-body"><b>${escapeHtml(c.name)}${progTxt}</b><small>${escapeHtml(c.desc)}</small></span>
+        ${right}
+      </div>`;
+    })
+    .join('');
+  list.querySelectorAll('.ch-claim').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = Account.claimChallenge(btn.dataset.ch);
+      Audio.play(res.ok ? 'chest' : 'hurt');
+      renderChallenges();
+      renderAccount();
+      if (res.ok) $('#ch-sub').innerHTML = `<b style="color:#8dffa8">${escapeHtml(res.msg)}</b>`;
+    });
+  });
+}
+
+function openChallenges() {
+  if (!Account.isLoggedIn()) {
+    openAccount('login');
+    acctMsg('도전과제는 로그인한 계정에 쌓인다. 먼저 로그인해 주세요.', false);
+    return false;
+  }
+  renderChallenges();
+  $('#modal-challenges').classList.remove('hidden');
+  Audio.play('click');
+  return true;
+}
+
+function claimAllChallenges() {
+  const res = Account.claimAllChallenges();
+  Audio.play(res.ok ? 'chest' : 'hurt');
+  renderChallenges();
+  renderAccount();
+  if (res.ok) $('#ch-sub').innerHTML = `<b style="color:#8dffa8">${escapeHtml(res.msg)}</b>`;
+  return res;
+}
+
+// ---------- 무기 도감 ----------
+let codexTab = 'weapons';
+function renderCodex() {
+  const list = $('#codex-list');
+  if (!list) return;
+  const view = Account.codex();
+  const s = view.summary;
+  $('#codex-sub').innerHTML = Account.isLoggedIn()
+    ? `무기 <b>${s.weaponsSeen}/${s.weaponsTotal}</b> · 초월 <b>${s.evolved}/${s.evolvedTotal}</b> · 패시브 <b>${s.passivesSeen}/${s.passivesTotal}</b> — 판에서 써 본 무기와 초월이 기록된다`
+    : '로그인하면 판마다 써 본 무기·초월·패시브가 기록된다';
+  $('#codex-count b').textContent = `${s.discovered} / ${s.total}`;
+  document.querySelectorAll('#codex-tabs .codex-tab').forEach((el) => {
+    const on = el.dataset.tab === codexTab;
+    el.classList.toggle('sel', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const items = view[codexTab] || [];
+  list.innerHTML = items
+    .map((it) => {
+      const locked = !it.seen;
+      const state = it.kind === 'evolution'
+        ? it.done
+          ? '<i class="cx-state on">초월 달성</i>'
+          : '<i class="cx-state">미달성</i>'
+        : it.kind === 'passive'
+          ? `<i class="cx-state ${it.seen ? 'on' : ''}">${it.seen ? 'Lv.' + it.lv : '미발견'}</i>`
+          : `<i class="cx-state ${it.seen ? 'on' : ''}">${it.seen ? (it.evolved ? '초월 완료' : 'Lv.' + it.maxLv) : '미발견'}</i>`;
+      return `<div class="cx-row ${locked ? 'locked' : ''}" style="--c:${it.color}">
+        <span class="cx-ico">${locked ? iconSvg('lock', '#6a5a4a', 18) : iconSvg(it.icon, it.color, 18)}</span>
+        <span class="cx-body">
+          <b>${escapeHtml(it.name)}</b>
+          <small>${escapeHtml(it.style || (it.kind === 'evolution' ? it.baseName + '의 초월' : '아직 만나지 못했다'))}</small>
+          <em>${escapeHtml(it.role || '')}${it.condition ? ' · 초월 조건: ' + escapeHtml(it.kind === 'weapon' ? it.condition : it.condition) : ''}</em>
+        </span>
+        ${state}
+      </div>`;
+    })
+    .join('');
+}
+
+function openCodex() {
+  if (!Account.isLoggedIn()) {
+    openAccount('login');
+    acctMsg('무기 도감은 로그인한 계정에 기록된다. 먼저 로그인해 주세요.', false);
+    return false;
+  }
+  renderCodex();
+  $('#modal-codex').classList.remove('hidden');
+  Audio.play('click');
+  return true;
+}
+
+function closeCodex() {
+  hideModal('#modal-codex');
 }
 
 // ---------- 스테이지 선택 ----------
@@ -761,22 +893,30 @@ function pick(card) {
   game.applyCard(card);
 }
 
-// ---------- 정산 (진행도 1% = 1금전 · 한 판 1회) ----------
+// ---------- 정산 (보상 내역 구조화 · 한 판 1회 · runId 중복 차단) ----------
 function settleRun(info) {
   if (info.pct === undefined || info.pct === null) info.pct = game.runProgress(info.victory);
   if (settledSerial === runSerial) {
-    info.reward = info.reward || { ok: false, reason: 'already', pct: info.pct, gold: 0 };
+    info.reward = info.reward || { ok: false, reason: 'already', pct: info.pct, gold: 0, lines: [] };
     return info.reward;
   }
   settledSerial = runSerial;
   const res = Account.settleRun({
+    runId: info.runId,
     stage: info.stage.id,
     difficulty: (info.difficulty && info.difficulty.id) || selectedDifficulty,
     pct: info.pct,
     victory: info.victory,
+    quit: !!info.quit,
     kills: info.kills,
     level: info.level,
     time: info.time,
+    hero: info.hero && info.hero.id,
+    weapons: info.weapons,
+    passives: info.passives,
+    bosses: info.bosses,
+    perm: info.perm,
+    coins: info.coins,
   });
   info.reward = res;
   renderAccount();
@@ -811,19 +951,40 @@ function showOver(info) {
       <div><span>영웅</span><b>${info.hero.name}</b></div>
     </div>
     <div class="ov-weapons">${wl}</div>`;
-  // 영구 금전 정산 표시 — 진행도 XX% → +XX 금전
+  // 영구 금전 정산 표시 — 보상 내역(기본/보스/난이도/전장/최초 클리어) + 도전과제
   const rewardEl = $('#over-reward');
-  const r = info.reward || { ok: false, reason: 'login', pct: info.pct, gold: 0 };
+  const r = info.reward || { ok: false, reason: 'login', pct: info.pct, gold: 0, lines: [] };
   if (r.ok) {
-    const extra = [
-      r.cleared ? '클리어 기록 저장' : null,
-      r.isBest ? '최고 진행도 갱신' : null,
-    ].filter(Boolean).join(' · ');
+    const rows = (r.lines || [])
+      .map((l) => `<li class="rw-line rw-${l.kind}"><span>${escapeHtml(l.label)}</span><b>+${fmtGold(l.gold)}</b></li>`)
+      .join('');
+    const chRows = (r.challenges || [])
+      .map((c) => `<li class="rw-line rw-challenge"><span>도전과제 · ${escapeHtml(c.name)}</span><b>+${fmtGold(c.gold)}</b></li>`)
+      .join('');
+    const codexNews = r.codexNews || {};
+    const codexBits = [
+      (codexNews.weapons || []).length ? `새 무기 ${codexNews.weapons.length}` : '',
+      (codexNews.evolutions || []).length ? `새 초월 ${codexNews.evolutions.length}` : '',
+      (codexNews.passives || []).length ? `새 패시브 ${codexNews.passives.length}` : '',
+    ].filter(Boolean);
+    const badges = [
+      r.firstClear ? '최초 클리어' : '',
+      r.isBest ? '최고 진행도 갱신' : '',
+      r.cleared ? '클리어 기록' : '',
+      codexBits.length ? '도감 ' + codexBits.join(' · ') : '',
+    ].filter(Boolean);
     rewardEl.className = 'over-reward';
-    rewardEl.innerHTML = `<b>+${fmtGold(r.gold)} 금전</b><span>진행도 ${r.pct}% × 1금전 · 보유 ${fmtGold(r.totalGold)}금전${extra ? ' · ' + extra : ''}</span>`;
+    rewardEl.innerHTML =
+      `<div class="rw-head"><b>+${fmtGold(r.gold)} 금전</b><span>보유 ${fmtGold(r.totalGold)}금전</span></div>` +
+      `<ul class="rw-lines">${rows}${chRows}</ul>` +
+      (chRows ? '<p class="rw-note">도전과제 보상은 홈의 <b>도전과제</b>에서 수령한다.</p>' : '') +
+      (badges.length ? `<p class="rw-badges">${badges.map((b) => `<i>${escapeHtml(b)}</i>`).join('')}</p>` : '');
+  } else if (r.reason === 'duplicate' || r.reason === 'already') {
+    rewardEl.className = 'over-reward guest';
+    rewardEl.innerHTML = `<b>이미 정산된 판이다</b><span>같은 판은 두 번 정산되지 않는다 · 보유 ${fmtGold(r.totalGold || 0)}금전</span>`;
   } else {
     rewardEl.className = 'over-reward guest';
-    rewardEl.innerHTML = `<b>로그인하면 이 진행도만큼 금전을 받는다</b><span>이번 판 진행도 ${r.pct}% → ${fmtGold(r.pct)}금전 · 지금은 어느 것도 저장되지 않는다</span>`;
+    rewardEl.innerHTML = `<b>로그인하면 이 보상을 받는다</b><span>이번 판 진행도 ${r.pct}% · 보상 내역은 로그인한 계정에만 남는다</span>`;
   }
   rewardEl.classList.remove('hidden');
   $('#modal-over').classList.remove('hidden');
@@ -1052,6 +1213,18 @@ $('#btn-login').addEventListener('click', () => {
 $('#btn-logout').addEventListener('click', doLogout);
 $('#btn-shop').addEventListener('click', openShop);
 $('#btn-shop-close').addEventListener('click', closeShop);
+$('#btn-challenges').addEventListener('click', openChallenges);
+$('#btn-ch-close').addEventListener('click', () => hideModal('#modal-challenges'));
+$('#btn-claim-all').addEventListener('click', claimAllChallenges);
+$('#btn-codex').addEventListener('click', openCodex);
+$('#btn-codex-close').addEventListener('click', closeCodex);
+document.querySelectorAll('#codex-tabs .codex-tab').forEach((el) => {
+  el.addEventListener('click', () => {
+    codexTab = el.dataset.tab;
+    Audio.play('click');
+    renderCodex();
+  });
+});
 $('#acct-close').addEventListener('click', closeAccount);
 $('#acct-switch').addEventListener('click', () => {
   setAcctMode(acctMode === 'login' ? 'signup' : 'login');
@@ -1154,6 +1327,26 @@ async function boot() {
       closeShop,
       renderShop,
       buyFromShop,
+      openChallenges,
+      closeChallenges: () => hideModal('#modal-challenges'),
+      renderChallenges,
+      claimChallenge: (id) => {
+        const res = Account.claimChallenge(id);
+        renderChallenges();
+        renderAccount();
+        return res;
+      },
+      claimAllChallenges,
+      challenges: () => Account.challenges(),
+      openCodex,
+      closeCodex,
+      renderCodex,
+      setCodexTab: (tab) => {
+        if (['weapons', 'evolutions', 'passives'].includes(tab)) codexTab = tab;
+        renderCodex();
+        return codexTab;
+      },
+      codex: () => Account.codex(),
       settleRun,
       accountUi: () => renderAccount(),
       login: (id, pw) => {
@@ -1267,6 +1460,10 @@ async function boot() {
       };
     },
   };
+  // 도전과제·도감 화면(검증용)
+  window.__ds.challengeState = () => Account.challenges();
+  window.__ds.codexState = () => Account.codex();
+  window.__ds.reward = (input) => Account.settleRun(input);
   loadingEl.classList.add('done');
   setTimeout(() => loadingEl.remove(), 600);
   show('home');

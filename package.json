@@ -3,7 +3,7 @@
   "private": true,
   "version": "2.9.0",
   "type": "module",
-  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v2.9.0 PHASE G 통합 최종 검증 · 라이브 배포)",
+  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (2.9.0 + PROJECT 2 PHASE B/C — 영구 성장 곡선 · 보상 구조 · 도전과제 · 무기 도감, 로컬 전용)",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5241",
     "build": "vite build",
@@ -33,7 +33,10 @@
     "perf:v287": "node scripts/perf-v287.mjs",
     "measure:v285": "node scripts/measure-v285.mjs",
     "measure:v285:node": "node scripts/measure-v285-node.mjs",
-    "measure:weapons": "node scripts/measure-weapons-v285.mjs"
+    "measure:weapons": "node scripts/measure-weapons-v285.mjs",
+    "verify:project2:b": "node scripts/verify-project2-phase-b.mjs",
+    "verify:project2:c": "node scripts/verify-project2-phase-c.mjs",
+    "verify:project2:ui": "node scripts/verify-project2-ui.mjs"
   },
   "devDependencies": {
     "vite": "^7.1.3"

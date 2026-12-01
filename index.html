@@ -79,6 +79,8 @@
             <div class="acct-right">
               <span id="acct-gold" class="acct-gold hidden"><i>금전</i><b>0</b></span>
               <button id="btn-shop" class="acct-btn strong hidden">영구 강화소</button>
+              <button id="btn-challenges" class="acct-btn hidden">도전과제<b id="ch-badge" class="acct-badge-count hidden">0</b></button>
+              <button id="btn-codex" class="acct-btn hidden">무기 도감</button>
               <button id="btn-login" class="acct-btn">로그인</button>
               <button id="btn-logout" class="acct-btn hidden">로그아웃</button>
             </div>
@@ -212,6 +214,38 @@
           <div class="shop-foot">
             <span id="shop-gold" class="shop-gold"><i>보유 금전</i><b>0</b></span>
             <button id="btn-shop-close" class="btn-ghost">닫기</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="modal-challenges" class="modal hidden" role="dialog" aria-modal="true">
+        <div class="modal-card codex-card">
+          <div class="levelup-kicker">CHALLENGES</div>
+          <h2 class="screen-title">도전과제</h2>
+          <p id="ch-sub" class="shop-sub"></p>
+          <div id="ch-list" class="ch-list"></div>
+          <div class="shop-foot">
+            <span id="ch-gold" class="shop-gold"><i>보상</i><b>0</b></span>
+            <button id="btn-claim-all" class="btn-primary">보상 모두 받기</button>
+            <button id="btn-ch-close" class="btn-ghost">닫기</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="modal-codex" class="modal hidden" role="dialog" aria-modal="true">
+        <div class="modal-card codex-card">
+          <div class="levelup-kicker">ARSENAL CODEX</div>
+          <h2 class="screen-title">무기 도감</h2>
+          <p id="codex-sub" class="shop-sub"></p>
+          <div id="codex-tabs" class="codex-tabs" role="group" aria-label="도감 분류">
+            <button class="codex-tab sel" data-tab="weapons" aria-pressed="true">무기 18</button>
+            <button class="codex-tab" data-tab="evolutions" aria-pressed="false">초월 18</button>
+            <button class="codex-tab" data-tab="passives" aria-pressed="false">패시브 6</button>
+          </div>
+          <div id="codex-list" class="codex-list"></div>
+          <div class="shop-foot">
+            <span id="codex-count" class="shop-gold"><i>발견</i><b>0 / 42</b></span>
+            <button id="btn-codex-close" class="btn-ghost">닫기</button>
           </div>
         </div>
       </div>

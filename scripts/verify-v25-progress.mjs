@@ -263,8 +263,9 @@ s5 = await snap();
 let a6 = await acct();
 const o5 = await over();
 check('5 최종 보스 처치 = 승리 · 100%', s5.phase === 'victory' && s5.settled === true && s5.finalBossDefeated === true && s5.pct === 100, `phase=${s5.phase} final=${s5.finalBossDefeated} pct=${s5.pct}`);
-check('6 승리 정산 = +100금전', a6.gold - g0 === 100, `goldDelta=${a6.gold - g0}`);
-check('6 결과 창 VICTORY · +100 금전 · 진행도 100%', o5.kicker === 'VICTORY' && o5.reward.includes('+100 금전') && o5.reward.includes('진행도 100%'), o5.reward);
+// PROJECT 2 PHASE C — 진행도 100 + 최종 보스 60 + 최초 클리어 150 = 310
+check('6 승리 정산 = +310금전(보스·최초 클리어 포함)', a6.gold - g0 === 310, `goldDelta=${a6.gold - g0}`);
+check('6 결과 창 VICTORY · +310 금전 · 진행도 100%', o5.kicker === 'VICTORY' && o5.reward.includes('+310 금전') && o5.reward.includes('진행도 100%') && o5.reward.includes('최종 보스 처치'), o5.reward);
 check('6 클리어 기록 저장', a6.records.forest.easy.cleared === true && a6.records.forest.easy.bestPct === 100 && a6.records.forest.easy.victories >= 1, JSON.stringify(a6.records.forest.easy));
 check('6 한 판 정산 1회 기록', a6.runs === runsBefore + 1, `${runsBefore} → ${a6.runs}`);
 await shot('s5-victory-100pct');
@@ -299,7 +300,8 @@ s7 = await snap();
 a1 = await acct();
 const o7 = await over();
 check('7 지연 흐름 처치 후 100%', s7.phase === 'victory' && s7.pct === 100 && s7.finalBossDefeated === true, `phase=${s7.phase} pct=${s7.pct}`);
-check('7 지연 흐름 승리 정산 +100금전', a1.gold - g0 === 100 && o7.reward.includes('+100 금전') && o7.reward.includes('진행도 100%'), `goldDelta=${a1.gold - g0} / ${o7.reward}`);
+// 이미 클리어한 전장이라 최초 클리어 보너스 없음 → 100 + 60 = 160
+check('7 지연 흐름 승리 정산 +160금전(최초 클리어 없음)', a1.gold - g0 === 160 && o7.reward.includes('+160 금전') && o7.reward.includes('진행도 100%'), `goldDelta=${a1.gold - g0} / ${o7.reward}`);
 check('7 지연 흐름 클리어 기록 저장', a1.records.forest.easy.cleared === true, JSON.stringify(a1.records.forest.easy));
 await shot('s7-victory-100pct');
 

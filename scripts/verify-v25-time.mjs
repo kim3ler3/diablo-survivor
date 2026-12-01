@@ -324,8 +324,9 @@ check('7 결과 화면 생존 시간 = 03:05 (통계 그리드)', v.stats === '0
 check('7 승리 부제는 시간 대신 100% 달성 문구 (기존 문구 유지)', v.sub === null && /진행도 100% 달성/.test(v.rawSub), v.rawSub);
 check('7 게스트 기록 저장 = 03:05', v.record === '03:05', String(v.record));
 check('7 계정 최고 생존 시간 = 222초 유지', v.acc === 222, String(v.acc));
-check('7 승리 정산 +100금전', a.gold - g0 === 100, `goldDelta=${a.gold - g0}`);
-check('7 결과 창 VICTORY · +100 금전 · 진행도 100%', v.over.kicker === 'VICTORY' && v.over.reward.includes('+100 금전') && v.over.reward.includes('진행도 100%'), v.over.reward);
+// PROJECT 2 PHASE C — 진행도 100 + 보스 60 + 최초 클리어 150 = 310
+check('7 승리 정산 +310금전', a.gold - g0 === 310, `goldDelta=${a.gold - g0}`);
+check('7 결과 창 VICTORY · +310 금전 · 진행도 100%', v.over.kicker === 'VICTORY' && v.over.reward.includes('+310 금전') && v.over.reward.includes('진행도 100%'), v.over.reward);
 check('7 클리어 기록 · 한 판 1회 정산', a.records.forest.easy.cleared === true && a.runs === runsBefore + 1, `cleared=${a.records.forest.easy.cleared} runs=${runsBefore}→${a.runs}`);
 await shot('s7-victory-185s-0305');
 

@@ -1,21 +1,18 @@
-// 디아블로 서바이버 — 계정 · 영구 금전 · 영구 강화 · 기록 저장 (PROJECT 2 PHASE B)
+// 디아블로 서바이버 — 계정 · 영구 금전 · 영구 강화 · 기록 · 도전과제 · 도감 저장
 // 계정별로 localStorage에 저장한다. 비밀번호는 SHA-256 해시로만 보관하고 원문은 어디에도 남기지 않는다.
 //
-// 규칙:
-//  · 한 판 진행도 1% = 영구 금전 1금전 (최대 100금전) — 클리어·패배·중도 나가기 모두 지급
-//  · 영구 강화 = 공격력 · 방어력 · 체력 각 100강. 1강 효과는 초반 +1%에서 점점 줄어 100강 +60%(수확 체감).
-//    비용은 단계마다 오른다(15 → 74금전). 저장된 강화 단계·금전·기록은 그대로 호환된다.
+// 규칙
+//  · 한 판 보상은 진행도 + 최종 보스 처치 + 난이도·전장 배율 + 최초 클리어 보너스로 계산한다(rewards.js).
+//    중도 나가기는 진행도만 받는다. 정산은 runId당 한 번뿐이다(중복 지급 방지).
+//  · 영구 강화 = 공격력·방어력·체력 각 100강. 1강 효과와 비용은 stats.js 곡선을 따른다(수확 체감).
+//  · 도전과제 = 20종. 달성은 자동 기록, 보상은 "수령"으로만 들어오고 두 번 받을 수 없다.
+//  · 무기 도감 = 무기 18 · 초월 18 · 패시브 6. 판이 끝날 때 그 판의 구성으로 기록한다.
 
-const ACCOUNTS_KEY = 'diablo_survivor_v22_accounts';
-const SESSION_KEY = 'diablo_survivor_v22_session';
-
-// PROJECT 2 PHASE B — 강화 곡선·비용 곡선은 stats.js 한 곳에서만 정한다(전투도 같은 함수를 쓴다).
-//   보너스(lv) = 0.01 × lv × (1 − lv/250)  → 25강 +22.5% · 50강 +40% · 100강 +60%
-//   비용(lv)   = 15 + 0.6 × lv            → 0→100강 4,470금전(항목), 3항목 13,410금전
 import {
   MAX_UPGRADE,
   UPGRADE_STEP,
   UPGRADE_COST,
+  UPGRADE_COST_BASE,
   statBonus,
   statMul,
   damageTakenMul,
@@ -25,15 +22,20 @@ import {
   upgradeTotalCost,
   upgradeGrandTotal,
   stepGain,
-  totalLevels,
   bonusOf,
+  totalLevels,
+  clampLevel,
 } from './stats.js';
+import { rewardBreakdown, GOLD_PER_PCT } from './rewards.js';
+import { CHALLENGES, CHALLENGE_TOTAL_GOLD, challengeById, evaluateChallenges, challengeView, pendingChallenges } from './challenges.js';
+import { emptyCodex, normalizeCodex, recordRun, codexSummary, codexView } from './codex.js';
 
-// v2.2부터 이 모듈에서 가져다 쓰던 이름을 그대로 다시 내보낸다.
+// 곡선·비용은 stats.js가 단일 기준이다. v2.2부터 이 모듈에서 가져다 쓰던 이름을 그대로 다시 내보낸다.
 export {
   MAX_UPGRADE,
   UPGRADE_STEP,
   UPGRADE_COST,
+  UPGRADE_COST_BASE,
   statBonus,
   statMul,
   damageTakenMul,
@@ -43,20 +45,31 @@ export {
   upgradeTotalCost,
   upgradeGrandTotal,
   stepGain,
+  bonusOf,
   totalLevels,
+  GOLD_PER_PCT,
 };
 
-export const GOLD_PER_PCT = 1; // 진행도 1% = 1금전(한 판 보상 규칙은 PHASE C에서 확장)
+const ACCOUNTS_KEY = 'diablo_survivor_v22_accounts';
+const SESSION_KEY = 'diablo_survivor_v22_session';
+const SCHEMA = 3; // 3 = PHASE B/C (강화 곡선 · 보상 내역 · 도전과제 · 도감)
+const RUN_ID_KEEP = 40; // 중복 정산 방지용 runId 보관 개수
 
 export const STAT_ORDER = ['atk', 'def', 'hp'];
 export const STATS = {
-  atk: { id: 'atk', name: '공격력', short: '공', color: '#ff9a5c', what: '가하는 모든 피해 +1% / 강' },
+  atk: { id: 'atk', name: '공격력', short: '공', color: '#ff9a5c', what: '가하는 모든 피해 증가 / 강' },
   def: { id: 'def', name: '방어력', short: '방', color: '#7fc8ff', what: '받는 피해 감소 / 강' },
-  hp: { id: 'hp', name: '체력', short: '체', color: '#7dff9b', what: '최대 체력 +1% / 강' },
+  hp: { id: 'hp', name: '체력', short: '체', color: '#7dff9b', what: '최대 체력 증가 / 강' },
 };
+
+const HERO_IDS = ['amazon', 'sorceress', 'barbarian'];
+const STAGE_IDS = ['forest', 'hell', 'cow'];
+const DIFF_IDS = ['easy', 'normal', 'hard'];
+const BOSS_IDS = ['andariel', 'duriel', 'diablo', 'mephisto', 'baal', 'cowKing'];
 
 export const ID_RULE = /^[A-Za-z0-9가-힣_]{2,12}$/;
 const clampNum = (v, a, b) => (v < a ? a : v > b ? b : v);
+const n0 = (v) => Math.max(0, Math.floor(Number(v) || 0));
 
 // ---------- SHA-256 (FIPS 180-4) — 외부 라이브러리 없이 순수 JS ----------
 const K = [
@@ -169,12 +182,49 @@ let accountsCache = null;
 let currentId = null;
 const listeners = new Set();
 
+const emptyStats = () => ({
+  runs: 0,
+  victories: 0,
+  quits: 0,
+  kills: 0,
+  bestKills: 0,
+  bestTime: 0,
+  maxEvoInRun: 0,
+  threeEvoWins: 0,
+  zeroUpgradeWins: 0,
+  goldEarned: 0,
+  bosses: {},
+  byHero: Object.fromEntries(HERO_IDS.map((h) => [h, { runs: 0, victories: 0 }])),
+  byDiff: Object.fromEntries(DIFF_IDS.map((d) => [d, { runs: 0, victories: 0 }])),
+  byStage: Object.fromEntries(STAGE_IDS.map((s) => [s, { runs: 0, victories: 0 }])),
+});
+
+function normalizeStats(raw) {
+  const out = emptyStats();
+  const r = raw && typeof raw === 'object' ? raw : {};
+  for (const k of ['runs', 'victories', 'quits', 'kills', 'bestKills', 'bestTime', 'maxEvoInRun', 'threeEvoWins', 'zeroUpgradeWins', 'goldEarned']) {
+    out[k] = n0(r[k]);
+  }
+  if (r.bosses && typeof r.bosses === 'object') {
+    for (const b of BOSS_IDS) if (r.bosses[b]) out.bosses[b] = n0(r.bosses[b]) || 1;
+  }
+  for (const group of ['byHero', 'byDiff', 'byStage']) {
+    const src = r[group] && typeof r[group] === 'object' ? r[group] : {};
+    for (const key of Object.keys(out[group])) {
+      const v = src[key] || {};
+      out[group][key] = { runs: n0(v.runs), victories: n0(v.victories) };
+    }
+  }
+  return out;
+}
+
+/** 저장된 계정 → 정규화된 계정. v2.2 포맷(강화·금전·기록)은 그대로 흡수한다. */
 function normalize(acc) {
   const up = emptyUpgrades();
   const raw = acc && typeof acc.upgrades === 'object' && acc.upgrades ? acc.upgrades : {};
   for (const k of STAT_ORDER) {
     const n = Math.floor(Number(raw[k]) || 0);
-    up[k] = clampNum(Number.isFinite(n) ? n : 0, 0, MAX_UPGRADE);
+    up[k] = clampLevel(Number.isFinite(n) ? n : 0);
   }
   const gold = Math.floor(Number(acc && acc.gold) || 0);
   // 스테이지/난이도별 기록
@@ -199,6 +249,48 @@ function normalize(acc) {
     }
     if (Object.keys(out).length) records[stageId] = out;
   }
+
+  // 누적 통계 — v2.2 계정에는 없으므로 기록에서 복원한다(이미 깬 전장·난이도가 소급 적용된다)
+  const hasStats = !!(acc && acc.stats && typeof acc.stats === 'object');
+  const stats = normalizeStats(acc && acc.stats);
+  if (!hasStats) {
+    let runs = 0;
+    let victories = 0;
+    for (const [stageId, byDiff] of Object.entries(records)) {
+      for (const [diffId, r] of Object.entries(byDiff)) {
+        runs += r.runs;
+        victories += r.victories;
+        if (stats.byStage[stageId]) stats.byStage[stageId].runs += r.runs;
+        if (stats.byDiff[diffId]) stats.byDiff[diffId].runs += r.runs;
+        if (r.cleared) {
+          if (stats.byStage[stageId]) stats.byStage[stageId].victories += Math.max(1, r.victories);
+          if (stats.byDiff[diffId]) stats.byDiff[diffId].victories += Math.max(1, r.victories);
+        }
+      }
+    }
+    stats.runs = Math.max(stats.runs, runs);
+    stats.victories = Math.max(stats.victories, victories);
+  }
+
+  const challenges = {};
+  const rawCh = acc && acc.challenges && typeof acc.challenges === 'object' ? acc.challenges : {};
+  for (const c of CHALLENGES) {
+    const s = rawCh[c.id];
+    if (!s || typeof s !== 'object') continue;
+    // 진행도("347 / 500")도 함께 저장한다 — 미달성 항목도 다음 판 표시에 쓴다
+    const prog =
+      s.progress && typeof s.progress === 'object'
+        ? { cur: n0(s.progress.cur), goal: Math.max(1, n0(s.progress.goal) || 1) }
+        : null;
+    if (!s.done) {
+      if (prog) challenges[c.id] = { done: false, doneAt: 0, claimed: false, claimedAt: 0, progress: prog };
+      continue;
+    }
+    challenges[c.id] = { done: true, doneAt: n0(s.doneAt), claimed: !!s.claimed, claimedAt: n0(s.claimedAt), progress: prog || { cur: 1, goal: 1 } };
+  }
+
+  const runIds = Array.isArray(acc && acc.runIds) ? acc.runIds.map(String).filter(Boolean).slice(-RUN_ID_KEEP) : [];
+
   return {
     id: String(acc && acc.id ? acc.id : ''),
     hash: String((acc && acc.hash) || ''),
@@ -206,6 +298,11 @@ function normalize(acc) {
     upgrades: up,
     runs: Math.max(0, Math.floor(Number(acc && acc.runs) || 0)),
     records,
+    stats,
+    challenges,
+    codex: normalizeCodex(acc && acc.codex),
+    runIds,
+    schema: SCHEMA,
     createdAt: Number(acc && acc.createdAt) || Date.now(),
     updatedAt: Number(acc && acc.updatedAt) || Date.now(),
   };
@@ -259,6 +356,7 @@ function setSession(id) {
 export function state() {
   const acc = current();
   const up = acc ? acc.upgrades : emptyUpgrades();
+  const view = acc ? challengeView(acc) : [];
   return {
     loggedIn: !!acc,
     id: acc ? acc.id : null,
@@ -267,6 +365,7 @@ export function state() {
     upgrades: { ...up },
     bonus: bonusOf(up),
     records: acc ? JSON.parse(JSON.stringify(acc.records)) : {},
+    stats: acc ? JSON.parse(JSON.stringify(acc.stats)) : emptyStats(),
     cost: upgradeCost(up.atk),
     // 다음 1강 비용은 항목마다 다르다
     nextCost: { atk: upgradeCost(up.atk), def: upgradeCost(up.def), hp: upgradeCost(up.hp) },
@@ -275,6 +374,15 @@ export function state() {
     upgradeTotalCost: upgradeTotalCost(MAX_UPGRADE),
     upgradeGrandTotal: upgradeGrandTotal(MAX_UPGRADE),
     maxLevel: MAX_UPGRADE,
+    challenges: {
+      total: CHALLENGES.length,
+      done: view.filter((c) => c.done).length,
+      claimed: view.filter((c) => c.claimed).length,
+      pending: view.filter((c) => c.done && !c.claimed).length,
+      pendingGold: view.filter((c) => c.done && !c.claimed).reduce((s, c) => s + c.gold, 0),
+      totalGold: CHALLENGE_TOTAL_GOLD,
+    },
+    codex: acc ? codexSummary(acc.codex) : codexSummary(emptyCodex()),
   };
 }
 
@@ -353,7 +461,10 @@ export function upgradeLevel(type) {
   return acc ? acc.upgrades[type] || 0 : 0;
 }
 
-/** 영구 강화 구매 — 비용은 stats.js 곡선(단계마다 오른다). 항목별 최대 100강 */
+/**
+ * 영구 강화 구매 — 비용은 stats.js 곡선(단계마다 오른다).
+ * count강을 한 번에 살 수 있는 금전이 있을 때만 산다(부분 구매로 금전이 새지 않게).
+ */
 export function buyUpgrade(type, count = 1) {
   if (!STAT_ORDER.includes(type)) return { ok: false, reason: 'type', msg: '없는 강화 항목이에요.' };
   const acc = current();
@@ -362,7 +473,6 @@ export function buyUpgrade(type, count = 1) {
   const lv = acc.upgrades[type] || 0;
   if (lv >= MAX_UPGRADE) return { ok: false, reason: 'max', msg: `이미 ${MAX_UPGRADE}강(MAX)이에요.`, level: lv, gold: acc.gold };
   const room = MAX_UPGRADE - lv;
-  // 요청한 강화 수를 한 번에 살 수 있을 때만 구매한다(부분 구매로 금전이 새지 않게)
   const n = Math.min(want, room);
   const cost = upgradeCostTotal(lv, n);
   if (acc.gold < cost) {
@@ -372,6 +482,7 @@ export function buyUpgrade(type, count = 1) {
       msg: `금전이 ${(cost - acc.gold).toLocaleString('ko-KR')} 부족해요. (${n}강 ${cost.toLocaleString('ko-KR')}금전 필요)`,
       level: lv,
       gold: acc.gold,
+      cost,
     };
   }
   acc.gold -= cost;
@@ -417,47 +528,175 @@ export function bestOverall() {
 }
 
 /**
- * 한 판 정산 — 진행도 1%당 1금전 지급 + 계정 기록 갱신.
- * 클리어(100%)·패배·중도 나가기 모두 이 함수 하나로 정산한다.
+ * 한 판 정산 — 보상 내역 계산 + 계정 기록·통계·도감·도전과제 갱신.
+ * 어느 경로(승리·패배·중도 나가기)든 이 함수 하나로 정산하며, 같은 runId로는 두 번 지급하지 않는다.
  */
-export function settleRun({ stage: stageId, difficulty, pct, victory = false, kills = 0, level = 1, time = 0 }) {
-  const clamped = clampNum(Math.floor(Number(pct) || 0), 0, 100);
+export function settleRun(input = {}) {
+  const clamped = clampNum(Math.floor(Number(input.pct) || 0), 0, 100);
   const acc = current();
-  if (!acc) return { ok: false, reason: 'login', pct: clamped, gold: 0, totalGold: 0 };
-  const sid = String(stageId || 'forest');
-  const did = String(difficulty || 'easy');
-  const gained = clamped * GOLD_PER_PCT;
-  acc.gold += gained;
-  acc.runs += 1;
+  const sid = String(input.stage || 'forest');
+  const did = String(input.difficulty || 'easy');
+  if (!acc) return { ok: false, reason: 'login', pct: clamped, gold: 0, totalGold: 0, lines: [] };
+
+  const runId = String(input.runId || '');
+  if (runId && acc.runIds.includes(runId)) {
+    return { ok: false, reason: 'duplicate', runId, pct: clamped, gold: 0, totalGold: acc.gold, lines: [] };
+  }
+
+  const victory = !!input.victory;
+  const quit = !!input.quit;
   const byDiff = acc.records[sid] || (acc.records[sid] = {});
-  const rec = byDiff[did] || (byDiff[did] = { bestPct: 0, bestTime: 0, bestKills: 0, bestLevel: 0, runs: 0, victories: 0, cleared: false, clearedAt: 0, updatedAt: 0 });
+  const rec =
+    byDiff[did] ||
+    (byDiff[did] = { bestPct: 0, bestTime: 0, bestKills: 0, bestLevel: 0, runs: 0, victories: 0, cleared: false, clearedAt: 0, updatedAt: 0 });
   const prevBest = rec.bestPct || 0;
+  const firstClear = victory && !rec.cleared;
+
+  const reward = rewardBreakdown({ pct: clamped, victory, quit, difficulty: did, stage: sid, firstClear });
+
+  // ---- 기록 ----
   rec.runs += 1;
   rec.bestPct = Math.max(prevBest, clamped);
-  rec.bestTime = Math.max(rec.bestTime || 0, Math.floor(Number(time) || 0));
-  rec.bestKills = Math.max(rec.bestKills || 0, Math.floor(Number(kills) || 0));
-  rec.bestLevel = Math.max(rec.bestLevel || 0, Math.floor(Number(level) || 0));
+  rec.bestTime = Math.max(rec.bestTime || 0, Math.floor(Number(input.time) || 0));
+  rec.bestKills = Math.max(rec.bestKills || 0, Math.floor(Number(input.kills) || 0));
+  rec.bestLevel = Math.max(rec.bestLevel || 0, Math.floor(Number(input.level) || 0));
   if (victory) {
     rec.victories += 1;
     rec.cleared = true;
     rec.clearedAt = Date.now();
   }
   rec.updatedAt = Date.now();
+
+  // ---- 누적 통계 ----
+  const st = acc.stats;
+  const hero = HERO_IDS.includes(String(input.hero)) ? String(input.hero) : null;
+  const kills = Math.max(0, Math.floor(Number(input.kills) || 0));
+  st.runs += 1;
+  if (victory) st.victories += 1;
+  if (quit) st.quits += 1;
+  st.kills += kills;
+  st.bestKills = Math.max(st.bestKills, kills);
+  st.bestTime = Math.max(st.bestTime, Math.floor(Number(input.time) || 0));
+  if (st.byDiff[did]) {
+    st.byDiff[did].runs += 1;
+    if (victory) st.byDiff[did].victories += 1;
+  }
+  if (st.byStage[sid]) {
+    st.byStage[sid].runs += 1;
+    if (victory) st.byStage[sid].victories += 1;
+  }
+  if (hero && st.byHero[hero]) {
+    st.byHero[hero].runs += 1;
+    if (victory) st.byHero[hero].victories += 1;
+  }
+  const weapons = Array.isArray(input.weapons) ? input.weapons : [];
+  const evoCount = weapons.filter((w) => w && w.evo).length;
+  st.maxEvoInRun = Math.max(st.maxEvoInRun, evoCount);
+  if (victory && evoCount >= 3) st.threeEvoWins += 1;
+  const perm = input.perm || acc.upgrades;
+  if (victory && totalLevels(perm) === 0) st.zeroUpgradeWins += 1;
+  const bosses = Array.isArray(input.bosses) ? input.bosses : [];
+  for (const b of bosses) if (BOSS_IDS.includes(String(b))) st.bosses[String(b)] = (st.bosses[String(b)] || 0) + 1;
+
+  // ---- 도감 ----
+  const codexNews = recordRun(acc.codex, { weapons, passives: input.passives || {} });
+
+  // ---- 금전 ----
+  acc.gold += reward.gold;
+  acc.runs += 1;
+  st.goldEarned += reward.gold;
   acc.updatedAt = Date.now();
+  if (runId) {
+    acc.runIds.push(runId);
+    if (acc.runIds.length > RUN_ID_KEEP) acc.runIds.splice(0, acc.runIds.length - RUN_ID_KEEP);
+  }
+
+  // ---- 도전과제 (달성만 기록, 보상은 수령) ----
+  const newChallenges = evaluateChallenges(acc);
+  const pendingGold = pendingChallenges(acc).reduce((s, c) => s + c.gold, 0);
+
   persist();
   emit();
+
   return {
     ok: true,
+    runId,
     pct: clamped,
-    gold: gained,
-    totalGold: acc.gold,
-    best: rec.bestPct,
-    isBest: clamped > prevBest,
-    victory: !!victory,
-    cleared: !!rec.cleared,
+    victory,
+    quit,
     stage: sid,
     difficulty: did,
+    hero,
+    gold: reward.gold,
+    totalGold: acc.gold,
+    lines: reward.lines,
+    base: reward.base,
+    boss: reward.boss,
+    difficultyBonus: reward.difficultyBonus,
+    stageBonus: reward.stageBonus,
+    firstClearGold: reward.firstClear,
+    multiplier: reward.multiplier,
+    difficultyMul: reward.difficultyMul,
+    stageMul: reward.stageMul,
+    best: rec.bestPct,
+    isBest: clamped > prevBest,
+    cleared: !!rec.cleared,
+    firstClear,
+    challenges: newChallenges,
+    challengeGold: newChallenges.reduce((s, c) => s + c.gold, 0),
+    challengePendingGold: pendingGold,
+    codexNews,
+    stats: { runs: st.runs, victories: st.victories, bestKills: st.bestKills, maxEvoInRun: st.maxEvoInRun },
   };
+}
+
+// ---------- 도전과제 ----------
+export function challenges() {
+  const acc = current();
+  return challengeView(acc || { challenges: {} });
+}
+
+/** 도전과제 보상 수령 — 달성했고 아직 받지 않은 것만. 두 번 받을 수 없다. */
+export function claimChallenge(id) {
+  const acc = current();
+  if (!acc) return { ok: false, reason: 'login', msg: '로그인한 계정에만 보상을 받을 수 있어요.' };
+  const ch = challengeById(String(id));
+  if (!ch) return { ok: false, reason: 'unknown', msg: '없는 도전과제예요.' };
+  const st = acc.challenges[ch.id];
+  if (!st || !st.done) return { ok: false, reason: 'locked', msg: '아직 달성하지 못했어요.' };
+  if (st.claimed) return { ok: false, reason: 'claimed', msg: '이미 보상을 받았어요.' };
+  st.claimed = true;
+  st.claimedAt = Date.now();
+  acc.gold += ch.gold;
+  acc.updatedAt = Date.now();
+  if (!persist()) return { ok: false, reason: 'storage', msg: '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.' };
+  emit();
+  return { ok: true, id: ch.id, name: ch.name, gold: ch.gold, claimed: true, totalGold: acc.gold, msg: `${ch.name} 보상 ${ch.gold}금전을 받았어요.` };
+}
+
+/** 수령 대기 중인 도전과제 보상을 모두 받는다 */
+export function claimAllChallenges() {
+  const acc = current();
+  if (!acc) return { ok: false, reason: 'login', msg: '로그인한 계정에만 보상을 받을 수 있어요.', gold: 0, count: 0 };
+  const pending = pendingChallenges(acc);
+  if (!pending.length) return { ok: false, reason: 'none', msg: '받을 보상이 없어요.', gold: 0, count: 0 };
+  let gain = 0;
+  for (const c of pending) {
+    acc.challenges[c.id].claimed = true;
+    acc.challenges[c.id].claimedAt = Date.now();
+    gain += c.gold;
+  }
+  acc.gold += gain;
+  acc.updatedAt = Date.now();
+  if (!persist()) return { ok: false, reason: 'storage', msg: '저장하지 못했어요.', gold: 0, count: 0 };
+  emit();
+  return { ok: true, gold: gain, count: pending.length, totalGold: acc.gold, msg: `도전과제 ${pending.length}개 보상 ${gain}금전을 받았어요.` };
+}
+
+// ---------- 무기 도감 ----------
+export function codex() {
+  const acc = current();
+  return codexView(acc ? acc.codex : emptyCodex());
 }
 
 /** 테스트·검증용 — 계정 데이터 접근 (앱 UI는 이걸 쓰지 않는다) */
@@ -465,11 +704,13 @@ export const _internal = {
   keys: { ACCOUNTS_KEY, SESSION_KEY },
   raw: () => loadAccounts(),
   current: () => current(),
-  // 테스트 전용 — 저장소를 다시 읽는다(새로고침과 같은 효과)
+  // 테스트 전용 — 저장소를 다시 읽는다(새로고침과 같은 효과). 저장 데이터는 건드리지 않는다.
   reload: () => {
     accountsCache = null;
     return loadAccounts();
   },
+  normalize,
+  schema: SCHEMA,
   reset: () => {
     accountsCache = null;
     currentId = null;

@@ -432,7 +432,8 @@ section('E. 보상 & 기존 저장 데이터 호환');
   check('정산 — 진행도 1% = 1금전 (99% → +99)', s1.ok && s1.gold === 99 && s1.totalGold === 219, `+${s1.gold} → ${s1.totalGold}`);
   check('정산 기록 — 실제 시간(195초)·처치·레벨이 기록에 남는다', account.recordFor('forest', 'easy').bestTime === 195 && account.recordFor('forest', 'easy').bestKills === 1200, JSON.stringify(account.recordFor('forest', 'easy')));
   const s2 = account.settleRun({ stage: 'hell', difficulty: 'hard', pct: 100, victory: true, kills: 3000, level: 30, time: 260 });
-  check('100% 승리 정산 — +100금전 · cleared 표시', s2.gold === 100 && s2.cleared === true && s2.victory === true, JSON.stringify(s2));
+    // PROJECT 2 PHASE C — (진행도 100 + 보스 60) × 어려움 1.6 × 지옥 1.15 = 294, + 최초 클리어 150 = 444
+  check('100% 승리 정산 — +444금전(보스·난이도·전장·최초 클리어) · cleared 표시', s2.gold === 444 && s2.cleared === true && s2.victory === true && s2.boss === 60 && s2.firstClear === true, JSON.stringify({ gold: s2.gold, lines: s2.lines }));
   check('bestPct 100 은 진행도 상한을 넘지 않는다', account.recordFor('hell', 'hard').bestPct === 100);
 
   account._internal.reset();

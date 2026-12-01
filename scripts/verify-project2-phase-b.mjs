@@ -97,6 +97,7 @@ check('B7 상한을 넘는 묶음 구매는 상한까지만 계산', S.upgradeCo
 Account._internal.reset();
 Account.signUp('phaseb', '1234');
 const accRaw = Account._internal.current();
+check('C1 계정 저장 스키마 v3', accRaw.schema === 3 && accRaw.stats && accRaw.codex && accRaw.challenges, `schema ${accRaw.schema}`);
 
 const poor = Account.buyUpgrade('atk', 1);
 check('C2 금전 0으로 구매 차단', !poor.ok && poor.reason === 'gold', JSON.stringify(poor).slice(0, 90));
@@ -146,8 +147,15 @@ const st = Account.state();
 check('C10 구버전 계정 로그인', back.ok, back.msg);
 check('C11 강화 단계 보존(100/40/10)', st.upgrades.atk === 100 && st.upgrades.def === 40 && st.upgrades.hp === 10, JSON.stringify(st.upgrades));
 check('C12 금전 보존(777)', st.gold === 777, `${st.gold}`);
-check('C13 기록 보존(클리어·최고 진행도)', st.records.forest.easy.cleared && st.records.forest.easy.bestPct === 100 && st.records.hell.hard.bestPct === 82, JSON.stringify({ forest: st.records.forest.easy.bestPct, hell: st.records.hell.hard.bestPct }));
+check('C13 기록 보존 + 통계 소급 복원', st.records.forest.easy.cleared && st.stats.victories === 6 && st.stats.runs === 12, `victories ${st.stats.victories} runs ${st.stats.runs}`);
 check('C14 100강 계정의 새 보너스 ×1.60', near(st.bonus.atkMul, 1.6), `×${st.bonus.atkMul}`);
+check('C15 구버전 기록으로 도전과제 소급 달성', (() => {
+  const before = Account.challenges().filter((c) => c.done).length;
+  Account.settleRun({ runId: 'legacy-1', stage: 'forest', difficulty: 'easy', pct: 100, victory: true, kills: 10, level: 5, time: 200, hero: 'amazon' });
+  const after = Account.challenges().filter((c) => c.done).length;
+  return after > before;
+})(), `달성 ${Account.challenges().filter((c) => c.done).length}/20`);
+
 // ---------- D. 전투 반영 ----------
 function newGame(perm) {
   const g = new Game({ draw() {} }, {});

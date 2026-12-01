@@ -2570,3 +2570,306 @@ body[data-lowhp='1'] .fx-lowhp {
     font-size: 10px;
   }
 }
+
+/* ============================================================
+   PROJECT 2 PHASE C — 보상 내역 · 도전과제 · 무기 도감
+   ============================================================ */
+
+/* ---------- 결과 화면: 보상 내역(사유별) ---------- */
+.over-reward {
+  padding: 10px 12px 9px;
+  text-align: left;
+}
+.over-reward .rw-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.over-reward .rw-head b {
+  font-size: 20px;
+}
+.over-reward .rw-head span {
+  display: inline;
+  margin: 0;
+  font-size: 10px;
+  color: #c9b18c;
+}
+.over-reward .rw-lines {
+  list-style: none;
+  margin: 7px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.over-reward .rw-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #d8c3a0;
+  padding-bottom: 3px;
+  border-bottom: 1px dashed rgba(214, 176, 110, 0.14);
+}
+.over-reward .rw-line span {
+  display: inline;
+  margin: 0;
+  font-size: 11px;
+  color: #c9b18c;
+}
+.over-reward .rw-line b {
+  font-family: var(--serif);
+  font-size: 12.5px;
+  color: #ffd679;
+  text-shadow: none;
+  white-space: nowrap;
+}
+.over-reward .rw-line.rw-boss b,
+.over-reward .rw-line.rw-firstClear b {
+  color: #ffb070;
+}
+.over-reward .rw-line.rw-challenge b {
+  color: #a8ffce;
+}
+.over-reward .rw-note {
+  margin: 6px 0 0;
+  font-size: 9.5px;
+  color: #9c8a72;
+  text-align: left;
+}
+.over-reward .rw-badges {
+  margin: 6px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.over-reward .rw-badges i {
+  font-style: normal;
+  font-size: 9px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  color: #ffe0b0;
+  border: 1px solid rgba(255, 190, 110, 0.3);
+  background: rgba(60, 36, 14, 0.6);
+}
+
+/* ---------- 도전과제 · 도감 공용 카드 ---------- */
+.codex-card {
+  max-width: 560px;
+  width: min(94vw, 560px);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+.ch-list,
+.codex-list {
+  overflow-y: auto;
+  max-height: 52vh;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 2px;
+}
+.ch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(214, 176, 110, 0.18);
+  background: linear-gradient(180deg, rgba(32, 22, 16, 0.9), rgba(10, 7, 6, 0.92));
+}
+.ch-row.done {
+  border-color: rgba(140, 255, 190, 0.42);
+  background: linear-gradient(180deg, rgba(16, 44, 32, 0.86), rgba(8, 20, 14, 0.92));
+}
+.ch-row.claimed {
+  border-color: rgba(160, 140, 110, 0.22);
+  opacity: 0.72;
+}
+.ch-mark {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: #8d7a60;
+  border: 1px solid rgba(214, 176, 110, 0.3);
+}
+.ch-row.done .ch-mark {
+  color: #0c1a12;
+  background: #7dffa8;
+  border-color: #7dffa8;
+}
+.ch-row.claimed .ch-mark {
+  color: #7dffa8;
+  background: transparent;
+  border-color: rgba(125, 255, 168, 0.5);
+}
+.ch-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ch-body b {
+  font-size: 12px;
+  color: #f0dfc6;
+}
+.ch-body small {
+  font-size: 9.5px;
+  color: #9c8a72;
+  line-height: 1.35;
+}
+.ch-reward,
+.ch-state {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: #ffd679;
+  white-space: nowrap;
+}
+.ch-state {
+  color: #7dffa8;
+}
+.ch-claim {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #201408;
+  background: linear-gradient(180deg, #ffd97a, #e0a63c);
+  border: 1px solid rgba(255, 220, 150, 0.6);
+  cursor: pointer;
+}
+.ch-claim:active {
+  transform: translateY(1px);
+}
+
+/* ---------- 무기 도감 ---------- */
+.codex-tabs {
+  display: flex;
+  gap: 5px;
+  margin: 2px 0 8px;
+}
+.codex-tab {
+  flex: 1 1 0;
+  padding: 6px 4px;
+  font-size: 10.5px;
+  border-radius: 8px;
+  color: #b9a284;
+  background: rgba(24, 16, 11, 0.9);
+  border: 1px solid rgba(214, 176, 110, 0.2);
+  cursor: pointer;
+}
+.codex-tab.sel {
+  color: #201408;
+  font-weight: 700;
+  background: linear-gradient(180deg, #ffd97a, #dfa83e);
+  border-color: rgba(255, 220, 150, 0.6);
+}
+.cx-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(214, 176, 110, 0.16);
+  border-left: 2px solid var(--c, #8d7a60);
+  background: linear-gradient(180deg, rgba(30, 21, 15, 0.9), rgba(10, 7, 6, 0.92));
+}
+.cx-row.locked {
+  border-left-color: rgba(120, 104, 84, 0.5);
+  opacity: 0.66;
+}
+.cx-ico {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.cx-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cx-body b {
+  font-size: 12px;
+  color: #f0dfc6;
+}
+.cx-body small {
+  font-size: 9.5px;
+  color: #b9a284;
+  line-height: 1.35;
+}
+.cx-body em {
+  font-style: normal;
+  font-size: 9px;
+  color: #8d7a60;
+  line-height: 1.35;
+}
+.cx-state {
+  flex: 0 0 auto;
+  font-style: normal;
+  font-size: 9.5px;
+  color: #8d7a60;
+  white-space: nowrap;
+}
+.cx-state.on {
+  color: #ffd679;
+}
+.acct-badge-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 14px;
+  height: 14px;
+  margin-left: 4px;
+  padding: 0 3px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-style: normal;
+  color: #201408;
+  background: #ffd679;
+}
+
+/* 도전과제·도감 하단 줄 — 좁은 화면에서 금액 라벨이 세로로 찢어지지 않게 */
+.codex-card .shop-foot {
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.codex-card .shop-foot .shop-gold {
+  flex: 1 1 100%;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  justify-content: center;
+  white-space: nowrap;
+}
+.codex-card .shop-foot .btn-primary,
+.codex-card .shop-foot .btn-ghost {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+@media (max-width: 400px) {
+  .codex-card .shop-foot .btn-primary {
+    padding: 9px 12px;
+    font-size: 12px;
+  }
+}
+.ch-body .ch-prog {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 9.5px;
+  color: #c9a86a;
+}

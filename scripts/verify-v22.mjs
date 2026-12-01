@@ -494,8 +494,9 @@ await js(() => window.__ds.game.debug.complete());
 await sleep(250);
 const winAcct = await acct();
 const winOver = await js(() => ({ kicker: document.querySelector('#over-kicker').textContent, reward: document.querySelector('#over-reward').textContent.replace(/\s+/g, ' ') }));
-check('클리어 정산 = 100금전', winOver.kicker === 'VICTORY' && winAcct.gold === pctQuit + pctDie + 100, `gold ${winAcct.gold} reward ${winOver.reward}`);
-check('클리어 결과 창 표기', winOver.reward.includes('+100 금전') && winOver.reward.includes('진행도 100%') && winOver.reward.includes('클리어 기록 저장'), winOver.reward);
+// PROJECT 2 PHASE C — 클리어는 진행도 100 + 최종 보스 60 + 최초 클리어 150 = 310금전
+check('클리어 정산 = 310금전(100 + 보스 60 + 최초 클리어 150)', winOver.kicker === 'VICTORY' && winAcct.gold === pctQuit + pctDie + 310, `gold ${winAcct.gold} reward ${winOver.reward}`);
+check('클리어 결과 창 표기(보상 내역)', winOver.reward.includes('+310 금전') && winOver.reward.includes('진행도 100%') && winOver.reward.includes('최종 보스 처치') && winOver.reward.includes('최초 클리어'), winOver.reward);
 const recClear = (await acct()).records.forest.easy;
 check('스테이지·난이도별 클리어 여부 저장', recClear.cleared === true && recClear.bestPct === 100 && recClear.victories >= 1, JSON.stringify(recClear));
 await shot('over-victory-reward');

@@ -356,9 +356,12 @@ const installHelpers = () =>
       let firstHitAt = null;
       let inRangeAt = null;
       for (let i = 0; i < 60 * 6; i++) {
-        g2.update(1 / 60);
+        // 사거리 진입은 update '이전' 좌표로 잰다 — 타격이 들어간 프레임에 망치의 넉백(knock 34)이
+        // 대상을 밀어내면, update 뒤에 재면 그 프레임의 거리가 이미 232px을 넘어 진입 시각을 놓친다
+        // (사거리 진입과 첫 타격이 같은 프레임에 겹칠 때만 발생하는 측정 경합. 판정 기준은 그대로다).
         const tg = g2.enemies.find((x) => x.id === targetId);
         if (inRangeAt === null && tg && Math.hypot(tg.x - g2.player.x, tg.y - g2.player.y) <= RANGE) inRangeAt = +g2.time.toFixed(2);
+        g2.update(1 / 60);
         if (firstHitAt === null && T.own('hammerOfAncients') > 0) firstHitAt = +(g2.time).toFixed(2);
         if (firstHitAt !== null) break;
       }
