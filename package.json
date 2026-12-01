@@ -1,9 +1,9 @@
 {
   "name": "diablo-survivor",
   "private": true,
-  "version": "2.10.0",
+  "version": "2.11.0",
   "type": "module",
-  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (2.10.0 + PROJECT 2 PHASE B/C/D/E — 영구 성장 곡선 · 보상 구조 · 도전과제 · 무기 도감 · 스테이지 차별화 · 전투 밸런스, 로컬 전용)",
+  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (2.11.0 + PROJECT 2 PHASE B/C/D/E/F — 영구 성장 곡선 · 보상 구조 · 도전과제 · 무기 도감 · 스테이지 차별화 · 전투 밸런스 · 저장/계정 안정성, 로컬 전용)",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5241",
     "build": "vite build",
@@ -38,7 +38,9 @@
     "verify:project2:c": "node scripts/verify-project2-phase-c.mjs",
     "verify:project2:ui": "node scripts/verify-project2-ui.mjs",
     "verify:project2:d": "node scripts/verify-project2-phase-d.mjs",
-    "analyze:pde": "node scripts/analyze-project2-pde.mjs --before \"/workspace/reports/ds-project2/pb/p0.json\" --before \"/workspace/reports/ds-project2/pde/before-*.json\" --after \"/workspace/reports/ds-project2/pde/after-*.json\" --newseed \"/workspace/reports/ds-project2/pde/newseed-*.json\" --combo \"/workspace/reports/ds-project2/pde/combo-*.json\" --perm \"/workspace/reports/ds-project2/pde/perm-*.json\" --out /workspace/reports/ds-project2/pde"
+    "analyze:pde": "node scripts/analyze-project2-pde.mjs --before \"/workspace/reports/ds-project2/pb/p0.json\" --before \"/workspace/reports/ds-project2/pde/before-*.json\" --after \"/workspace/reports/ds-project2/pde/after-*.json\" --newseed \"/workspace/reports/ds-project2/pde/newseed-*.json\" --combo \"/workspace/reports/ds-project2/pde/combo-*.json\" --perm \"/workspace/reports/ds-project2/pde/perm-*.json\" --out /workspace/reports/ds-project2/pde",
+    "verify:project2:f": "node scripts/verify-project2-phase-f.mjs",
+    "verify:project2:f:prod": "node scripts/verify-project2-phase-f-prod.mjs"
   },
   "devDependencies": {
     "vite": "^7.1.3"

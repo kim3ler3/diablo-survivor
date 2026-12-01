@@ -1746,9 +1746,10 @@ body[data-lowhp='1'] .fx-lowhp {
 .account-bar {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   padding: 6px 8px 6px 10px;
   border: 1px solid var(--line-soft);
   border-radius: 10px;
@@ -1760,6 +1761,7 @@ body[data-lowhp='1'] .fx-lowhp {
   align-items: center;
   gap: 7px;
   min-width: 0;
+  flex: 1 1 120px;
 }
 .acct-badge {
   flex: 0 0 auto;
@@ -1790,8 +1792,10 @@ body[data-lowhp='1'] .fx-lowhp {
 .acct-right {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 5px;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
 }
 .acct-gold {
   display: inline-flex;
@@ -1906,6 +1910,73 @@ body[data-lowhp='1'] .fx-lowhp {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+/* ---------- PHASE F: 저장 상태 안내 · 데이터 백업 ---------- */
+.storage-notice {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px solid rgba(226, 183, 96, 0.35);
+  border-radius: 9px;
+  background: rgba(64, 44, 18, 0.72);
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #f2d9a8;
+}
+.storage-notice b {
+  color: #ffd98c;
+  font-weight: 700;
+}
+.storage-notice span {
+  color: #d9c6a2;
+}
+.storage-notice.error {
+  border-color: rgba(255, 120, 96, 0.5);
+  background: rgba(70, 22, 16, 0.78);
+}
+.storage-notice.error b {
+  color: #ff9d86;
+}
+.acct-data {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(214, 176, 110, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.acct-data-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+}
+.acct-data-head small {
+  font-size: 9.5px;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.acct-data-actions {
+  display: flex;
+  gap: 8px;
+}
+.acct-data-actions .acct-btn {
+  flex: 1 1 0;
+  justify-content: center;
+}
+.acct-foot {
+  margin-top: 10px;
+}
+.acct-foot .btn-ghost {
+  width: 100%;
 }
 
 /* ---------- v2.2: 영구 강화소 ---------- */

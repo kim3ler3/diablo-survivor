@@ -65,7 +65,7 @@ Math.random = gameRng;
 // ---------- A. 데이터 계약 ----------
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8');
-check('버전 2.8.5 이상(package.json · main.js)', ['2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0'].includes(pkg.version) && /version: '2\.(8\.(5|6|7)|9\.0|10\.0)'/.test(mainSrc), `${pkg.version}`);
+check('버전 2.8.5 이상(package.json · main.js)', ['2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0', '2.11.0'].includes(pkg.version) && /version: '2\.(8\.(5|6|7)|9\.0|10\.0|11\.0)'/.test(mainSrc), `${pkg.version}`);
 
 const PHASE_D = {
   meteor: { evoDmg: 160, burn: 3.1, lv5: 112 },

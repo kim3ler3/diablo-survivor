@@ -52,7 +52,7 @@ const account = await import(path.join(ROOT, 'src/account.js'));
 const { EnemyGrid } = await import(path.join(ROOT, 'src/spatial.js'));
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8');
-const VERSION = '2.10.0';
+const VERSION = '2.11.0';
 
 const W = data.WEAPONS;
 let pass = 0;

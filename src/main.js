@@ -14,6 +14,10 @@ const canvas = $('#game');
 const BASE = import.meta.env.BASE_URL || '/';
 const asset = (p) => BASE + p;
 
+// PHASE F — 디버그 API/테스트 모드는 개발 서버와 명시적 플래그 빌드에서만 열린다.
+// 운영 빌드(dist 기본)에는 window.__ds가 없고, 테스트 전용 직업 5종 모드도 열리지 않는다.
+const DEBUG_API = !!import.meta.env.DEV || import.meta.env.VITE_DS_DEBUG === '1';
+
 // v2.2 — 배속 순환 (최대 3배속)
 const SPEEDS = [1, 1.5, 2, 3];
 // v2.4 — 데미지 표시 모드 (전체 · 간략 · 끄기), localStorage에 저장
@@ -55,6 +59,7 @@ let bossBarTrail = 100;
 // v2.2 — 한 판 정산은 한 번만 (계정 금전 중복 지급 방지)
 let runSerial = 0;
 let settledSerial = -1;
+let runAccountId = null; // 이 판을 시작한 계정 아이디(정산 대상 확인용)
 let acctMode = 'login';
 const keys = new Set();
 const joy = { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
@@ -252,6 +257,8 @@ function renderAccount() {
     $('#btn-shop').classList.remove('hidden');
     $('#btn-login').classList.add('hidden');
     $('#btn-logout').classList.remove('hidden');
+    const acctBtn = $('#btn-account');
+    if (acctBtn) acctBtn.classList.remove('hidden');
     $('#btn-challenges').classList.remove('hidden');
     $('#btn-codex').classList.remove('hidden');
     const chBadge = $('#ch-badge');
@@ -270,21 +277,34 @@ function renderAccount() {
     $('#btn-shop').classList.add('hidden');
     $('#btn-login').classList.remove('hidden');
     $('#btn-logout').classList.add('hidden');
+    const acctBtn = $('#btn-account');
+    if (acctBtn) acctBtn.classList.add('hidden');
     $('#btn-challenges').classList.add('hidden');
     $('#btn-codex').classList.add('hidden');
   }
+  const dataBox = $('#acct-data');
+  if (dataBox && $('#modal-account') && !$('#modal-account').classList.contains('hidden')) dataBox.classList.toggle('hidden', !s.loggedIn);
+  renderStorageNotice();
 }
 
-function setAcctMode(mode) {
-  acctMode = mode === 'signup' ? 'signup' : 'login';
+function setAcctMode(mode = 'login') {
+  acctMode = mode === 'signup' || mode === 'manage' ? mode : 'login';
   const signup = acctMode === 'signup';
-  $('#acct-kicker').textContent = signup ? 'NEW ACCOUNT' : 'ACCOUNT';
-  $('#acct-title').textContent = signup ? '회원가입' : '로그인';
-  $('#acct-sub').textContent = signup
-    ? '아이디와 비밀번호를 만들면 영구 금전 · 강화 · 최고 기록이 이 계정에 저장된다.'
-    : '로그인하면 영구 금전 · 강화 · 최고 기록이 이 계정에 저장된다.';
+  const manage = acctMode === 'manage';
+  const s = Account.state();
+  $('#acct-kicker').textContent = manage ? 'ACCOUNT' : signup ? 'NEW ACCOUNT' : 'ACCOUNT';
+  $('#acct-title').textContent = manage ? s.id || '계정' : signup ? '회원가입' : '로그인';
+  $('#acct-sub').textContent = manage
+    ? '진행도를 파일로 백업하거나 복원할 수 있다. 비밀번호는 파일에 담기지 않는다.'
+    : signup
+      ? '아이디와 비밀번호를 만들면 영구 금전 · 강화 · 최고 기록이 이 계정에 저장된다.'
+      : '로그인하면 영구 금전 · 강화 · 최고 기록이 이 계정에 저장된다.';
   $('#acct-submit').textContent = signup ? '가입하고 시작' : '로그인';
   $('#acct-switch').textContent = signup ? '이미 계정이 있다면 → 로그인' : '처음이라면 → 회원가입';
+  $('#acct-form').classList.toggle('hidden', manage);
+  $('#acct-switch').classList.toggle('hidden', manage);
+  const dataBox = $('#acct-data');
+  if (dataBox) dataBox.classList.toggle('hidden', !s.loggedIn);
   acctMsg('', false);
 }
 
@@ -298,6 +318,7 @@ function acctMsg(text, ok = false) {
 function openAccount(mode = 'login') {
   setAcctMode(mode);
   $('#acct-pw').value = '';
+  dataMsg('');
   $('#modal-account').classList.remove('hidden');
   setTimeout(() => {
     try {
@@ -333,6 +354,105 @@ function doLogout() {
   renderHeroes();
   renderAccount();
   Audio.play('click');
+}
+
+// ---------- 저장 상태 안내 (PHASE F) ----------
+let storageNoticeTimer = null;
+function renderStorageNotice() {
+  const el = $('#storage-notice');
+  if (!el) return;
+  const h = Account.storageHealth();
+  const problem = h.status !== 'ok' && !!(h.notice || h.guide);
+  el.classList.toggle('hidden', !problem);
+  el.classList.toggle('error', h.status === 'error');
+  if (!problem) {
+    el.textContent = '';
+    return;
+  }
+  el.innerHTML = `<b>${escapeHtml(h.notice || '저장 상태를 확인해 주세요')}</b><span>${escapeHtml(h.guide || '')}</span>`;
+  // 이전 버전 이전·값 정리 안내는 한 번 알리고 조용히 사라진다(오류는 계속 보인다).
+  if (h.status !== 'error' && (h.kind === 'migrated' || h.kind === 'out-of-range')) {
+    clearTimeout(storageNoticeTimer);
+    storageNoticeTimer = setTimeout(() => {
+      const again = Account.storageHealth();
+      if (again.kind === h.kind) el.classList.add('hidden');
+    }, 9000);
+  }
+}
+
+// ---------- 데이터 내보내기 · 가져오기 ----------
+function dataMsg(text, ok = false) {
+  const el = $('#data-msg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('ok', !!text && ok);
+}
+
+/** 진행도 JSON을 파일로 내려받는다(비밀번호 정보 없음). */
+function doExport() {
+  const res = Account.exportAccount();
+  if (!res.ok) {
+    dataMsg(res.msg || '내보낼 수 없어요.', false);
+    return res;
+  }
+  try {
+    const blob = new Blob([res.text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = res.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    dataMsg(`내보냈어요 — ${res.filename} (${Math.max(1, Math.round(res.bytes / 1024))}KB · 비밀번호 미포함)`, true);
+  } catch (e) {
+    dataMsg('파일을 만들지 못했어요. 브라우저 다운로드 권한을 확인해 주세요.', false);
+  }
+  return res;
+}
+
+/** 파일 내용을 검증 → 요약 확인 → 적용. 검증에 실패하면 기존 데이터는 그대로다. */
+function applyImportText(text) {
+  const v = Account.validateImport(text);
+  if (!v.ok) {
+    const first = v.errors && v.errors.length ? ` (${v.errors[0].path}: ${v.errors[0].msg})` : '';
+    dataMsg((v.msg || '가져올 수 없어요.') + first, false);
+    return v;
+  }
+  const s = v.summary;
+  const ask = `가져오면 지금 계정의 진행도를 덮어씁니다.\n\n· 금전 ${fmtGold(s.gold)}\n· 강화 공 ${s.upgrades.atk} / 방 ${s.upgrades.def} / 체 ${s.upgrades.hp}\n· 클리어 전장 ${s.cleared}/3\n· 도전과제 ${s.challengesDone}/20 (수령 대기 ${s.challengesPending})\n· 도감 ${s.codexWeapons + s.codexEvolved + s.codexPassives}/42\n\n계속할까요?`;
+  let ok = true;
+  try {
+    ok = typeof window.confirm === 'function' ? window.confirm(ask) : true;
+  } catch (e) {
+    ok = false;
+  }
+  if (!ok) {
+    dataMsg('가져오기를 취소했어요.', false);
+    return { ok: false, reason: 'cancel', msg: '가져오기를 취소했어요.' };
+  }
+  const res = Account.importAccount(text);
+  dataMsg(res.msg || (res.ok ? '가져왔어요.' : '가져오지 못했어요.'), !!res.ok);
+  if (res.ok) {
+    renderAccount();
+    renderHeroes();
+    renderRecord();
+  }
+  return res;
+}
+
+function doImportFile(file) {
+  if (!file) return null;
+  if (file.size > 2 * 1024 * 1024) {
+    dataMsg('파일이 너무 커요(2MB 이하만 가능).', false);
+    return null;
+  }
+  const reader = new FileReader();
+  reader.onload = () => applyImportText(String(reader.result || ''));
+  reader.onerror = () => dataMsg('파일을 읽지 못했어요.', false);
+  reader.readAsText(file);
+  return reader;
 }
 
 // ---------- 영구 강화소 ----------
@@ -383,6 +503,8 @@ function renderShop() {
 }
 
 function buyFromShop(stat, n = 1) {
+  // 한 번의 클릭 = 한 번의 구매. 같은 클릭이 두 번 접수되는 경우는 계정 쪽 재진입 가드가 막는다
+  // (연속 클릭은 사용자의 의도된 구매이므로 시간으로 막지 않는다 — v22 검증이 100회 연속 구매를 한다).
   const res = Account.buyUpgrade(stat, n);
   if (res.ok) Audio.play('chest');
   else Audio.play('hurt');
@@ -627,6 +749,8 @@ function startGame(stageId) {
   game.start(selectedHero, stageId, selectedDifficulty);
   game.phase = 'playing';
   runSerial++;
+  // PHASE F — 이 판을 시작한 계정을 기억한다(다른 탭에서 계정을 바꿔도 보상이 엉뚱한 계정에 가지 않게).
+  runAccountId = Account.state().id || null;
   lastPhase = 'playing';
   hideModal('#modal-levelup');
   hideModal('#modal-over');
@@ -904,6 +1028,7 @@ function settleRun(info) {
   settledSerial = runSerial;
   const res = Account.settleRun({
     runId: info.runId,
+    accountId: runAccountId,
     stage: info.stage.id,
     difficulty: (info.difficulty && info.difficulty.id) || selectedDifficulty,
     pct: info.pct,
@@ -983,6 +1108,15 @@ function showOver(info) {
   } else if (r.reason === 'duplicate' || r.reason === 'already') {
     rewardEl.className = 'over-reward guest';
     rewardEl.innerHTML = `<b>이미 정산된 판이다</b><span>같은 판은 두 번 정산되지 않는다 · 보유 ${fmtGold(r.totalGold || 0)}금전</span>`;
+  } else if (r.reason === 'storage') {
+    rewardEl.className = 'over-reward guest';
+    rewardEl.innerHTML = `<b>저장하지 못해 보상을 남기지 못했다</b><span>${escapeHtml(r.msg || '브라우저 저장 공간을 확인해 주세요.')}</span>`;
+  } else if (r.reason === 'version') {
+    rewardEl.className = 'over-reward guest';
+    rewardEl.innerHTML = `<b>더 새 버전의 저장 데이터가 있다</b><span>${escapeHtml(r.msg || '페이지를 새로고침해 주세요.')}</span>`;
+  } else if (r.reason === 'account-changed') {
+    rewardEl.className = 'over-reward guest';
+    rewardEl.innerHTML = `<b>계정이 바뀌어 이 판은 정산하지 않았다</b><span>다른 탭에서 로그아웃·계정 전환이 있었다 · 보유 ${fmtGold(r.totalGold || 0)}금전</span>`;
   } else {
     rewardEl.className = 'over-reward guest';
     rewardEl.innerHTML = `<b>로그인하면 이 보상을 받는다</b><span>이번 판 진행도 ${r.pct}% · 보상 내역은 로그인한 계정에만 남는다</span>`;
@@ -1212,6 +1346,10 @@ $('#btn-login').addEventListener('click', () => {
   openAccount('login');
 });
 $('#btn-logout').addEventListener('click', doLogout);
+$('#btn-account').addEventListener('click', () => {
+  Audio.play('click');
+  openAccount('manage');
+});
 $('#btn-shop').addEventListener('click', openShop);
 $('#btn-shop-close').addEventListener('click', closeShop);
 $('#btn-challenges').addEventListener('click', openChallenges);
@@ -1239,6 +1377,21 @@ $('#acct-switch').addEventListener('click', () => {
 $('#acct-form').addEventListener('submit', (e) => {
   e.preventDefault();
   submitAccount();
+});
+// PHASE F — 데이터 백업
+$('#btn-export').addEventListener('click', () => {
+  Audio.play('click');
+  doExport();
+});
+$('#btn-import').addEventListener('click', () => {
+  Audio.play('click');
+  const input = $('#file-import');
+  if (input) input.click();
+});
+$('#file-import').addEventListener('change', (e) => {
+  const file = e.target.files && e.target.files[0];
+  doImportFile(file);
+  e.target.value = '';
 });
 
 // ---------- 게임 훅 ----------
@@ -1300,6 +1453,8 @@ async function boot() {
   syncDmgMode();
   Account.init();
   Account.subscribe(() => renderAccount());
+  Account.subscribeHealth(() => renderStorageNotice());
+  Account.attachStorageSync(); // 다른 탭의 저장을 따라간다(PHASE F)
   fit();
   renderHeroes();
   renderAccount();
@@ -1310,7 +1465,13 @@ async function boot() {
     const t = loadingEl.querySelector('.loading-text');
     if (t) t.textContent = `지옥으로 통하는 문을 여는 중… ${Math.round(p * 100)}%`;
   });
-  window.__ds = {
+  /**
+   * 디버그 API — 개발 서버(import.meta.env.DEV) 또는 명시적 빌드 플래그(VITE_DS_DEBUG=1)에서만 만든다.
+   * 운영 빌드에는 window.__ds가 없다(계정 조작·테스트 콘텐츠 활성화 경로를 배포물에서 없앤다).
+   * 검증 스크립트는 `VITE_DS_DEBUG=1 vite build` 결과로 돌린다.
+   */
+  // 운영 빌드에서는 이 블록을 통째로 건너뛴다(window.__ds 없음).
+  if (DEBUG_API) window.__ds = {
     game,
     renderer,
     keys,
@@ -1409,7 +1570,7 @@ async function boot() {
     walkFrames: 4,
     state: () => game.getSnapshot(),
     accountState: () => Account.state(),
-    version: '2.10.0',
+    version: '2.11.0',
     // v2.8 — 슬롯 상한(검증·HUD 공통 기준). 무기 3 · 패시브 6 = 최대 9칸
     slots: { maxWeapons: MAX_WEAPONS, maxPassives: MAX_PASSIVES, maxSlots: MAX_WEAPONS + MAX_PASSIVES },
     content: {
@@ -1427,6 +1588,7 @@ async function boot() {
       reactivate: (ids = ['paladin', 'necromancer']) => heroesWhereEnabled(HEROES.map((h) => (ids.includes(h.id) ? { ...h, enabled: true } : h))).map((h) => h.id),
       // 검증 스크립트 전용 — 전체 데이터(직업 5종) 모드. 출시 화면·API는 기본 'active' 모드로 동작한다.
       testMode: (on = true) => {
+        if (!DEBUG_API) return contentModeOf();
         const mode = setContentMode(on ? 'all' : 'active');
         if (!isHeroEnabled(selectedHero)) selectedHero = resolveHeroId(selectedHero);
         renderHeroes();
@@ -1434,6 +1596,7 @@ async function boot() {
       },
       // 검증 스크립트 전용 — 무기 항목의 enabled 플래그를 메모리에서만 바꿔 차단 동작을 확인한다(저장 안 됨)
       setWeaponFlag: (id, on = false) => {
+        if (!DEBUG_API) return null;
         const w = WEAPONS[id];
         if (!w) return null;
         w.enabled = on !== false;
@@ -1462,9 +1625,11 @@ async function boot() {
     },
   };
   // 도전과제·도감 화면(검증용)
-  window.__ds.challengeState = () => Account.challenges();
-  window.__ds.codexState = () => Account.codex();
-  window.__ds.reward = (input) => Account.settleRun(input);
+  if (DEBUG_API) {
+    window.__ds.challengeState = () => Account.challenges();
+    window.__ds.codexState = () => Account.codex();
+    window.__ds.reward = (input) => Account.settleRun(input);
+  }
   loadingEl.classList.add('done');
   setTimeout(() => loadingEl.remove(), 600);
   show('home');

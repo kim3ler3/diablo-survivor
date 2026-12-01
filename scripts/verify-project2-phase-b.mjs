@@ -97,7 +97,7 @@ check('B7 상한을 넘는 묶음 구매는 상한까지만 계산', S.upgradeCo
 Account._internal.reset();
 Account.signUp('phaseb', '1234');
 const accRaw = Account._internal.current();
-check('C1 계정 저장 스키마 v3', accRaw.schema === 3 && accRaw.stats && accRaw.codex && accRaw.challenges, `schema ${accRaw.schema}`);
+check('C1 계정 저장 스키마 v4(PHASE F — v3 저장본은 읽을 때 자동 이전)', accRaw.schema === 4 && accRaw.stats && accRaw.codex && accRaw.challenges, `schema ${accRaw.schema}`);
 
 const poor = Account.buyUpgrade('atk', 1);
 check('C2 금전 0으로 구매 차단', !poor.ok && poor.reason === 'gold', JSON.stringify(poor).slice(0, 90));
