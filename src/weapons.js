@@ -84,6 +84,10 @@ export function weaponStats(game, wpn) {
   if (base.blades) s.blades = base.blades + (proj >= 3 ? 1 : 0);
   if (base.shards) s.shards = base.shards + Math.floor(proj / 3);
   if (base.arcs) s.arcs = base.arcs + Math.floor(proj / 2);
+  // PHASE E — 아마존 직업 특성('화살 관통', hero.perk)을 실제 효과로 구현한다.
+  //   관단 필드가 2 이상인 무기(관통하도록 설계된 무기)만 +1. 관통 1짜리 확산탄은 제동:
+  //   확산탄은 '관통을 다 쓴 뒤 폭발'하는 구조라 관통을 늘리면 폭발 자체가 안 일어난다.
+  if (base.pierce !== undefined && base.pierce > 1 && base.pierce < 99 && game.hero && game.hero.id === 'amazon') s.pierce = base.pierce + 1;
   // v2.8.2 — 개수 필드가 count가 아닌 무기(화살비 장판 화살 수·확산탄 파편 수)도 '연사' 패시브를 받는다
   if (base.arrows) s.arrows = base.arrows + Math.floor(proj / 2);
   if (base.fragments) s.fragments = base.fragments + Math.floor(proj / 3);
@@ -353,15 +357,25 @@ function fireStomp(game, wpn, s, def, last = false) {
 function fireFrostburst(game, wpn, s, def) {
   const p = game.player;
   const r = s.radius;
+  const pullR = s.pull || 0;
   const color = wpn.evo ? def.evo.color : def.color;
   castFx(game, wpn, def, p.x, p.y, p.dir ?? -Math.PI / 2, { radius: r, ring: true });
   let hit = 0;
-  const cand = game.enemyCandidates ? game.enemyCandidates(p.x, p.y, r + (game.enemyMaxR || 20)) : game.enemies;
+  const cand = game.enemyCandidates ? game.enemyCandidates(p.x, p.y, Math.max(r, pullR) + (game.enemyMaxR || 20)) : game.enemies;
   for (let ci = 0; ci < cand.length; ci++) {
     const e = cand[ci];
     if (e.dead) continue;
+    const dx = e.x - p.x;
+    const dy = e.y - p.y;
+    const dd = Math.hypot(dx, dy) || 1;
+    // PHASE E — 당김: "폭발 반경 밖"의 적만 끌어온다(반경 안은 기존대로 넉백). 보스는 무게 때문에 25%만.
     const rr = r + e.r;
-    if (dist2(p.x, p.y, e.x, e.y) > rr * rr) continue;
+    if (pullR && dd < pullR && dd > rr) {
+      const f = (s.pullForce || 220) * (e.boss ? 0.25 : 1);
+      e.knockX -= (dx / dd) * f;
+      e.knockY -= (dy / dd) * f;
+    }
+    if (dd * dd > rr * rr) continue;
     game.damageEnemy(e, s.dmg, { color, critChance: 0.08, knock: s.knock, heavy: true, src: wpn.id, tag: 'direct' });
     // 빙결 — 이동·접촉을 멈추는 기존 기절 상태를 쓴다. 보스는 bossStunMul 만큼만(패턴은 계속된다).
     if (s.freeze) {

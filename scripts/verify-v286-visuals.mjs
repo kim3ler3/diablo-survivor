@@ -236,8 +236,23 @@ if (STAGE === 'all' || STAGE === 'core') {
   if (fs.existsSync(BASE_FILE)) {
     const base = await import('file://' + path.resolve(BASE_FILE));
     const snap = (mod) => JSON.stringify(Object.fromEntries(Object.entries(mod.WEAPONS).map(([k, w]) => [k, { levels: w.levels, evoStats: w.evoStats, evo: w.evo, passive: w.passive, enabled: w.enabled !== false }])));
-    check('무기 30종의 수치·초월·짝 패시브가 v2.8.5와 완전히 동일(밸런스 무변경)', snap(data) === snap(base));
-    check('영웅·패시브·몹·보스·스테이지·난이도 데이터도 그대로', JSON.stringify([data.HEROES, data.PASSIVES, data.MOBS, data.BOSSES, data.STAGES, data.DIFFICULTIES]) === JSON.stringify([base.HEROES, base.PASSIVES, base.MOBS, base.BOSSES, base.STAGES, base.DIFFICULTIES]));
+    // PHASE E — 이번 단계는 연출이 아니라 밸런스를 바꿨다. 따라서 '손대지 않은 콘텐츠'만 v2.8.5와 비교하고,
+    //   의도적으로 바꾼 무기는 목록으로 고정해 그 밖의 변경이 0인지 본다.
+    const TOUCHED = ['meteor', 'doubleThrow', 'whirlwind', 'returningChakram', 'chainLightning', 'frostburst', 'emberWyrm', 'hammerOfAncients', 'seismicSlam', 'groundStomp', 'piercer', 'lightningFury'];
+    const snapOf = (mod, ids) => JSON.stringify(Object.fromEntries(ids.map((k) => [k, { levels: mod.WEAPONS[k].levels, evoStats: mod.WEAPONS[k].evoStats, evo: mod.WEAPONS[k].evo, passive: mod.WEAPONS[k].passive, enabled: mod.WEAPONS[k].enabled !== false }])));
+    const allIds = Object.keys(data.WEAPONS);
+    const restIds = allIds.filter((id) => !TOUCHED.includes(id));
+    const changedIds = allIds.filter((id) => snapOf(data, [id]) !== snapOf(base, [id]));
+    check('손대지 않은 18종 무기의 수치·초월·짝 패시브가 v2.8.5와 완전히 동일', snapOf(data, restIds) === snapOf(base, restIds), `${restIds.length}종 비교`);
+    // v2.8.5 기준이므로, 그 뒤에 바뀐 것은 PHASE E가 지원 수치를 조정한 6종뿐이어야 한다.
+    const E_ONLY = ['piercer', 'lightningFury', 'returningChakram', 'chainLightning', 'emberWyrm', 'frostburst'];
+    check('v2.8.5 대비 수치가 바뀐 무기는 PHASE E가 조정한 6종뿐 — 그 밖의 변경 0', changedIds.sort().join(',') === [...E_ONLY].sort().join(','), changedIds.join(','));
+    const core = (m) => ({ id: m.id, name: m.name, img: m.img, hp: m.hp, speed: m.speed, dmg: m.dmg, xp: m.xp, size: m.size, gold: m.gold });
+    const mobsSame = Object.keys(base.MOBS).every((id) => data.MOBS[id] && JSON.stringify(core(data.MOBS[id])) === JSON.stringify(core(base.MOBS[id])));
+    const diffCore = (d) => ({ id: d.id, hpMul: d.hpMul, dmgMul: d.dmgMul, spawnMul: d.spawnMul, speedMul: d.speedMul, goldMul: d.goldMul });
+    const diffSame = data.DIFFICULTIES.every((d, i) => diffCore(d) && JSON.stringify(diffCore(d)) === JSON.stringify(diffCore(base.DIFFICULTIES[i])));
+    check('영웅·패시브·보스 데이터는 v2.8.5와 완전히 동일', JSON.stringify([data.HEROES, data.PASSIVES, data.BOSSES]) === JSON.stringify([base.HEROES, base.PASSIVES, base.BOSSES]));
+    check('몹 기본 능력치·난이도 기존 배율·스테이지 기본 구조도 그대로(PHASE D는 특성·구성만 추가)', mobsSame && diffSame && data.STAGES.every((s, i) => s.id === base.STAGES[i].id && s.duration === base.STAGES[i].duration && s.bossAt.join(',') === base.STAGES[i].bossAt.join(',')));
   } else {
     note(`  (기준 백업 없음: ${BASE_FILE})`);
   }

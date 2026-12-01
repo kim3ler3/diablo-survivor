@@ -116,7 +116,26 @@ check(`PHASE D 대상이 아닌 무기 ${stableList.length}종 데이터가 v2.8
 check('PHASE B — 선조의 망치 짝 패시브는 moveSpeed', dataMod.WEAPONS.hammerOfAncients.passive === 'moveSpeed' && prev.WEAPONS.hammerOfAncients.passive === 'attackPower');
 check('PHASE D — 선조의 망치 수치만 상향(초월 118→132 · Lv.5 96→104)', dataMod.WEAPONS.hammerOfAncients.evoStats.dmg === 132 && prev.WEAPONS.hammerOfAncients.evoStats.dmg === 118 && dataMod.WEAPONS.hammerOfAncients.levels[4].dmg === 104 && prev.WEAPONS.hammerOfAncients.levels[4].dmg === 96);
 check('패시브 6종 수치·문구 동일', JSON.stringify(dataMod.PASSIVES) === JSON.stringify(prev.PASSIVES));
-check('보스 6·몬스터 10·스테이지 3·난이도 3 동일', JSON.stringify([dataMod.BOSSES, dataMod.MOBS, dataMod.STAGES, dataMod.DIFFICULTIES]) === JSON.stringify([prev.BOSSES, prev.MOBS, prev.STAGES, prev.DIFFICULTIES]));
+// PHASE D — 스테이지·몬스터·난이도의 '구조'는 의도적으로 바뀌었다(몹 구성·특성·이벤트·난이도 성격).
+//   다만 보스 6종, 몹 10종의 기본 능력치, 난이도의 기존 배율 5종, 경험치 곡선은 그대로여야 한다.
+//   확인: (1) BOSSES 완전 동일  (2) MOBS = 같은 10종 + 기존 핵심 수치 동일(특성 필드만 추가)
+//         (3) STAGES = 같은 3 id · 180초 · 60/120/180  (4) DIFFICULTIES = 같은 3 id · 기존 배율 5종 동일
+{
+  const bossSame = JSON.stringify(dataMod.BOSSES) === JSON.stringify(prev.BOSSES);
+  check('보스 6종 데이터는 v2.8.1과 완전 동일', bossSame);
+
+  const mobIds = Object.keys(dataMod.MOBS);
+  const mobCore = ['id', 'name', 'img', 'hp', 'speed', 'dmg', 'xp', 'size', 'gold'];
+  const mobStatsSame = mobIds.length === 10 && Object.keys(prev.MOBS).length === 10 && mobIds.every((id) => prev.MOBS[id] && mobCore.every((k) => JSON.stringify(dataMod.MOBS[id][k]) === JSON.stringify(prev.MOBS[id][k])));
+  check('몬스터 10종 — 기본 능력치(hp·speed·dmg·xp·size·gold)는 그대로, 특성(trait)만 추가', mobStatsSame, mobIds.join(','));
+
+  const stageCore = dataMod.STAGES.length === 3 && prev.STAGES.length === 3 && dataMod.STAGES.every((s, i) => s.id === prev.STAGES[i].id && s.duration === prev.STAGES[i].duration && s.bossAt.join(',') === prev.STAGES[i].bossAt.join(',') && s.final === s.bosses[2]);
+  check('스테이지 3종 — id·180초·보스 시각(60/120/180)·최종 보스 규칙 유지', stageCore, dataMod.STAGES.map((s) => `${s.id}:${s.bosses.join('>')}`).join(' / '));
+
+  const diffCore = ['id', 'hpMul', 'dmgMul', 'spawnMul', 'speedMul', 'goldMul'];
+  const diffSame = dataMod.DIFFICULTIES.length === 3 && dataMod.DIFFICULTIES.every((d, i) => prev.DIFFICULTIES[i] && diffCore.every((k) => d[k] === prev.DIFFICULTIES[i][k]));
+  check('난이도 3종 — 기존 배율 5종(hp·dmg·spawn·speed·gold)은 그대로, 성격 필드만 추가', diffSame, dataMod.DIFFICULTIES.map((d) => `${d.id} ${d.hpMul}/${d.dmgMul}/${d.spawnMul}`).join(' · '));
+}
 check('경험치 곡선 동일', dataMod.xpNeeded(1) === prev.xpNeeded(1) && [5, 13, 27, 40].every((l) => dataMod.xpNeeded(l) === prev.xpNeeded(l)));
 check('영웅 능력치 동일(아마존 포함)', JSON.stringify(dataMod.HEROES) === JSON.stringify(prev.HEROES));
 
@@ -309,7 +328,7 @@ async function setVP(vp) {
 // ---------- B. 로드 · 콘텐츠 노출 ----------
 note('\n========== B. 로드 · 콘텐츠 노출 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.4(2.8.3 포함)', ['2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0'].includes(version), version);
+check('버전 2.8.4(2.8.3 포함)', ['2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0'].includes(version), version);
 const summary = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
 check('활성 무기 18종', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));

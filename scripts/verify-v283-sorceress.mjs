@@ -120,13 +120,30 @@ const stableIds = [...dataMod.weaponsFor('barbarian'), ...dataMod.weaponsFor('am
 // v2.8.4 PHASE B — 선조의 망치의 짝 패시브만 attackPower → moveSpeed로 의도 변경(수치·초월은 그대로).
 // v2.8.5 PHASE D — 18종 밸런스 조정으로 10종의 수치가 의도적으로 바뀌었다. 그 10종을 빼고 나머지가 v2.8.2 그대로인지 본다.
 const PHASE_D_TOUCHED = new Set(['chainLightning', 'meteor', 'frostburst', 'emberWyrm', 'returningChakram', 'hammerOfAncients', 'seismicSlam', 'groundStomp', 'whirlwind', 'doubleThrow']);
-const stableList = stableIds.filter((id) => !PHASE_D_TOUCHED.has(id));
+// PHASE E — 피해량은 그대로 두고 '지원 수치(관통·연쇄·유지거리 등)'만 조정한 무기.
+const PHASE_E_SUPPORT = new Set(['piercer', 'lightningFury', 'returningChakram', 'chainLightning', 'emberWyrm', 'frostburst']);
+const stableList = stableIds.filter((id) => !PHASE_D_TOUCHED.has(id) && !PHASE_E_SUPPORT.has(id));
 const stableJson = JSON.stringify(stableList.map((id) => (id === 'lightningFury' ? { ...dataMod.WEAPONS[id], passive: prev.WEAPONS[id].passive } : dataMod.WEAPONS[id])));
 const prevJson = JSON.stringify(stableList.map((id) => prev.WEAPONS[id]));
-check(`PHASE D 대상이 아닌 기존 무기 ${stableList.length}종 데이터가 v2.8.2 백업과 완전 일치`, stableJson === prevJson, `${stableList.length}종`);
+check(`PHASE D/E 대상이 아닌 기존 무기 ${stableList.length}종 데이터가 v2.8.2 백업과 완전 일치`, stableJson === prevJson, `${stableList.length}종`);
+// PHASE E — 조정한 6종의 '주 피해량'은 건드리지 않았는지(Lv.5·초월 피해가 PHASE D 값 그대로)
+{
+  const dmgSpec = { piercer: [156, 252], lightningFury: [52, 86], returningChakram: [38, 54], chainLightning: [48, 78], emberWyrm: [44, 66], frostburst: [72, 118] };
+  const same = Object.entries(dmgSpec).every(([id, [lv5, evo]]) => dataMod.WEAPONS[id].levels[4].dmg === lv5 && dataMod.WEAPONS[id].evoStats.dmg === evo);
+  check('PHASE E 대상 6종의 주 피해량(Lv.5·초월)은 PHASE D 값 그대로 — 지원 수치만 조정', same, Object.entries(dmgSpec).map(([id, v]) => `${id} ${v.join('/')}`).join(' · '));
+}
 check('PHASE D — 소서리스 4종 수치 상향(체인 42→48 · 메테오초월 196→160 하향 · 파열 58→72 · 히드라 34→44)', dataMod.WEAPONS.chainLightning.levels[4].dmg === 48 && dataMod.WEAPONS.meteor.evoStats.dmg === 160 && dataMod.WEAPONS.frostburst.levels[4].dmg === 72 && dataMod.WEAPONS.emberWyrm.levels[4].dmg === 44, 'v2.8.2 대비 의도 변경');
 check('PHASE B — 바꾼 짝 패시브는 2종뿐(선조의 망치 분노→질풍 · 라이트닝 퓨리 신속→영혼 자석)', dataMod.WEAPONS.hammerOfAncients.passive === 'moveSpeed' && dataMod.WEAPONS.lightningFury.passive === 'magnet' && prev.WEAPONS.hammerOfAncients.passive === 'attackPower' && prev.WEAPONS.lightningFury.passive === 'attackSpeed', `망치 ${prev.WEAPONS.hammerOfAncients.passive}→${dataMod.WEAPONS.hammerOfAncients.passive} · 퓨리 ${prev.WEAPONS.lightningFury.passive}→${dataMod.WEAPONS.lightningFury.passive}`);
-check('보스 6종·몬스터 10종·스테이지 3종·난이도·영웅이 v2.8.2 백업과 완전 일치', JSON.stringify([dataMod.BOSSES, dataMod.MOBS, dataMod.STAGES, dataMod.DIFFICULTIES, dataMod.HEROES, dataMod.PASSIVES]) === JSON.stringify([prev.BOSSES, prev.MOBS, prev.STAGES, prev.DIFFICULTIES, prev.HEROES, prev.PASSIVES]));
+// PHASE D — 몹·스테이지·난이도는 구조가 의도적으로 바뀌었으므로, '기본값'만 골라 비교한다.
+{
+  const core = (m) => ({ id: m.id, name: m.name, img: m.img, hp: m.hp, speed: m.speed, dmg: m.dmg, xp: m.xp, size: m.size, gold: m.gold });
+  const mobsSame = Object.keys(prev.MOBS).every((id) => dataMod.MOBS[id] && JSON.stringify(core(dataMod.MOBS[id])) === JSON.stringify(core(prev.MOBS[id]))) && Object.keys(dataMod.MOBS).length === 10;
+  const diffCore = (d) => ({ id: d.id, hpMul: d.hpMul, dmgMul: d.dmgMul, spawnMul: d.spawnMul, speedMul: d.speedMul, goldMul: d.goldMul });
+  const diffSame = dataMod.DIFFICULTIES.every((d, i) => prev.DIFFICULTIES[i] && JSON.stringify(diffCore(d)) === JSON.stringify(diffCore(prev.DIFFICULTIES[i])));
+  const stageSame = dataMod.STAGES.every((s, i) => s.id === prev.STAGES[i].id && s.duration === 180 && s.bossAt.join(',') === '60,120,180');
+  check('보스 6종·영웅·패시브 데이터는 v2.8.2 백업과 완전 일치', JSON.stringify([dataMod.BOSSES, dataMod.HEROES, dataMod.PASSIVES]) === JSON.stringify([prev.BOSSES, prev.HEROES, prev.PASSIVES]));
+  check('몹 10종 기본 능력치·난이도 기존 배율·스테이지 3종(180초·보스 시각)은 그대로(PHASE D는 특성·구성만 추가)', mobsSame && diffSame && stageSame);
+}
 check('영구강화·경험치 기준 무변경(xpNeeded 동일)', JSON.stringify(dataMod.xpNeeded(1)) === JSON.stringify(prev.xpNeeded(1)) && JSON.stringify([1, 5, 12, 27].map((l) => dataMod.xpNeeded(l))) === JSON.stringify([1, 5, 12, 27].map((l) => prev.xpNeeded(l))));
 
 // ---------- 브라우저 ----------
@@ -314,7 +331,7 @@ async function setVP(vp) {
 // ---------- B. 로드 · 콘텐츠 노출 ----------
 note('\n========== B. 로드 · 콘텐츠 노출 ==========');
 const version = await js(() => window.__ds.version);
-check('버전 2.8.4(2.8.3 포함)', ['2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0'].includes(version), version);
+check('버전 2.8.4(2.8.3 포함)', ['2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0'].includes(version), version);
 const summary = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
 check('활성 무기 18종', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));

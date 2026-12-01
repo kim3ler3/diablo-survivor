@@ -61,9 +61,14 @@ const CASES = [
   ['sorceress', 'frozenOrb,chainLightning,emberWyrm'],
   ['amazon', 'multiShot,arrowstorm,piercer'],
 ];
-// v2.8.6 기준 빌드에서 측정한 값(고정 시드 20261201 · 40초 · 무기 3종 만렙+초월)
-const FP_FILE = path.join(path.dirname(new URL(import.meta.url).pathname), 'v287-fingerprint.json');
-const EXPECT = fs.existsSync(FP_FILE) ? JSON.parse(fs.readFileSync(FP_FILE, 'utf8')) : {};
+// 전투 지문(고정 시드 20261201 · 40초 · 무기 3종 만렙+초월)
+//  · v287-fingerprint.json        — v2.8.6(PHASE F 최적화 직후)의 값. 최적화가 판정을 바꾸지 않았다는 역사 기록.
+//  · v287-fingerprint-phase-e.json — PHASE D/E로 몹 구성·직업 특성·무기 지원 수치가 의도적으로 바뀐 뒤의 값.
+//    지금은 이 파일을 기준으로 '이후 버전에서 전투 판정이 몰래 바뀌지 않았는가'를 감시한다.
+const FP_DIR = path.dirname(new URL(import.meta.url).pathname);
+const FP_HIST = path.join(FP_DIR, 'v287-fingerprint.json');
+const FP_FILE = path.join(FP_DIR, 'v287-fingerprint-phase-e.json');
+const EXPECT = fs.existsSync(FP_FILE) ? JSON.parse(fs.readFileSync(FP_FILE, 'utf8')) : fs.existsSync(FP_HIST) ? JSON.parse(fs.readFileSync(FP_HIST, 'utf8')) : {};
 
 function makeGame(hero, combo, seed = 20261201) {
   const g = new Game({ draw() {} }, {});
@@ -140,7 +145,7 @@ if (process.argv.includes('--print')) {
     const exp = EXPECT[hero];
     const same = JSON.stringify(got) === JSON.stringify(exp);
     if (same) fpOk++;
-    check(`전투 지문 불변 · ${hero} (처치 ${got.kills}·피해 ${got.totalDamage})`, same, same ? 'v2.8.6과 동일' : `기대 ${JSON.stringify(exp)} / 실제 ${JSON.stringify(got)}`);
+    check(`전투 지문 불변 · ${hero} (처치 ${got.kills}·피해 ${got.totalDamage})`, same, same ? 'PHASE E 기준 빌드와 동일' : `기대 ${JSON.stringify(exp)} / 실제 ${JSON.stringify(got)}`);
   }
   check('3직업 전투 지문 전부 불변', fpOk === CASES.length, `${fpOk}/${CASES.length}`);
 }

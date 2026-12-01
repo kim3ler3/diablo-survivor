@@ -168,6 +168,8 @@ export class Game {
     this.cam.shakeAmp = 0;
     this.stats = { pickups: 0, killed: 0 };
     this.timeSlowed = 0;
+    // PHASE E — 소서리스 피격 반경 둔화(서리 Ÿ갑) 재사용 대기
+    this.frostGuardT = 0;
     this.settled = false;
     this.runSettledInfo = null;
     // v2.6 측정용 카운터 — 밸런스 판정에는 영향이 없고 누적만 한다(난수 호출 없음)
@@ -362,6 +364,7 @@ export class Game {
   update(dt) {
     const p = this.player;
     this.time += dt;
+    if (this.frostGuardT > 0) this.frostGuardT = Math.max(0, this.frostGuardT - dt);
     this.updateInputMove(dt);
     this.updatePlayer(dt);
     this.updateWaves(dt);
@@ -1742,6 +1745,13 @@ export class Game {
     }
     // 보스의 빈틈(recovery) 동안에는 더 큰 피해가 들어간다
     if (e.vulnMul && e.vulnMul !== 1) final *= e.vulnMul;
+    // PHASE E — 소서리스 직업 특성('냉기 숙련'): 둔화된 적에게 주는 소서리스 무기 피해 +10%.
+    //   제어(빙결·둔화)가 곷 피해로 이어지는 직업 정체성을 실제 수치로 옮긴 것이다.
+    const srcOfHit = opts.src || this.dmgSrc;
+    if (srcOfHit && this.hero && this.hero.id === 'sorceress' && (e.slow || 0) > 0.2) {
+      const wdef = WEAPONS[srcOfHit];
+      if (wdef && wdef.owner === 'sorceress') final *= 1.1;
+    }
     final = Math.max(1, Math.round(final));
     const dealt = Math.min(final, Math.max(0, e.hp));
     e.hp -= final;
@@ -1751,7 +1761,7 @@ export class Game {
     const dir = opts.dir !== undefined ? opts.dir : Math.atan2(e.y - this.player.y, e.x - this.player.x);
     e.hitDir = dir;
     this.totalDamage += dealt;
-    const src = opts.src || this.dmgSrc;
+    const src = srcOfHit;
     if (src) {
       const b = this.dmgBy[src] || (this.dmgBy[src] = { dmg: 0, hits: 0, kills: 0 });
       b.dmg += dealt;
@@ -1930,9 +1940,27 @@ export class Game {
     const p = this.player;
     if (this.phase !== 'playing' || p.invuln > 0) return;
     // 영구 방어력 — 받는 피해 = 피해 × stats.js 방어 곡선(100강 = ×0.625)
-    const taken = Math.max(1, dmg * damageTakenMul(this.perm.def));
+    let taken = Math.max(1, dmg * damageTakenMul(this.perm.def));
+    // PHASE E — 직업별 생존 정체성(수치 인플레 없이 '움직이는 법'이 값을 갖게 한다)
+    //   아마존 '바람의 사냥꾼': 이동 중에는 받는 피해 10% 감소
+    if (this.hero && this.hero.id === 'amazon' && p.moving) taken = Math.max(1, taken * 0.9);
     p.lastTaken = taken;
     p.hp -= taken;
+    //   소서리스 '냉기 숙련(서리 Ÿ갑)': 피격 순간 주변 적이 얼어 둔화된다(2.5초에 1회)
+    if (this.hero && this.hero.id === 'sorceress' && (this.frostGuardT || 0) <= 0) {
+      this.frostGuardT = 2.5;
+      const guardR = 150;
+      const cand = this.enemyCandidates(p.x, p.y, guardR + this.enemyMaxR);
+      for (let i = 0; i < cand.length; i++) {
+        const e = cand[i];
+        if (e.dead) continue;
+        if (dist2(p.x, p.y, e.x, e.y) < (guardR + e.r) * (guardR + e.r)) {
+          e.slow = Math.max(e.slow, 0.45);
+          e.slowT = Math.max(e.slowT, 1.2);
+        }
+      }
+      this.effects.push({ type: 'shockRing', x: p.x, y: p.y, t: 0, life: 0.3, color: '#b9e8ff', from: 12, to: guardR });
+    }
     {
       const kind = from
         ? from.mob
@@ -1953,8 +1981,7 @@ export class Game {
       this.lastHurt = { kind, id, at: +this.time.toFixed(2), dmg: +taken.toFixed(1) };
     }
     p.invuln = 0.55;
-    p.hurtT = 0.6;
-    this.shake(11, 0.4);
+    p.hurtT = 0.6;    this.shake(11, 0.4);
     // 피격 섬광 파편
     for (let i = 0; i < 8; i++) {
       const a = Math.random() * TAU;

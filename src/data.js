@@ -144,13 +144,14 @@ export const WEAPONS = {
     passive: 'magnet',
     evo: { id: 'titanRevenge', name: '타이탄의 복수', color: '#e4d8ff', flavor: '티탄의 창이 폭풍을 부르고, 번개가 사방으로 갈라진다.' },
     levels: [
-      { dmg: 26, cd: 1.55, speed: 900, pierce: 2, split: 5, splitDmg: 0.7, splitRange: 200 },
-      { dmg: 31, cd: 1.42, speed: 910, pierce: 2, split: 6, splitDmg: 0.72, splitRange: 215 },
-      { dmg: 37, cd: 1.3, speed: 920, pierce: 2, split: 7, splitDmg: 0.75, splitRange: 230 },
-      { dmg: 44, cd: 1.18, speed: 930, pierce: 3, split: 8, splitDmg: 0.78, splitRange: 245 },
-      { dmg: 52, cd: 1.06, speed: 940, pierce: 3, split: 9, splitDmg: 0.82, splitRange: 260 },
+      { dmg: 26, cd: 1.55, speed: 900, pierce: 3, split: 6, splitDmg: 0.7, splitRange: 230 },
+      { dmg: 31, cd: 1.42, speed: 910, pierce: 3, split: 7, splitDmg: 0.72, splitRange: 245 },
+      { dmg: 37, cd: 1.3, speed: 920, pierce: 4, split: 8, splitDmg: 0.75, splitRange: 260 },
+      { dmg: 44, cd: 1.18, speed: 930, pierce: 4, split: 9, splitDmg: 0.78, splitRange: 275 },
+      { dmg: 52, cd: 1.06, speed: 940, pierce: 5, split: 10, splitDmg: 0.82, splitRange: 290 },
     ],
-    evoStats: { dmg: 86, cd: 0.68, speed: 1000, pierce: 4, split: 14, splitDmg: 0.95, splitRange: 330 },
+    // PHASE E — 피해량은 그대로 두고 분열 수 +1 · 분열 범위 +30: 긴 사거리의 '번개 확산' 역할을 강화.
+    evoStats: { dmg: 86, cd: 0.68, speed: 1000, pierce: 4, split: 15, splitDmg: 0.95, splitRange: 340 },
   },
   guidedArrow: {
     id: 'guidedArrow',
@@ -209,12 +210,14 @@ export const WEAPONS = {
     passive: 'moveSpeed',
     evo: { id: 'returningBlades', name: '귀환하는 칼날', color: '#c9fff0', flavor: '수많은 칼날이 돌아오는 길까지 적을 갈라놓는다.' },
     levels: [
-      { dmg: 21, cd: 1.35, count: 1, pierce: 3, speed: 520, out: 0.46, back: 0.9, life: 1.4 },
-      { dmg: 25, cd: 1.26, count: 1, pierce: 4, speed: 530, out: 0.47, back: 0.9, life: 1.4 },
-      { dmg: 29, cd: 1.17, count: 1, pierce: 4, speed: 540, out: 0.49, back: 0.9, life: 1.4 },
-      { dmg: 33, cd: 1.06, count: 2, pierce: 5, speed: 550, out: 0.5, back: 0.9, life: 1.4 },
-      { dmg: 38, cd: 0.95, count: 2, pierce: 5, speed: 560, out: 0.52, back: 0.9, life: 1.4 },
+      { dmg: 21, cd: 1.35, count: 1, pierce: 6, speed: 600, out: 0.4, back: 0.9, life: 1.4 },
+      { dmg: 25, cd: 1.26, count: 1, pierce: 7, speed: 610, out: 0.41, back: 0.9, life: 1.4 },
+      { dmg: 29, cd: 1.17, count: 1, pierce: 8, speed: 620, out: 0.43, back: 0.9, life: 1.4 },
+      { dmg: 33, cd: 1.06, count: 2, pierce: 9, speed: 630, out: 0.44, back: 0.9, life: 1.4 },
+      { dmg: 38, cd: 0.95, count: 2, pierce: 10, speed: 640, out: 0.46, back: 0.9, life: 1.4 },
     ],
+    // PHASE E — 피해 비중 0.2%(장착 대비 최하위). 피해량은 그대로 두고 "많이 꿰뚤고 더 자주 돌아오게" 조정:
+    //   관통 +1~2 · 비행 속도 +80 · 나가기 시간 단축(0.46→0.40)으로 왕복 주기를 줄였다.
     // v2.8.5 PHASE D — 18종 중 선택 가치 최하위(피해 비중 0.7%). 피해 +17%·복귀 배율 1.25.
     evoStats: { dmg: 54, cd: 0.82, count: 2, pierce: 6, speed: 620, out: 0.6, back: 0.95, backMul: 1.25, life: 1.5 },
   },
@@ -273,13 +276,15 @@ export const WEAPONS = {
     passive: 'attackPower',
     evo: { id: 'arrowOfTheEnd', name: '종말의 화살', color: '#fff6cf', flavor: '종말을 부르는 화살이 전장을 가르고, 지나는 것을 모두 지운다.' },
     levels: [
-      { dmg: 96, cd: 1.12, pierce: 5, speed: 1100, r: 8, life: 1.1, grow: 0.15, growCap: 1.6 },
-      { dmg: 110, cd: 1.05, pierce: 5, speed: 1120, r: 8, life: 1.12, grow: 0.15, growCap: 1.6 },
-      { dmg: 126, cd: 0.98, pierce: 6, speed: 1140, r: 9, life: 1.14, grow: 0.15, growCap: 1.6 },
-      { dmg: 140, cd: 0.9, pierce: 6, speed: 1160, r: 9, life: 1.16, grow: 0.15, growCap: 1.6 },
-      { dmg: 156, cd: 0.82, pierce: 7, speed: 1180, r: 9, life: 1.2, grow: 0.15, growCap: 1.6 },
+      { dmg: 96, cd: 1.0, pierce: 8, speed: 1100, r: 9, life: 1.1, grow: 0.2, growCap: 1.9 },
+      { dmg: 110, cd: 0.94, pierce: 8, speed: 1120, r: 9, life: 1.12, grow: 0.2, growCap: 1.9 },
+      { dmg: 126, cd: 0.88, pierce: 9, speed: 1140, r: 10, life: 1.14, grow: 0.2, growCap: 1.9 },
+      { dmg: 140, cd: 0.82, pierce: 9, speed: 1160, r: 10, life: 1.16, grow: 0.2, growCap: 1.9 },
+      { dmg: 156, cd: 0.76, pierce: 10, speed: 1180, r: 11, life: 1.2, grow: 0.2, growCap: 1.9 },
     ],
-    evoStats: { dmg: 252, cd: 0.58, pierce: 14, speed: 1280, r: 11, life: 1.35, grow: 0.15, growCap: 1.6 },
+    // PHASE E — 기여 2.8%(장딘 대상 획득 대비 낮음). 피해량은 그대로 두고
+    //   관통 성장을 +15%→+20%(상한 1.9배)로 올려 "직선으로 많을 꿰뚤 때" 보상이 커지게 했다.
+    evoStats: { dmg: 252, cd: 0.58, pierce: 14, speed: 1280, r: 11, life: 1.35, grow: 0.2, growCap: 1.9 },
   },
 
   // ===== ❄️ 소서리스 =====
@@ -332,14 +337,15 @@ export const WEAPONS = {
     passive: 'attackSpeed',
     evo: { id: 'stormLord', name: '폭풍의 군주', color: '#d9ccff', flavor: '폭풍이 하늘을 갈라 두 갈래로 내리친다.' },
     levels: [
-      { dmg: 24, cd: 1.6, chains: 3, range: 340, jump: 185 },
-      { dmg: 29, cd: 1.45, chains: 4, range: 360, jump: 195 },
-      { dmg: 34, cd: 1.3, chains: 5, range: 385, jump: 205 },
-      { dmg: 40, cd: 1.15, chains: 6, range: 410, jump: 220 },
-      { dmg: 48, cd: 1.0, chains: 7, range: 440, jump: 235 },
+      { dmg: 24, cd: 1.6, chains: 5, range: 340, jump: 215 },
+      { dmg: 29, cd: 1.45, chains: 6, range: 360, jump: 225 },
+      { dmg: 34, cd: 1.3, chains: 7, range: 385, jump: 235 },
+      { dmg: 40, cd: 1.15, chains: 8, range: 410, jump: 245 },
+      { dmg: 48, cd: 1.0, chains: 9, range: 440, jump: 255 },
     ],
     // v2.8.5 PHASE D — 단일 표적에서 Lv.5 48 DPS(비CC 무기 최하위). 기본 피해 +14%, 초월 72→78.
-    evoStats: { dmg: 78, cd: 0.66, chains: 10, range: 490, jump: 265, beams: 2, stun: 0.45 },
+    // PHASE E — 피해량은 그대로 두고 연쇄 수 +2 · 도약 거리 +30: 무리 상대 기여(2.9%)를 올린다.
+    evoStats: { dmg: 78, cd: 0.66, chains: 12, range: 490, jump: 285, beams: 2, stun: 0.45 },
   },
   meteor: {
     id: 'meteor',
@@ -377,12 +383,15 @@ export const WEAPONS = {
     passive: 'vitality',
     evo: { id: 'glacierBurst', name: '빙하의 파열', color: '#e2f8ff', flavor: '터져 나온 서리가 녹지 않고 남아, 밟은 자리마다 얼음이 갈라진다.' },
     levels: [
-      { dmg: 40, cd: 3.4, radius: 142, freeze: 0.45, slow: 0.5, slowDur: 1.4, knock: 62, bossStunMul: 0.45 },
-      { dmg: 46, cd: 3.15, radius: 150, freeze: 0.5, slow: 0.52, slowDur: 1.5, knock: 64, bossStunMul: 0.45 },
-      { dmg: 54, cd: 2.9, radius: 158, freeze: 0.55, slow: 0.54, slowDur: 1.6, knock: 66, bossStunMul: 0.45 },
-      { dmg: 62, cd: 2.65, radius: 168, freeze: 0.6, slow: 0.56, slowDur: 1.7, knock: 68, bossStunMul: 0.45 },
-      { dmg: 72, cd: 2.4, radius: 178, freeze: 0.68, slow: 0.58, slowDur: 1.8, knock: 70, bossStunMul: 0.45 },
+      { dmg: 40, cd: 3.0, radius: 142, freeze: 0.45, slow: 0.5, slowDur: 1.4, knock: 62, bossStunMul: 0.45, pull: 360, pullForce: 300 },
+      { dmg: 46, cd: 2.85, radius: 150, freeze: 0.5, slow: 0.52, slowDur: 1.5, knock: 64, bossStunMul: 0.45, pull: 370, pullForce: 320 },
+      { dmg: 54, cd: 2.7, radius: 158, freeze: 0.55, slow: 0.54, slowDur: 1.6, knock: 66, bossStunMul: 0.45, pull: 380, pullForce: 340 },
+      { dmg: 62, cd: 2.55, radius: 168, freeze: 0.6, slow: 0.56, slowDur: 1.7, knock: 68, bossStunMul: 0.45, pull: 390, pullForce: 360 },
+      { dmg: 72, cd: 2.4, radius: 178, freeze: 0.68, slow: 0.58, slowDur: 1.8, knock: 70, bossStunMul: 0.45, pull: 400, pullForce: 380 },
     ],
+    // PHASE E — 기여 0.02%(장착 66판 중 5판 0피해). 반경(근접 자폭 정체성)은 그대로 두고
+    //   "서릿조각이 적을 끌어당긴 다음 터지는" 당김(pull)을 붙였다. 원거리에서 싸우는 소서리스도
+    //   적이 붙기 전에 한 번 모아서 터뜨릴 수 있고, 붙은 적은 그대로 얼린다.
     // v2.8.5 PHASE D — 단일 33 · 6기 40 DPS(전 무기 최하위). 피해 +25%, 초월 92→118 · 잔류 서리 14→20.
     evoStats: {
       dmg: 118, cd: 1.85, radius: 208, freeze: 0.95, slow: 0.72, slowDur: 2.4, knock: 84, bossStunMul: 0.5,
@@ -403,13 +412,14 @@ export const WEAPONS = {
     passive: 'magnet',
     evo: { id: 'twinFangs', name: '쌍둥이 비늘', color: '#ffdca8', flavor: '두 마리 불씨뱀이 나란히 몸을 세우고, 쉴 새 없이 불을 뱉는다.' },
     levels: [
-      { dmg: 26, cd: 5.2, life: 5.5, shootEvery: 0.95, range: 600, speed: 540, shells: 1, towers: 1, pierce: 1 },
-      { dmg: 30, cd: 4.95, life: 5.9, shootEvery: 0.9, range: 620, speed: 555, shells: 1, towers: 1, pierce: 1 },
-      { dmg: 34, cd: 4.7, life: 6.3, shootEvery: 0.85, range: 640, speed: 570, shells: 1, towers: 2, pierce: 1 },
-      { dmg: 39, cd: 4.45, life: 6.7, shootEvery: 0.8, range: 665, speed: 585, shells: 1, towers: 2, pierce: 2 },
-      { dmg: 44, cd: 4.2, life: 7.1, shootEvery: 0.75, range: 690, speed: 600, shells: 2, towers: 2, pierce: 2 },
+      { dmg: 26, cd: 5.0, life: 6.2, shootEvery: 0.72, range: 660, speed: 540, shells: 1, towers: 1, pierce: 1 },
+      { dmg: 30, cd: 4.8, life: 6.5, shootEvery: 0.68, range: 675, speed: 555, shells: 1, towers: 1, pierce: 1 },
+      { dmg: 34, cd: 4.6, life: 6.9, shootEvery: 0.64, range: 690, speed: 570, shells: 1, towers: 2, pierce: 1 },
+      { dmg: 39, cd: 4.4, life: 7.3, shootEvery: 0.6, range: 715, speed: 585, shells: 1, towers: 2, pierce: 2 },
+      { dmg: 44, cd: 4.2, life: 7.8, shootEvery: 0.56, range: 740, speed: 600, shells: 2, towers: 2, pierce: 2 },
     ],
     // v2.8.5 PHASE D — 피해 비중 2.4%(설치형인데 화력이 낮다). 피해 +30%, 초월 56→66. 연사로 늘어나는 탄환은 최대 3발.
+    // PHASE E — 피해량은 그대로 두고 사거리·수명·연사 간격을 올려 "설치해 두면 계속 일하는" 역할을 살렸다.
     evoStats: { dmg: 66, cd: 3.5, life: 10, shootEvery: 0.5, range: 760, speed: 660, shells: 2, towers: 2, pierce: 2 },
   },
 
@@ -1106,10 +1116,10 @@ export const DIFFICULTIES = [
     speedMul: 1.0,
     goldMul: 1.0,
     xpMul: 1.25,
-    bossHpMul: 0.85,
-    bossGapMul: 1.1,
-    eliteEvery: 28,
-    rampSec: 60,
+    bossHpMul: 1.0,
+    bossGapMul: 1.05,
+    eliteEvery: 22,
+    rampSec: 50,
   },
   {
     id: 'normal',
@@ -1123,10 +1133,10 @@ export const DIFFICULTIES = [
     speedMul: 1.07,
     goldMul: 1.2,
     xpMul: 1.0,
-    bossHpMul: 1.15,
-    bossGapMul: 0.96,
-    eliteEvery: 23,
-    rampSec: 45,
+    bossHpMul: 1.25,
+    bossGapMul: 0.92,
+    eliteEvery: 21,
+    rampSec: 32,
   },
   {
     id: 'hard',
@@ -1140,10 +1150,10 @@ export const DIFFICULTIES = [
     speedMul: 1.23,
     goldMul: 1.5,
     xpMul: 0.9,
-    bossHpMul: 1.2,
+    bossHpMul: 1.3,
     bossGapMul: 0.85,
     eliteEvery: 18,
-    rampSec: 45,
+    rampSec: 42,
   },
 ];
 

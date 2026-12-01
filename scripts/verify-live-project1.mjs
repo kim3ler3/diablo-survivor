@@ -20,7 +20,7 @@ const arg = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 && argv[
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const LIVE = arg('url', process.env.DS_URL || 'https://kim3ler3.github.io/diablo-survivor/');
 const OUT = arg('out', '/workspace/browser/diablo-survivor-project1-live');
-const EXPECT_VERSION = '2.9.0';
+const EXPECT_VERSION = '2.9.0'; // 라이브는 배포된 버전을 본다(로컬 전용 작업에서는 갱신하지 않는다)
 fs.mkdirSync(OUT, { recursive: true });
 
 // 로컬 dist가 있으면 번들 지문을 비교해 '최신 번들이 실제로 배포됐는지' 확인한다

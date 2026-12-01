@@ -70,7 +70,7 @@ await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout:
 await page.evaluate(() => window.__ds && window.__ds.content && window.__ds.content.testMode(true));
 await new Promise((r) => setTimeout(r, 600)); // 재렌더된 직업 카드 이미지 로드 대기
 await sleep(250);
-check('버전 2.6 이상', ['2.6.0', '2.7.0', '2.8.0-base', '2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
+check('버전 2.6 이상', ['2.6.0', '2.7.0', '2.8.0-base', '2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0'].includes(await js(() => window.__ds.version)), await js(() => window.__ds.version));
 
 // ---------- 테스트 도우미 ----------
 // 메인 rAF 루프의 실시간 진행을 멈춰 시뮬레이션 시간을 결정론적으로 만든다(렌더/HUD 갱신은 그대로)

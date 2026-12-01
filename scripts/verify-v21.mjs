@@ -940,9 +940,10 @@ const diffMul = await page.evaluate(() => {
 });
 const near = (a, b, tol = 0.02) => Math.abs(a / b - 1) <= tol;
 check('쉬움 = 기존 밸런스 1.0배(60초 시점)', near(diffMul.easy.mob.hp, 15 * (1 + 60 / 95)) && near(diffMul.easy.mob.dmg, 6 * (1 + 60 / 320)) && near(diffMul.easy.boss.hp, 2200 * 1.35) && diffMul.easy.id === 'easy', JSON.stringify(diffMul.easy));
-check('보통 적 체력 1.95배', near(diffMul.normal.mob.hp, diffMul.easy.mob.hp * 1.95) && near(diffMul.normal.boss.hp, diffMul.easy.boss.hp * 1.95), `${diffMul.easy.mob.hp}→${diffMul.normal.mob.hp} / 보스 ${diffMul.easy.boss.hp}→${diffMul.normal.boss.hp}`);
+// PHASE D — 보스 체력은 난이도 hp × 난이도 보스배율(쉬움 1.0 · 보통 1.25 · 어려움 1.3)로 결정된다(사양 변경, 등식 검사 그대로).
+check('보통 적 체력 1.95배 · 보스 1.95×1.25배', near(diffMul.normal.mob.hp, diffMul.easy.mob.hp * 1.95) && near(diffMul.normal.boss.hp, diffMul.easy.boss.hp * 1.95 * 1.25), `${diffMul.easy.mob.hp}→${diffMul.normal.mob.hp} / 보스 ${diffMul.easy.boss.hp}→${diffMul.normal.boss.hp}`);
 check('보통 적·보스 공격력 1.65배', near(diffMul.normal.mob.dmg, diffMul.easy.mob.dmg * 1.65) && near(diffMul.normal.boss.dmg, diffMul.easy.boss.dmg * 1.65), `${diffMul.easy.mob.dmg}→${diffMul.normal.mob.dmg} / 보스 ${diffMul.easy.boss.dmg}→${diffMul.normal.boss.dmg}`);
-check('어려움 적 체력 3.2배', near(diffMul.hard.mob.hp, diffMul.easy.mob.hp * 3.2) && near(diffMul.hard.boss.hp, diffMul.easy.boss.hp * 3.2), `${diffMul.easy.mob.hp}→${diffMul.hard.mob.hp} / 보스 ${diffMul.easy.boss.hp}→${diffMul.hard.boss.hp}`);
+check('어려움 적 체력 3.2배 · 보스 3.2×1.3배', near(diffMul.hard.mob.hp, diffMul.easy.mob.hp * 3.2) && near(diffMul.hard.boss.hp, diffMul.easy.boss.hp * 3.2 * 1.3), `${diffMul.easy.mob.hp}→${diffMul.hard.mob.hp} / 보스 ${diffMul.easy.boss.hp}→${diffMul.hard.boss.hp}`);
 check('어려움 적·보스 공격력 2.35배', near(diffMul.hard.mob.dmg, diffMul.easy.mob.dmg * 2.35) && near(diffMul.hard.boss.dmg, diffMul.easy.boss.dmg * 2.35), `${diffMul.easy.mob.dmg}→${diffMul.hard.mob.dmg} / 보스 ${diffMul.easy.boss.dmg}→${diffMul.hard.boss.dmg}`);
 check('어려움 적 이속 1.23배', near(diffMul.hard.mobSpeedAvg, diffMul.easy.mobSpeedAvg * 1.23, 0.03), `${diffMul.easy.mobSpeedAvg.toFixed(1)}→${diffMul.hard.mobSpeedAvg.toFixed(1)}`);
 check('보통 스폰 밀도 1.42배(간격 ÷1.42)', near(diffMul.easy.interval / diffMul.normal.interval, 1.42, 0.01), `${diffMul.easy.interval.toFixed(3)}→${diffMul.normal.interval.toFixed(3)}s`);

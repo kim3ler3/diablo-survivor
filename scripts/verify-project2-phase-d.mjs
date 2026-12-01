@@ -427,13 +427,33 @@ section('E. 난이도 성격 — 경험치·보스·정예·램프');
     g.enemies.length = 0;
     return hp;
   }
+  // 기본 × 1.35 × (1+순번×0.06) × 난이도 hp × 난이도 bossHp × 스테이지 bossHp
+  const expectBoss = (diff, stage, idx) => {
+    const D2 = data.difficultyById(diff);
+    const S2 = STAGES.find((s) => s.id === stage);
+    return data.BOSSES[S2.bosses[idx]].hp * 1.35 * (1 + idx * 0.06) * D2.hpMul * D2.bossHpMul * (S2.bossHpMul || 1);
+  };
+  const bossRows = [];
+  let bossMech = true;
+  for (const diff of ['easy', 'normal', 'hard']) {
+    for (const stage of ['forest', 'cow']) {
+      for (const idx of [0, 2]) {
+        const got = bossHp(diff, stage, idx);
+        const want = expectBoss(diff, stage, idx);
+        if (Math.abs(got / want - 1) > 0.001) bossMech = false;
+        bossRows.push(`${diff[0]}${stage[0]}${idx}:${Math.round(got)}`);
+      }
+    }
+  }
+  check('보스 체력 = 기본 ×1.35 × 순번 × 난이도 hp × 난이도 보스배율 × 스테이지 배율(12셀 전수)', bossMech, bossRows.join(' '));
   const be = bossHp('easy');
   const bn = bossHp('normal');
   const bh = bossHp('hard');
   const e0 = data.BOSSES.andariel.hp * 1.35;
-  check('보스 체력 — 쉬움 0.85 · 보통 1.15 · 어려움 1.2 (기본 ×1.35)', Math.abs(be / e0 - 0.85) < 0.01 && Math.abs(bn / (e0 * 1.95) - 1.15) < 0.01 && Math.abs(bh / (e0 * 3.2) - 1.2) < 0.01, `${Math.round(be)} / ${Math.round(bn)} / ${Math.round(bh)}`);
+  check('같은 보스에서 난이도 순서대로 체력이 높다(쉬움 < 보통 < 어려움)', be < bn && bn < bh && Math.abs(be / e0 - D[0].bossHpMul * 1.0) < 0.01, `${Math.round(be)} / ${Math.round(bn)} / ${Math.round(bh)}`);
   const cowBoss = bossHp('easy', 'cow', 2);
-  check('스테이지 보스 체력 배율 — 카우 1.12배(묵직함)', Math.abs(cowBoss / (data.BOSSES.cowKing.hp * 1.35 * 1.12 * (1 + 2 * 0.06) * 0.85) - 1) < 0.01, `${Math.round(cowBoss)}`);
+  const cowWant = expectBoss('easy', 'cow', 2);
+  check('스테이지 보스 체력 배율 — 카우 1.12배(묵직함)', Math.abs(cowBoss / cowWant - 1) < 0.001 && STAGES[2].bossHpMul === 1.12, `${Math.round(cowBoss)}`);
 
   // 보스 공세 간격: hard 가 easy 보다 짧다
   function bossGap(diff) {

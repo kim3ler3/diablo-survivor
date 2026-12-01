@@ -1,0 +1,5 @@
+{
+  "barbarian": {"time":40,"kills":22,"totalDamage":1221,"enemies":86,"hp":150,"level":2,"dmgBy":{"groundStomp":760,"whirlwind":460}},
+  "sorceress": {"time":40,"kills":97,"totalDamage":6033,"enemies":11,"hp":110,"level":4,"dmgBy":{"chainLightning":1723,"frozenOrb":2320,"emberWyrm":1990}},
+  "amazon": {"time":40,"kills":98,"totalDamage":6322,"enemies":8,"hp":104,"level":5,"dmgBy":{"piercer":1013,"arrowstorm":716,"multiShot":4593}}
+}
