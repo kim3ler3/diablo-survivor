@@ -228,7 +228,14 @@ section('B. 보스 대기열 & 패턴');
     const kinds = new Set(fired.map((f) => f.kind));
     const want = new Set(def.pattern.attacks.map((a) => a.kind));
     const effects = fired.every(evidence);
-    const tells = telegraphSeen.length === fired.length && telegraphSeen.every((t) => t.warn > 0 && t.after.tell && (t.kind === 'zone' || t.kind === 'slam' ? t.after.tg > t.before.tg : true));
+    // PHASE D — 전조와 발동을 순서대로 짝지어 검사한다.
+    //   (기존: telegraphSeen.length === fired.length) 측정 구간(26초)이 끝나는 순간 '전조 중인' 공격이 하나 남을 수 있어
+    //   길이 동등 비교는 컷오프 위상에 따라 흔들렸다. 이제 발동한 공격마다 그 직전 전조가 있었는지를 짝으로 확인하고,
+    //   미완료 전조는 최대 1개까지만 허용한다(2개 이상이면 전조만 쌓이고 발동이 없다는 뜻이므로 실패).
+    const tells = telegraphSeen.length - fired.length <= 1 && fired.every((f, i) => {
+      const t = telegraphSeen[i];
+      return !!t && t.kind === f.kind && t.warn > 0 && t.after.tell && (t.kind === 'zone' || t.kind === 'slam' ? t.after.tg > t.before.tg : true);
+    });
     const ok = [...want].every((k) => kinds.has(k)) && fired.length >= 2 && effects && tells;
     if (!ok) patFail++;
     patRows.push(`${def.id}:${[...kinds].join('+')}(${fired.length}회)${ok ? '' : '✗'}`);

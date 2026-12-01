@@ -1,5 +1,5 @@
 // 디아블로 서바이버 — 게임 코어 (상태 · 스폰 · 전투 · 픽업 · 레벨업)
-import { HEROES, WEAPONS, PASSIVES, PASSIVE_IDS, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, heroById, isHeroEnabled, isWeaponEnabled, MAX_WEAPONS, DEFAULT_HERO_ID } from './data.js';
+import { HEROES, WEAPONS, PASSIVES, PASSIVE_IDS, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, heroById, isHeroEnabled, isWeaponEnabled, MAX_WEAPONS, DEFAULT_HERO_ID, pickStageMob, stagePressure } from './data.js';
 import { Audio } from './audio.js';
 import { createWeapon, updateWeapon, weaponStats, resetWeaponRuntime } from './weapons.js';
 import { FX, WEAPON_FX } from './fx.js';
@@ -130,6 +130,8 @@ export class Game {
     this.xpTotal = 0;
     this.spawnTimer = 0.4;
     this.eliteTimer = 24;
+    // PHASE D — 스테이지별 압박 이벤트 진행 인덱스(한 판에 각 이벤트 1회)
+    this.eventIdx = 0;
     this.bossIndex = 0;
     this.bossWarn = 0;
     this.finalPhase = false;
@@ -620,19 +622,23 @@ export class Game {
       }
     }
 
+    // PHASE D — 스테이지별 압박 이벤트(긴장 곡선). 지정 시각에 그 스테이지 몹을 한꺼번에 내보낸다
+    this.updateStageEvents(t);
+
     // 일반 몹 — 화면이 넓어졌으니(줌아웃) 스폰 간격을 시야 면적에 연동해 밀도를 맞춘다
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       this.spawnTimer = this.mobSpawnInterval(t);
-      const batch = 1 + Math.floor(t / 40);
-      for (let i = 0; i < batch; i++) this.spawnMob();
+      const sp = (stage && stage.spawn) || {};
+      const batch = 1 + Math.floor(t / (sp.batchEvery || 40));
+      for (let i = 0; i < batch; i++) this.spawnBatch(sp);
     }
 
     // 엘리트 떼 — 난이도가 높을수록 더 자주 나온다
     this.eliteTimer -= dt;
     if (this.eliteTimer <= 0 && t > 20) {
       const D = this.difficulty || DIFFICULTIES[0];
-      this.eliteTimer = D.id === 'hard' ? 20 : D.id === 'normal' ? 23 : 26;
+      this.eliteTimer = D.eliteEvery || (D.id === 'hard' ? 20 : D.id === 'normal' ? 23 : 26);
       const n = 2 + Math.floor(t / 70);
       for (let i = 0; i < n; i++) this.spawnMob(stage.elite, { elite: true });
       this.toast('정예 출현', '강력한 적이 다가온다', '#ff9f5c');
@@ -642,14 +648,97 @@ export class Game {
     // 시간 종료 뒤에도 대기열이 남아 있으면 그 보스가 나올 때까지 최종 결전은 시작되지 않는다
   }
 
-  // 난이도별 일반 몹 스폰 간격 — 보통 1.25배, 어려움 1.5배 밀도
+  // 난이도별 일반 몹 스폰 간격 — 난이도 배율 × 스테이지 간격 배율 × 시간별 압박 곡선
   mobSpawnInterval(t = this.time) {
     const D = this.difficulty || DIFFICULTIES[0];
-    // 난이도 스폰 증가는 처음부터 전부 걸지 않고 45초에 걸쳐 올린다 — 초반 학살 방지(공정성)
-    const ramp = clamp(t / 45, 0, 1);
+    const st = (this.stage && this.stage.spawn) || {};
+    // 난이도 스폰 증가는 처음부터 전부 걸지 않고 rampSec(쉬움 60초·보통 45초·어려움 30초)에 걸쳐 올린다 — 초반 학살 방지
+    const rampSec = D.rampSec || 45;
+    const ramp = clamp(t / rampSec, 0, 1);
     const spawnMul = 1 + (D.spawnMul - 1) * ramp;
     const areaMul = clamp(((this.viewW || this.w) * (this.viewH || this.h)) / (390 * 844), 1, 3.5);
-    return Math.max(0.1, (0.8 - t * 0.0032) / Math.sqrt(areaMul) / spawnMul);
+    // 스테이지 고유의 밀도·긴장 곡선(숲은 느리게 시작해 후반에 몰아치고, 지옥은 꾸준히 빽빽하다)
+    const stageMul = st.interval || 1;
+    const pressure = stagePressure(this.stage, t);
+    return Math.max(0.1, (0.8 - t * 0.0032) / Math.sqrt(areaMul) / spawnMul * stageMul * pressure);
+  }
+
+  /** 스테이지 압박 이벤트 — 지정 시각을 지나면 한 번만 발동한다 */
+  updateStageEvents(t) {
+    const list = this.stage && this.stage.events;
+    if (!list || !list.length) return;
+    while (this.eventIdx < list.length && t >= list[this.eventIdx].at) {
+      const ev = list[this.eventIdx++];
+      this.fireStageEvent(ev);
+    }
+  }
+
+  /**
+   * 스테이지 이벤트 1회 — 새 몹을 만들지 않고 그 스테이지 몹만 내보낸다.
+   *  · surge : 화면 테두리에서 흘려보낸다(사방에서 몰려오는 느김)
+   *  · ring  : 플레이어 주위 원형으로 배치(포위)
+   *  · line  : 일정 방향의 횡대(사격선)
+   */
+  fireStageEvent(ev) {
+    if (!ev) return 0;
+    const p = this.player;
+    if (!p) return 0;
+    const count = Math.max(1, Math.round(ev.count || 4));
+    const R = clamp(((this.viewW || 390) + (this.viewH || 844)) * 0.36, 360, 560);
+    const baseA = Math.random() * TAU;
+    let spawned = 0;
+    for (let i = 0; i < count; i++) {
+      let x;
+      let y;
+      if (ev.kind === 'ring') {
+        const a = baseA + (i / count) * TAU + rand(-0.12, 0.12);
+        x = p.x + Math.cos(a) * R;
+        y = p.y + Math.sin(a) * R;
+      } else if (ev.kind === 'line') {
+        const a = baseA;
+        const off = (i - (count - 1) / 2) * 64;
+        x = p.x + Math.cos(a) * R + Math.cos(a + Math.PI / 2) * off;
+        y = p.y + Math.sin(a) * R + Math.sin(a + Math.PI / 2) * off;
+      } else {
+        const pos = this.spawnPosition(90);
+        x = pos.x;
+        y = pos.y;
+      }
+      if (this.spawnMob(ev.mob, { x: clamp(x, 40, WORLD.w - 40), y: clamp(y, 40, WORLD.h - 40), event: true })) spawned++;
+    }
+    if (ev.toast) {
+      this.toast(ev.toast, ev.sub || '', '#ff9f5c');
+      Audio.play('warn');
+    }
+    return spawned;
+  }
+
+  /**
+   * 한 번의 스폰 묶음 — 일정 확률로 '무리(팩)'가 나온다.
+   *  · 같은 몹을 서로 가까운 위치에 여러 마리 배치해, 떼로 밀려오는 느낌을 판정(밀집 격자)과 같은 데이터로 만든다
+   *  · 몹 수 상한(240)에 걸리면 남은 마리는 조용히 버린다
+   */
+  spawnBatch(sp = {}) {
+    // 초반(25초 전)에는 무리 스폰을 쓰지 않는다 — 시작 직후 3~5마리가 한꺼번에 붙는 경험을 막고, 25~65초에 걸쳐 확률을 올린다
+    const packRamp = clamp((this.time - 25) / 40, 0, 1);
+    const chance = (sp.packChance === undefined ? 0 : sp.packChance) * packRamp;
+    if (chance <= 0 || Math.random() >= chance) {
+      this.spawnMob();
+      return 1;
+    }
+    const id = pickStageMob(this.stage, Math.random);
+    const def = MOBS[id] || MOBS.fallen;
+    const lo = Math.max(1, def.packMin || 2);
+    const hi = Math.max(lo, def.packMax || lo);
+    const n = lo + Math.floor(Math.random() * (hi - lo + 1));
+    const pos = this.spawnPosition(80);
+    let made = 0;
+    for (let i = 0; i < n; i++) {
+      const x = clamp(pos.x + rand(-36, 36), 40, WORLD.w - 40);
+      const y = clamp(pos.y + rand(-36, 36), 40, WORLD.h - 40);
+      if (this.spawnMob(id, { x, y })) made++;
+    }
+    return made;
   }
 
   // 줌아웃한 만큼 더 먼 곳에서 스폰한다 — 화면 사각형 테두리 바깥에서 등장해
@@ -688,17 +777,27 @@ export class Game {
   }
 
   spawnMob(typeId, opts = {}) {
-    if (this.enemies.length > 240) return null;
-    const def = MOBS[typeId] || MOBS.fallen;
+    // 적 수 상한 — 일반 스폰은 240, 스테이지 이벤트는 잠깐 270까지 허용한다.
+    // (후반에는 화면이 이미 상한에 가까워, 상한을 그대로 두면 이벤트가 아무것도 못 내보낸다)
+    const cap = opts.event ? 270 : 240;
+    if (this.enemies.length > cap) return null;
+    // PHASE D — 종류 미지정이면 스테이지 가중치로 고른다(이전에는 항상 fallen 이었다)
+    const id = typeId === undefined ? pickStageMob(this.stage, Math.random) : typeId;
+    const def = MOBS[id] || MOBS.fallen;
     const D = this.difficulty || DIFFICULTIES[0];
     const pos = opts.x !== undefined ? { x: opts.x, y: opts.y } : this.spawnPosition(opts.elite ? 120 : 70);
     // 후반 압박 — 60초까지는 기존과 같고, 120초 이후부터 무리의 체력·공격력이 가파르게 오른다
     const late = Math.min(1, Math.max(0, (this.time - 60) / 120));
     const tMul = (1 + this.time / 95) * (1 + late * late * 1.5);
-    // 난이도 배율도 초반에는 단계적으로 — 체력 45초, 공격력 30초에 걸쳐 최대치
-    const rampS = clamp(this.time / 45, 0, 1);
+    // 난이도 배율도 초반에는 단계적으로 — 체력은 rampSec(쉬움 60·보통 45·어려움 30초), 공격력은 30초에 걸쳐 최대치
+    const rampS = clamp(this.time / (D.rampSec || 45), 0, 1);
     const rampD = clamp(this.time / 30, 0, 1);
     const elite = !!opts.elite;
+    const charge = def.charge || null;
+    const shot = def.shot || null;
+    // 스테이지 몹 풀 보정 — 구성이 달라도 기준선 체력·공격력에서 시작하게 한다(보스에는 적용하지 않는다)
+    const stageHp = (this.stage && this.stage.mobHpMul) || 1;
+    const stageDmg = (this.stage && this.stage.mobDmgMul) || 1;
     const e = {
       id: ENTITY_ID++,
       typeId: def.id,
@@ -707,9 +806,9 @@ export class Game {
       y: pos.y,
       r: (def.size / 2) * (elite ? 1.55 : 1) * 0.72,
       size: def.size * (elite ? 1.55 : 1),
-      hp: def.hp * tMul * (elite ? 5.5 : 1) * (1 + (D.hpMul - 1) * rampS),
+      hp: def.hp * stageHp * tMul * (elite ? 5.5 : 1) * (1 + (D.hpMul - 1) * rampS),
       speed: def.speed * (elite ? 0.92 : 1) * rand(0.92, 1.06) * D.speedMul,
-      dmg: def.dmg * (elite ? 1.5 : 1) * (1 + this.time / 320 + late * late * 0.5) * (1 + (D.dmgMul - 1) * rampD),
+      dmg: def.dmg * stageDmg * (elite ? 1.5 : 1) * (1 + this.time / 320 + late * late * 0.5) * (1 + (D.dmgMul - 1) * rampD),
       xp: def.xp * (elite ? 8 : 1),
       gold: def.gold * (elite ? 8 : 1) * D.goldMul,
       elite,
@@ -725,6 +824,13 @@ export class Game {
       bob: Math.random() * TAU,
       spawnT: 0.35,
       dead: false,
+      // PHASE D — 몹 특성 상태(특성이 없으면 모두 0/null 로 남아 기존 동작과 같다)
+      dash: null,
+      dashT: 0,
+      chargeCd: charge ? rand(1.2, charge.cd) : 0,
+      chargeWind: 0,
+      shotCd: shot ? rand(0.5, shot.cd) : 0,
+      knockResist: def.knockResist || 0,
     };
     e.maxHp = e.hp;
     this.enemies.push(e);
@@ -813,8 +919,8 @@ export class Game {
       y: pos.y,
       r: def.size * 0.34,
       size: def.size,
-      hp: def.hp * hpMul * D.hpMul * 1.35,
-      maxHp: def.hp * hpMul * D.hpMul * 1.35,
+      hp: def.hp * hpMul * D.hpMul * 1.35 * ((this.stage && this.stage.bossHpMul) || 1) * (D.bossHpMul || 1),
+      maxHp: def.hp * hpMul * D.hpMul * 1.35 * ((this.stage && this.stage.bossHpMul) || 1) * (D.bossHpMul || 1),
       speed: def.speed * D.speedMul,
       dmg: def.dmg * D.dmgMul,
       xp: def.xp,
@@ -911,13 +1017,60 @@ export class Game {
       const dy = p.y - e.y;
       const d = Math.hypot(dx, dy) || 1;
       const sp = e.speed * (1 - e.slow) * (e.moveMul === undefined ? 1 : e.moveMul);
+      // PHASE D — 몹 특성별 이동(보스는 기존 추격·돌진 로직 그대로)
+      const trait = e.boss ? null : e.def.trait;
       if (e.dash) {
-        // 보스 돌진 — 진행 방향으로 고속 이동(전조에서 정한 직선)
+        // 돌진 — 보스·몹 공용. 진행 방향으로 고속 이동하고 dashT 가 끝나면 해제
         e.x += e.dash.vx * dt;
         e.y += e.dash.vy * dt;
+        if (e.dashT > 0) {
+          e.dashT -= dt;
+          if (e.dashT <= 0) e.dash = null;
+        }
+      } else if (trait === 'charger' && e.chargeWind > 0) {
+        // 전조 — 제자리에서 몸을 낮춘다(플레이어가 보고 피할 수 있게)
+        e.chargeWind -= dt;
+        if (e.chargeWind <= 0) {
+          const cfg = e.def.charge || {};
+          const a = Math.atan2(dy, dx);
+          const runSpeed = e.speed * (1 - e.slow) * (cfg.mul || 2.8);
+          e.dash = { vx: Math.cos(a) * runSpeed, vy: Math.sin(a) * runSpeed };
+          e.dashT = cfg.dur || 0.3;
+        }
+      } else if (trait === 'shooter') {
+        // 거리 유지 — 가까우면 물러나고, 멀면 다가오며, 사거리 안이면 살짝 횡이동
+        const keep = (e.def.shot && e.def.shot.keep) || 210;
+        if (d < keep - e.r) {
+          e.x -= (dx / d) * sp * dt;
+          e.y -= (dy / d) * sp * dt;
+        } else if (d > keep + 80 && sp > 1) {
+          e.x += (dx / d) * sp * dt;
+          e.y += (dy / d) * sp * dt;
+        } else if (sp > 1) {
+          const side = e.id % 2 ? 1 : -1;
+          e.x += (-dy / d) * sp * 0.5 * dt * side;
+          e.y += (dx / d) * sp * 0.5 * dt * side;
+        }
       } else if (d > e.r + p.r - 4 && sp > 1) {
         e.x += (dx / d) * sp * dt;
         e.y += (dy / d) * sp * dt;
+      }
+      // 특성 타이머 — 돌진 준비와 원거리 사격(스턴 중에는 위에서 continue 되므로 여기 도달하지 않는다)
+      if (trait === 'charger' && !e.dash && e.chargeWind <= 0) {
+        const cfg = e.def.charge || {};
+        e.chargeCd -= dt;
+        if (e.chargeCd <= 0 && d < (cfg.range || 320) && d > 60) {
+          e.chargeWind = cfg.wind || 0.32;
+          e.chargeCd = (cfg.cd || 4.5) * rand(0.85, 1.25);
+        }
+      }
+      if (trait === 'shooter') {
+        const cfg = e.def.shot || {};
+        e.shotCd -= dt;
+        if (e.shotCd <= 0 && d < (cfg.range || 340)) {
+          e.shotCd = (cfg.cd || 3) * rand(0.85, 1.2);
+          this.fireMobShot(e, cfg);
+        }
       }
       e.x += e.knockX * dt;
       e.y += e.knockY * dt;
@@ -1020,7 +1173,9 @@ export class Game {
       b.vulnMul = BOSS_RECOVER_VULN;
       if (b.aiT <= 0) {
         b.ai = 'chase';
-        b.aiT = (pat.gap || 2.5) * rand(0.85, 1.15);
+        // PHASE D — 스테이지·난이도별 보스 공세 간격(지옥은 빠르게, 쉬움은 여유 있게)
+        const gapMul = ((this.stage && this.stage.bossGapMul) || 1) * ((this.difficulty && this.difficulty.bossGapMul) || 1);
+        b.aiT = (pat.gap || 2.5) * rand(0.85, 1.15) * gapMul;
         b.cur = null;
         b.tell = null;
         b.vulnMul = 1;
@@ -1218,6 +1373,45 @@ export class Game {
   }
 
   // ---------- 적 탄환 / 보스 확산 파동 ----------
+  /**
+   * PHASE D — 원거리 몹의 사격. 보스 탄환과 같은 배열·판정을 쓰고, 피해 종류만 mobProjectile 로 구분한다.
+   * 각도는 시전 순간의 플레이어 방향을 기준으로 하고, count·spread 로 부채꼴을 만든다.
+   */
+  fireMobShot(e, cfg = {}) {
+    const p = this.player;
+    if (!p || !e || e.dead) return 0;
+    // 탄막 예산 — 화면에 사격수가 많아도 초당 사격 횟자를 제한한다(보이는 것과 맞는 양으로).
+    //   0.5초 창에 2회까지. 상한을 넘은 사격은 그냥 버리고(쿨다운은 이미 소모·초기화됨) 다음 기회를 노린다.
+    if (!(this.time - (this.mobShotWinAt || -9) < 0.5)) {
+      this.mobShotWinAt = this.time;
+      this.mobShotWin = 0;
+    }
+    if ((this.mobShotWin || 0) >= 2) return 0;
+    this.mobShotWin = (this.mobShotWin || 0) + 1;
+    const n = Math.max(1, Math.round(cfg.count || 1));
+    const base = Math.atan2(p.y - e.y, p.x - e.x);
+    const dmg = e.dmg * (cfg.mul === undefined ? 0.6 : cfg.mul);
+    for (let i = 0; i < n; i++) {
+      const a = base + (i - (n - 1) / 2) * (cfg.spread || 0);
+      this.fireEnemyBullet({
+        x: e.x,
+        y: e.y - e.size * 0.22,
+        angle: a,
+        speed: cfg.speed || 300,
+        dmg,
+        r: cfg.boltR || 8,
+        color: cfg.color || '#e6dfc6',
+        ownerId: e.id,
+        mob: true,
+        srcId: e.typeId,
+        slow: cfg.slow || 0,
+        slowDur: cfg.slowDur || 0,
+        life: 2.4,
+      });
+    }
+    this.effects.push({ type: 'spark', x: e.x, y: e.y - e.size * 0.25, t: 0, life: 0.18, color: cfg.color || '#e6dfc6', n: 3, tx: e.x, ty: e.y });
+    return n;
+  }
   fireEnemyBullet(spec) {
     if (this.eBullets.length > 260) return null;
     const b = {
@@ -1252,6 +1446,11 @@ export class Game {
       }
       if (!gone && p && dist2(b.x, b.y, p.x, p.y) < (b.r + p.r) * (b.r + p.r)) {
         this.hurtPlayer(b.dmg, b);
+        if (b.slow) {
+          // 몹 독탄의 둔화 — 보스 냉기 파동과 같은 필드를 쓴다
+          p.slowMul = Math.max(p.slowMul || 0, b.slow);
+          p.slowAuraT = Math.max(p.slowAuraT || 0, b.slowDur || 1.2);
+        }
         gone = true;
       }
       if (gone) {
@@ -1563,8 +1762,10 @@ export class Game {
       // v2.8.4 버그 수정 — 넉백은 '맞은 방향(dir)' 또는 '플레이어 반대 방향'으로 밀어야 한다.
       // 이전에는 e.angle(적→플레이어)을 그대로 써서 넉백이 적을 플레이어 쪽으로 끌어당겼고,
       // X축 성분만 더해서 세로 방향의 적은 전혀 밀리지 않았다.
-      e.knockX += Math.cos(dir) * opts.knock;
-      e.knockY += Math.sin(dir) * opts.knock;
+      // PHASE D — brute(좀비·카우)는 knockResist 만큼 넉백이 줄어든다(단단한 몹의 정체성)
+      const kn = opts.knock * (1 - (e.knockResist || 0));
+      e.knockX += Math.cos(dir) * kn;
+      e.knockY += Math.sin(dir) * kn;
     }
     const color = crit ? '#ffe36b' : opts.color || '#fff1d6';
     this.spawnDamageText(e, final, opts, crit, color);
@@ -1712,9 +1913,12 @@ export class Game {
     if (this.corpses.length > 70) this.corpses.shift();
 
     // 보석
+    // PHASE D — 난이도 경험치 배율(쉬움 1.25 / 보통 1.0 / 어려움 0.9). 정예는 기존처럼 보석당 3XP 고정.
+    const xpMul = (this.difficulty && this.difficulty.xpMul) || 1;
+    const xpPer = e.elite ? 3 : Math.max(0.25, Math.round(e.xp * xpMul * 100) / 100);
     const gems = e.elite ? 5 : e.typeId === 'cowChampion' ? 2 : 1;
     for (let i = 0; i < gems; i++) {
-      this.dropGem(e.x + rand(-14, 14), e.y + rand(-14, 14), e.elite ? 3 : e.xp);
+      this.dropGem(e.x + rand(-14, 14), e.y + rand(-14, 14), xpPer);
     }
     if (Math.random() < 0.055) this.spawnPickup('meat', e.x, e.y);
     if (Math.random() < 0.012) this.spawnPickup('magnet', e.x, e.y);
@@ -1731,17 +1935,19 @@ export class Game {
     p.hp -= taken;
     {
       const kind = from
-        ? from.boss
-          ? 'bossContact'
-          : from.def
-            ? (from.elite ? 'eliteContact' : 'mobContact')
-            : from.ownerId !== undefined
-              ? 'bossProjectile'
-              : from.dps !== undefined
-                ? 'bossHazard'
-                : 'bossZone'
+        ? from.mob
+          ? 'mobProjectile'
+          : from.boss
+            ? 'bossContact'
+            : from.def
+              ? (from.elite ? 'eliteContact' : 'mobContact')
+              : from.ownerId !== undefined
+                ? 'bossProjectile'
+                : from.dps !== undefined
+                  ? 'bossHazard'
+                  : 'bossZone'
         : 'other';
-      const id = from && from.def ? from.def.id : from && from.bossId ? from.bossId : null;
+      const id = from && from.def ? from.def.id : from && from.srcId ? from.srcId : from && from.bossId ? from.bossId : null;
       this.hurtBy[kind] = (this.hurtBy[kind] || 0) + 1;
       this.hurtEvents++;
       this.lastHurt = { kind, id, at: +this.time.toFixed(2), dmg: +taken.toFixed(1) };

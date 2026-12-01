@@ -3,7 +3,7 @@
   "private": true,
   "version": "2.9.0",
   "type": "module",
-  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (2.9.0 + PROJECT 2 PHASE B/C — 영구 성장 곡선 · 보상 구조 · 도전과제 · 무기 도감, 로컬 전용)",
+  "description": "디아블로 서바이버 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (2.9.0 + PROJECT 2 PHASE B/C/D — 영구 성장 곡선 · 보상 구조 · 도전과제 · 무기 도감 · 스테이지 차별화, 로컬 전용)",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5241",
     "build": "vite build",
@@ -36,7 +36,8 @@
     "measure:weapons": "node scripts/measure-weapons-v285.mjs",
     "verify:project2:b": "node scripts/verify-project2-phase-b.mjs",
     "verify:project2:c": "node scripts/verify-project2-phase-c.mjs",
-    "verify:project2:ui": "node scripts/verify-project2-ui.mjs"
+    "verify:project2:ui": "node scripts/verify-project2-ui.mjs",
+    "verify:project2:d": "node scripts/verify-project2-phase-d.mjs"
   },
   "devDependencies": {
     "vite": "^7.1.3"

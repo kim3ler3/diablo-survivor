@@ -834,18 +834,27 @@ export const MAX_WEAPONS = 3;
 export const MAX_PASSIVES = PASSIVE_IDS.length; // 6 (패시브 종류 수 = 슬롯 상한)
 
 // ---------- 몬스터 ----------
+// PHASE D — 몹 특성(trait). 새 몬스터를 만들지 않고 기존 10종에 '움직임·공격 방식'만 부여한다.
+//   pack    무리로 몰려온다(스테이지 스폰에서 팩 단위로 등장)
+//   charger 전조 후 돌진(정지 → 직선 고속 이동 → 재정비)
+//   shooter 거리를 유지하며 원거리 탄을 쏜다(기존 적 탄환 시스템 재사용)
+//   brute   느리고 단단하며 넉백을 덜 받는다
+// 수치는 모두 '그 몹의 기본값에 대한 배율/초'이며 난이도·시간 배율은 기존 경로에서 그대로 곱해진다.
 export const MOBS = {
-  fallen: { id: 'fallen', name: '폴른', img: 'assets/mob-fallen.png', hp: 15, speed: 66, dmg: 6, xp: 1, size: 44, gold: 1 },
-  goatman: { id: 'goatman', name: '고트맨', img: 'assets/mob-goatman.png', hp: 23, speed: 74, dmg: 7, xp: 1, size: 48, gold: 1 },
-  skeleton: { id: 'skeleton', name: '해골', img: 'assets/mob-skeleton.png', hp: 19, speed: 58, dmg: 6, xp: 1, size: 46, gold: 1 },
-  zombie: { id: 'zombie', name: '좀비', img: 'assets/mob-zombie.png', hp: 40, speed: 44, dmg: 9, xp: 2, size: 52, gold: 2 },
-  flayer: { id: 'flayer', name: '플레이어', img: 'assets/mob-flayer.png', hp: 26, speed: 88, dmg: 8, xp: 1, size: 44, gold: 1 },
-  venomlord: { id: 'venomlord', name: '독군주', img: 'assets/mob-venomlord.png', hp: 52, speed: 50, dmg: 11, xp: 2, size: 56, gold: 2 },
-  deathlord: { id: 'deathlord', name: '죽음군주', img: 'assets/mob-deathlord.png', hp: 72, speed: 56, dmg: 13, xp: 3, size: 60, gold: 3 },
-  scarab: { id: 'scarab', name: '스카라브', img: 'assets/mob-scarab.png', hp: 22, speed: 96, dmg: 6, xp: 1, size: 38, gold: 1 },
-  cow: { id: 'cow', name: '카우', img: 'assets/mob-cow.png', hp: 44, speed: 62, dmg: 9, xp: 2, size: 52, gold: 2 },
-  cowChampion: { id: 'cowChampion', name: '카우 투사', img: 'assets/mob-cow-champion.png', hp: 108, speed: 54, dmg: 15, xp: 4, size: 66, gold: 4 },
+  fallen: { id: 'fallen', name: '폴른', img: 'assets/mob-fallen.png', hp: 15, speed: 66, dmg: 6, xp: 1, size: 44, gold: 1, trait: 'pack', packMin: 2, packMax: 4 },
+  goatman: { id: 'goatman', name: '고트맨', img: 'assets/mob-goatman.png', hp: 23, speed: 74, dmg: 7, xp: 1, size: 48, gold: 1, trait: 'charger', charge: { cd: 4.6, range: 320, wind: 0.34, dur: 0.3, mul: 3.0 } },
+  skeleton: { id: 'skeleton', name: '해골', img: 'assets/mob-skeleton.png', hp: 19, speed: 58, dmg: 6, xp: 1, size: 46, gold: 1, trait: 'shooter', shot: { cd: 3.8, range: 340, keep: 205, speed: 280, mul: 0.3, count: 1, spread: 0, color: '#e6dfc6', boltR: 7 } },
+  zombie: { id: 'zombie', name: '좀비', img: 'assets/mob-zombie.png', hp: 40, speed: 44, dmg: 9, xp: 2, size: 52, gold: 2, trait: 'brute', knockResist: 0.5 },
+  flayer: { id: 'flayer', name: '플레이어', img: 'assets/mob-flayer.png', hp: 26, speed: 88, dmg: 8, xp: 1, size: 44, gold: 1, trait: 'charger', charge: { cd: 2.8, range: 250, wind: 0.22, dur: 0.22, mul: 3.4 } },
+  venomlord: { id: 'venomlord', name: '독군주', img: 'assets/mob-venomlord.png', hp: 52, speed: 50, dmg: 11, xp: 2, size: 56, gold: 2, trait: 'shooter', shot: { cd: 4.4, range: 380, keep: 235, speed: 230, mul: 0.22, count: 2, spread: 0.22, color: '#8de08a', boltR: 8, slow: 0.3, slowDur: 1.2 } },
+  deathlord: { id: 'deathlord', name: '죽음군주', img: 'assets/mob-deathlord.png', hp: 72, speed: 56, dmg: 13, xp: 3, size: 60, gold: 3, trait: 'shooter', shot: { cd: 4.8, range: 430, keep: 270, speed: 230, mul: 0.2, count: 2, spread: 0.34, color: '#b98cff', boltR: 9, slow: 0.22, slowDur: 1.0 } },
+  scarab: { id: 'scarab', name: '스카라브', img: 'assets/mob-scarab.png', hp: 22, speed: 96, dmg: 6, xp: 1, size: 38, gold: 1, trait: 'pack', packMin: 3, packMax: 5 },
+  cow: { id: 'cow', name: '카우', img: 'assets/mob-cow.png', hp: 44, speed: 62, dmg: 9, xp: 2, size: 52, gold: 2, trait: 'brute', knockResist: 0.35 },
+  cowChampion: { id: 'cowChampion', name: '카우 투사', img: 'assets/mob-cow-champion.png', hp: 108, speed: 54, dmg: 15, xp: 4, size: 66, gold: 4, trait: 'charger', charge: { cd: 5.2, range: 380, wind: 0.46, dur: 0.34, mul: 2.7 } },
 };
+
+/** 몹 정의에서 특성 설정을 안전하게 꺼낸다(특성이 없으면 null) */
+export const mobTrait = (def) => (def && def.trait ? def.trait : null);
 
 // ---------- 보스 ----------
 // hp · speed · dmg · size · xp · gold 는 v2.4 밸런스 그대로 유지한다.
@@ -929,19 +938,46 @@ export const BOSSES = {
 };
 
 // ---------- 스테이지 ----------
+// PHASE D — 스테이지 3종의 '플레이 감각'을 데이터로 구분한다(새 스테이지·새 몹 없음).
+//   weights  일반 몹 등장 비율(합 100). 이전에는 이 목록이 실제 스폰에 쓰이지 않아 3스테이지 모두 폴른만 나왔다.
+//   spawn    { interval: 기본 간격 배율(클수록 느림), batchEvery: 초당 한 마리씩 늘어나는 묶음 주기,
+//              packChance/packMul: 무리(팩) 스폰 확률, pressure: [초, 배율] 키프레임 — 1보다 작으면 더 자주 나온다 }
+//   events   스테이지별 압박 순간(긴장 곡선). at(초)에 몹을 한꺼번에 내보낸다 — 새 몹이 아니라 그 스테이지 몹만 쓴다.
+//   bossHpMul/bossGapMul  보스 체력·공격 간격 배율(스테이지 특색: 지옥은 빠른 공세, 카우는 묵직한 체력)
+//   mood     전투 분위기 문구(HUD·선택 화면 설명용, 판정에는 영향 없음)
 export const STAGES = [
   {
     id: 'forest',
     name: '어둠의 숲',
     sub: 'THE DARK WOOD',
-    desc: '뒤틀린 고목과 안개가 깔린 숲. 폴른과 고트맨이 사방에서 몰려온다.',
+    desc: '뒤틀린 고목과 안개가 깔린 숲. 폴른 무리가 떼로 몰려오고, 해골 궁수가 뒤에서 쏜다.',
     duration: 180,
     floor: 'forest',
     art: 'assets/boss-andariel.png',
     tint: '#1b2a1c',
     fog: 'rgba(22,38,24,0.55)',
     mobs: ['fallen', 'goatman', 'skeleton', 'zombie'],
+    weights: { fallen: 44, goatman: 24, skeleton: 20, zombie: 12 },
     elite: 'goatman',
+    spawn: {
+      interval: 1.2,
+      batchEvery: 46,
+      packChance: 0.3,
+      pressure: [[0, 1.18], [45, 1.06], [90, 0.98], [135, 0.9], [180, 0.82]],
+    },
+    events: [
+      { at: 48, kind: 'surge', mob: 'fallen', count: 12, toast: '숲의 습격', sub: '폴른 무리가 사방에서 몰려온다' },
+      { at: 96, kind: 'line', mob: 'skeleton', count: 8, toast: '뼈의 사격선', sub: '해골 궁수가 일제히 시위를 당긴다' },
+      { at: 148, kind: 'surge', mob: 'goatman', count: 7, toast: '고트맨의 돌격', sub: '뿔 달린 무리가 달려든다' },
+    ],
+    bossHpMul: 1.0,
+    bossGapMul: 1.0,
+    // 스테이지 몹 풀의 기본 체력·공격력 보정(평균 체력: 숲 20.7 / 지옥 33.7 / 카우 41.0)
+    //  · 몹 구성만 바꾸면 스테이지 난이도가 2배씩 뛰므로, 풀의 평균을 기준선에 맞춘다.
+    //  · 카우는 의도적으로 조금 더 두껍게(×0.68 ≈ 27.9) 남겨 "묵직함"을 유지한다.
+    mobHpMul: 1.0,
+    mobDmgMul: 1.0,
+    mood: '안개와 고목 · 느린 시작과 후반의 무리 파도',
     bosses: ['andariel', 'duriel', 'diablo'],
     bossAt: [60, 120, 180],
     final: 'diablo',
@@ -950,15 +986,32 @@ export const STAGES = [
     id: 'hell',
     name: '지옥 성채',
     sub: 'THE HELLFORGE',
-    desc: '용암이 흐르는 성채. 플레이어와 독군주, 죽음군주가 기다린다.',
+    desc: '용암이 흐르는 성채. 플레이어가 파고들고 독군주·죽음군주가 탄을 뿌린다 — 사방에서 날아오는 것을 피해야 한다.',
     duration: 180,
     floor: 'hell',
     art: 'assets/boss-mephisto.png',
     tint: '#2b1712',
     fog: 'rgba(46,16,10,0.55)',
     mobs: ['flayer', 'venomlord', 'deathlord', 'skeleton'],
+    weights: { flayer: 58, venomlord: 15, deathlord: 8, skeleton: 19 },
     elite: 'deathlord',
-    bosses: ['mephisto', 'andariel', 'diablo'],
+    spawn: {
+      interval: 1.06,
+      batchEvery: 34,
+      packChance: 0.14,
+      pressure: [[0, 1.0], [45, 0.94], [90, 0.9], [135, 0.87], [180, 0.85]],
+    },
+    events: [
+      { at: 40, kind: 'surge', mob: 'flayer', count: 10, toast: '플레이어의 습격', sub: '칼날이 사방에서 튀어나온다' },
+      { at: 88, kind: 'ring', mob: 'venomlord', count: 5, toast: '독군주의 포위', sub: '초록 탄이 사방을 봉쇄한다' },
+      { at: 132, kind: 'line', mob: 'deathlord', count: 5, toast: '죽음군주의 행렬', sub: '죽음이 일렬로 다가온다' },
+    ],
+    bossHpMul: 1.05,
+    bossGapMul: 0.92,
+    mobHpMul: 0.74,
+    mobDmgMul: 0.92,
+    mood: '용암과 열기 · 원거리 탄막과 빠른 보스 공세',
+    bosses: ['mephisto', 'baal', 'diablo'],
     bossAt: [60, 120, 180],
     final: 'diablo',
   },
@@ -966,58 +1019,131 @@ export const STAGES = [
     id: 'cow',
     name: '카우 목초지',
     sub: 'MOO MOO FARM',
-    desc: '초록 목초지에 피가 뿌려진 카우의 땅. 카우 떼가 미친 듯이 달려든다.',
+    desc: '초록 목초지에 피가 뿌려진 카우의 땅. 묵직한 카우 떼와 스카라브 소용돌이가 앞을 막는다.',
     duration: 180,
     floor: 'cow',
     art: 'assets/boss-cow-king.png',
     tint: '#26301a',
     fog: 'rgba(30,44,20,0.5)',
     mobs: ['cow', 'cowChampion', 'goatman', 'scarab'],
+    weights: { cow: 44, cowChampion: 8, goatman: 20, scarab: 28 },
     elite: 'cowChampion',
-    bosses: ['baal', 'andariel', 'cowKing'],
+    spawn: {
+      interval: 1.14,
+      batchEvery: 40,
+      packChance: 0.26,
+      pressure: [[0, 1.08], [40, 1.0], [85, 0.93], [130, 0.89], [180, 0.84]],
+    },
+    events: [
+      { at: 36, kind: 'surge', mob: 'cow', count: 9, toast: '카우 떼의 질주', sub: '목초지가 발굽 소리로 가득하다' },
+      { at: 84, kind: 'ring', mob: 'scarab', count: 10, toast: '스카라브 소용돌이', sub: '딱정벌레가 소용돌이를 그린다' },
+      { at: 136, kind: 'surge', mob: 'cowChampion', count: 4, toast: '카우 투사의 돌격', sub: '거구가 몸을 낮추고 달려든다' },
+    ],
+    bossHpMul: 1.12,
+    bossGapMul: 1.04,
+    mobHpMul: 0.68,
+    mobDmgMul: 0.95,
+    mood: '피 묻은 목초지 · 묵직한 무리와 돌진',
+    bosses: ['duriel', 'andariel', 'cowKing'],
     bossAt: [60, 120, 180],
     final: 'cowKing',
   },
 ];
 
+/** 스테이지의 시간별 스폰 압박 배율(키프레임 사이 선형 보간) */
+export function stagePressure(stage, t) {
+  const k = stage && stage.spawn && stage.spawn.pressure;
+  if (!k || !k.length) return 1;
+  if (t <= k[0][0]) return k[0][1];
+  for (let i = 1; i < k.length; i++) {
+    if (t <= k[i][0]) {
+      const [t0, v0] = k[i - 1];
+      const [t1, v1] = k[i];
+      const u = t1 === t0 ? 0 : (t - t0) / (t1 - t0);
+      return v0 + (v1 - v0) * u;
+    }
+  }
+  return k[k.length - 1][1];
+}
+
+/** 가중치로 일반 몹을 고른다(스테이지 몹 풀 안에서만) */
+export function pickStageMob(stage, rng = Math.random) {
+  const mobs = (stage && stage.mobs) || [];
+  if (!mobs.length) return 'fallen';
+  const w = (stage && stage.weights) || {};
+  let total = 0;
+  for (const id of mobs) total += w[id] > 0 ? w[id] : 0;
+  if (total <= 0) return mobs[Math.floor(rng() * mobs.length)] || 'fallen';
+  let r = rng() * total;
+  for (const id of mobs) {
+    const v = w[id] > 0 ? w[id] : 0;
+    if (v <= 0) continue;
+    r -= v;
+    if (r <= 0) return id;
+  }
+  return mobs[mobs.length - 1];
+}
+
 // ---------- 난이도 ----------
 // 배율은 모두 "쉬움 = 현재 밸런스 1.0" 기준. 스폰 밀도는 스폰 간격을 spawnMul 로 나눈다.
+// PHASE D — 세 난이도의 '성격'을 배율 외의 축으로도 구분한다.
+//   쉬움: 적 hp·공격력은 기준값 그대로(가장 부드러움). 경험치 xpMul 1.25 · 보스 체력 0.8 · 보스 공세 느림 — 성장과 초월을 경험하는 난이도
+//   보통: 체력·공격력·밀도가 함께 오르는 기준선. 무기 조합과 이동 전략이 의미를 갖는 난이도
+//   어려움: 밀도·이속·보스 체력이 모두 높고 경험치가 적다(xpMul 0.9) — 직업 장점과 빌드 완성도가 필요한 난이도
+//   rampSec: 난이도 배율이 최대가 되기까지 걸리는 시간(쉬움은 완만하게, 어려움은 빠르게 조여 온다)
+//   eliteEvery: 정예 무리 등장 주기(초) — 쉬움은 드물게, 어려움은 자주
+//   bossHpMul/bossGapMul: 보스 체력 / 보스 공격 후 다음 공격까지의 간격 배율
 export const DIFFICULTIES = [
   {
     id: 'easy',
     name: '쉬움',
-    sub: '지옥의 문턱',
-    desc: '지금까지의 밸런스 그대로. 처음 떠나는 자에게.',
+    sub: '성장의 문턱',
+    desc: '적은 기준값 그대로, 경험치는 1.25배. 보스도 약해 초월(무기 Lv.5 + 패시브)까지 무난히 도달한다.',
     color: '#7ad48c',
     hpMul: 1.0,
     dmgMul: 1.0,
     spawnMul: 1.0,
     speedMul: 1.0,
     goldMul: 1.0,
+    xpMul: 1.25,
+    bossHpMul: 0.85,
+    bossGapMul: 1.1,
+    eliteEvery: 28,
+    rampSec: 60,
   },
   {
     id: 'normal',
     name: '보통',
     sub: '핏빛 행군',
-    desc: '적이 더 단단하고 자주 몰려온다 — 금화도 그만큼 더 준다.',
+    desc: '적이 더 단단하고 자주 몰려온다. 무기 조합과 이동으로 버티는 기본 난이도 — 금화도 그만큼 더 준다.',
     color: '#e8b45a',
     hpMul: 1.95,
     dmgMul: 1.65,
     spawnMul: 1.42,
     speedMul: 1.07,
     goldMul: 1.2,
+    xpMul: 1.0,
+    bossHpMul: 1.15,
+    bossGapMul: 0.96,
+    eliteEvery: 23,
+    rampSec: 45,
   },
   {
     id: 'hard',
     name: '어려움',
     sub: '지옥의 심장',
-    desc: '두 배 넘게 단단하고 사나운 무리. 살아남는 자에게 금화 1.5배.',
+    desc: '두 배 넘게 단단하고 사나운 무리, 빨라진 보스 공세. 경험치는 0.9배 — 빌드를 끝까지 완성해야 산다.',
     color: '#ff6b5c',
     hpMul: 3.2,
     dmgMul: 2.35,
     spawnMul: 1.78,
     speedMul: 1.23,
     goldMul: 1.5,
+    xpMul: 0.9,
+    bossHpMul: 1.2,
+    bossGapMul: 0.85,
+    eliteEvery: 18,
+    rampSec: 45,
   },
 ];
 

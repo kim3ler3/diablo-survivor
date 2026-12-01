@@ -553,6 +553,7 @@ function renderStages() {
       <div class="stage-body">
         <div class="stage-name">${s.name}<span>${s.sub}</span></div>
         <p class="stage-desc">${s.desc}</p>
+        ${s.mood ? `<div class="stage-mood">${s.mood}</div>` : ''}
         <div class="stage-bosses">
           ${s.bosses
             .map(

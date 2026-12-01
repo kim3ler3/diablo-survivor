@@ -692,6 +692,16 @@ body[data-lowhp='1'] .fx-lowhp {
   line-height: 1.45;
   color: #bda98c;
 }
+/* PHASE D — 스테이지별 전투 분위기 한 줄(판정과 무관한 안내) */
+.stage-mood {
+  margin: -2px 0 7px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: #8f7f68;
+  border-left: 2px solid rgba(255, 160, 90, 0.35);
+  padding-left: 7px;
+}
 .stage-bosses {
   display: flex;
   gap: 6px;
