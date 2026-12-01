@@ -4,6 +4,8 @@ import { Audio } from './audio.js';
 import { createWeapon, updateWeapon, weaponStats, resetWeaponRuntime } from './weapons.js';
 import { FX, WEAPON_FX } from './fx.js';
 import { EnemyGrid, CandidatePool, byId } from './spatial.js';
+// PROJECT 2 PHASE B — 영구 강화 수치는 stats.js 한 곳에서만 정한다(계정 화면과 전투가 같은 곡선을 쓴다)
+import { statMul, damageTakenMul, damageReductionPct as defReductionPct, MAX_UPGRADE } from './stats.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -20,6 +22,8 @@ const DMG_CAP = { full: 96, brief: 44 };
 const DMG_MERGE = { normal: 0.26, dot: 0.62, chain: 0.3 };
 
 let ENTITY_ID = 1;
+// 한 판 식별자 — 정산(runId) 중복 지급 방지의 기준. 한 판에 하나만 만든다.
+let RUN_SEQ = 0;
 
 // v2.8.7 PHASE F — 밀집 완화 격자 크기(56px). 월드 경계를 살짝 넘는 좌표도 버킷 안으로 클램프한다.
 const SEP_CELL = 56;
@@ -83,18 +87,19 @@ export class Game {
 
   // ---------- 영구 강화 ----------
   setPermanent(levels = {}) {
-    const clampLv = (v) => clamp(Math.floor(Number(v) || 0), 0, 100);
+    const clampLv = (v) => clamp(Math.floor(Number(v) || 0), 0, MAX_UPGRADE);
     this.perm = { atk: clampLv(levels.atk), def: clampLv(levels.def), hp: clampLv(levels.hp) };
     if (this.player) this.applyPassiveStats();
     return this.permBonus();
   }
 
   permBonus() {
+    // 0강 ×1.00 → 100강 ×1.60 (수확 체감 곡선). 자세한 값은 stats.js
     return {
-      atkMul: 1 + this.perm.atk * 0.01,
-      hpMul: 1 + this.perm.hp * 0.01,
-      defMul: 1 / (1 + this.perm.def * 0.01),
-      defReductionPct: (1 - 1 / (1 + this.perm.def * 0.01)) * 100,
+      atkMul: statMul(this.perm.atk),
+      hpMul: statMul(this.perm.hp),
+      defMul: damageTakenMul(this.perm.def),
+      defReductionPct: defReductionPct(this.perm.def),
     };
   }
 
@@ -140,6 +145,10 @@ export class Game {
     this.bossKilledT = 0;
     this.lastBossKill = null;
     this.bossLog = [];
+    // 한 판 식별자 — 계정 정산이 같은 판을 두 번 지급하지 않게 하는 기준
+    this.runId = null;
+    // 이번 판에서 처치한 보스 id 목록(도전과제 '보스 최초 격파' 판정용)
+    this.bossesKilled = [];
     this.nextBossNotice = null;
     // v2.5 — 보스 패턴이 만드는 적 탄환·확산 파동
     this.eBullets = [];
@@ -199,6 +208,8 @@ export class Game {
 
   start(heroId, stageId, difficultyId) {
     this.reset();
+    RUN_SEQ += 1;
+    this.runId = `r${Date.now().toString(36)}-${RUN_SEQ.toString(36)}`;
     this.difficulty = difficultyById(difficultyId);
     // v2.7 — 비활성 직업(저장값·구 API·직접 호출)이 들어오면 활성 직업으로 안전하게 대체한다
     this.hero = (isHeroEnabled(heroId) && heroById(heroId)) || heroById(DEFAULT_HERO_ID) || HEROES[0];
@@ -1669,6 +1680,7 @@ export class Game {
       this.bossKilledT = 2.4;
       this.lastBossKill = { id: e.def.id, name: e.def.name, at: +this.time.toFixed(2) };
       this.bossLog.push({ e: 'kill', index: e.bossIndex, id: e.def.id, t: +this.time.toFixed(2) });
+      if (!this.bossesKilled.includes(e.def.id)) this.bossesKilled.push(e.def.id);
       this.dropChest(e.x, e.y);
       for (let i = 0; i < 8; i++) this.dropGem(e.x + rand(-50, 50), e.y + rand(-50, 50), 3);
       this.spawnPickup('meat', e.x + rand(-40, 40), e.y + rand(-40, 40));
@@ -1713,8 +1725,8 @@ export class Game {
   hurtPlayer(dmg, from) {
     const p = this.player;
     if (this.phase !== 'playing' || p.invuln > 0) return;
-    // 영구 방어력 — 받는 피해 = 피해 / (1 + 0.01 × 방어강화)
-    const taken = Math.max(1, dmg / (1 + this.perm.def * 0.01));
+    // 영구 방어력 — 받는 피해 = 피해 × stats.js 방어 곡선(100강 = ×0.625)
+    const taken = Math.max(1, dmg * damageTakenMul(this.perm.def));
     p.lastTaken = taken;
     p.hp -= taken;
     {
@@ -2642,6 +2654,9 @@ export class Game {
       quit: reason === 'quit',
       pct,
       reason,
+      runId: this.runId,
+      bosses: [...(this.bossesKilled || [])],
+      coins: this.gold,
       level: this.player ? this.player.level : 1,
       kills: this.kills,
       gold: this.gold,
@@ -2766,7 +2781,7 @@ export class Game {
       perm: { ...this.perm },
       permBonus: this.permBonus(),
       dmgMult: p.dmgMult ? +p.dmgMult.toFixed(4) : 1,
-      defMul: +(1 / (1 + this.perm.def * 0.01)).toFixed(4),
+      defMul: +this.permBonus().defMul.toFixed(4),
       zoom: +this.zoom.toFixed(3),
       zoomTarget: +this.zoomTarget.toFixed(3),
       view: { w: Math.round(this.viewW), h: Math.round(this.viewH) },

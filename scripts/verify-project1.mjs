@@ -405,7 +405,8 @@ section('D. 실제 플레이 (180초 초과 생존 · 배속 · 영구강화)');
     g.start('sorceress', 'forest', 'easy');
     return { lv, atk: g.permBonus().atkMul, maxHp: g.player.maxHp, defRed: g.permBonus().defReductionPct };
   });
-  check('영구강화 0·50·100강이 공격력·체력·방어에 반영(100강 = 공격 2배)', perms[0].atk === 1 && Math.abs(perms[2].atk - 2) < 1e-9 && perms[2].maxHp > perms[0].maxHp && perms[2].defRed > perms[1].defRed, perms.map((p) => `${p.lv}강 atk×${p.atk.toFixed(2)} hp ${Math.round(p.maxHp)} 감소 ${p.defRed.toFixed(0)}%`).join(' / '));
+    // PROJECT 2 PHASE B — 곡선: 0강 ×1.00 / 50강 ×1.40 / 100강 ×1.60(수확 체감)
+  check('영구강화 0·50·100강이 공격력·체력·방어에 반영(100강 = ×1.60)', perms[0].atk === 1 && Math.abs(perms[1].atk - 1.4) < 1e-9 && Math.abs(perms[2].atk - 1.6) < 1e-9 && perms[2].maxHp > perms[1].maxHp && perms[2].maxHp > perms[0].maxHp && perms[2].defRed > perms[1].defRed, perms.map((p) => `${p.lv}강 atk×${p.atk.toFixed(2)} hp ${Math.round(p.maxHp)} 감소 ${p.defRed.toFixed(0)}%`).join(' / '));
 }
 
 // =====================================================================
@@ -442,8 +443,9 @@ section('E. 보상 & 기존 저장 데이터 호환');
   const buy = account.buyUpgrade('atk', 3);
   const buy2 = account.buyUpgrade('atk', 200);
   const ups = account.upgrades();
-  check('영구강화 — 1강 50금전 · 100강 상한 · 초과 구매 차단', buy.ok && buy2.spent === 50 * (100 - 3) && ups.atk === 100 && account.state().gold === 10000 - 50 * 100, `${JSON.stringify(buy)} · atk=${ups.atk} gold=${account.state().gold}`);
-  check('100강 = 공격 2배 · 피해 50% 경감', Math.abs(account.statMul(100) - 2) < 1e-9 && Math.abs(account.damageTakenMul(100) - 0.5) < 1e-9);
+    // PROJECT 2 PHASE B — 비용 곡선: 0→3강 15+16+16=47, 3→100강 3,953 (총 4,000)
+  check('영구강화 — 비용 곡선(0→3강 47금전 · 만강 4,470금전) · 상한 · 초과 구매 차단', buy.ok && buy.spent === 47 && buy2.ok && buy2.added === 97 && ups.atk === 100 && account.state().gold === 10000 - 4470, `${JSON.stringify(buy)} · atk=${ups.atk} gold=${account.state().gold}`);
+  check('100강 = 공격 ×1.60 · 피해 ×0.625(37.5% 경감)', Math.abs(account.statMul(100) - 1.6) < 1e-9 && Math.abs(account.damageTakenMul(100) - 0.625) < 1e-9);
 
   // 구버전 선택값 (비활성 직업 / 피해표시 모드)
   store.clear();

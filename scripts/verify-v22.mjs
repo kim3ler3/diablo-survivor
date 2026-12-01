@@ -273,7 +273,8 @@ const rows = await js(() => [...document.querySelectorAll('#shop-list .shop-row'
 check('강화 항목 3종(공·방·체)', rows.length === 3 && rows.map((r) => r.name).join(',') === '공격력,방어력,체력', JSON.stringify(rows));
 check('모두 Lv.0 / 100', rows.every((r) => r.lv.startsWith('Lv.0')), JSON.stringify(rows.map((r) => r.lv)));
 check('금전 0이면 +1강 비활성', await js(() => [...document.querySelectorAll('#shop-list .shop-buy')].every((b) => b.disabled)));
-check('1강 50금전 표기', await js(() => /1강\s*50/.test(document.querySelector('#shop-list .shop-cost').textContent.replace(/\s+/g, ' '))));
+// PROJECT 2 PHASE B — 1강 비용이 단계마다 오른다(0→1강 15금전)
+check('1강 15금전 표기(비용 곡선)', await js(() => /15금전/.test(document.querySelector('#shop-list .shop-cost').textContent.replace(/\s+/g, ' '))));
 await shot('shop-empty');
 
 // 금전 지급 (진행도 100% 정산) 후 구매
@@ -282,12 +283,12 @@ check('정산 100% → 100금전', g1.ok && g1.gold === 100 && g1.totalGold === 
 await js(() => window.__ds.ui.openShop());
 await sleep(150);
 const buy1 = await js(() => window.__ds.ui.buyFromShop('atk', 1));
-check('공격력 +1강 · 50금전 차감', buy1.ok && buy1.level === 1 && buy1.spent === 50 && buy1.gold === 50, JSON.stringify(buy1));
+check('공격력 +1강 · 15금전 차감', buy1.ok && buy1.level === 1 && buy1.spent === 15 && buy1.gold === 85, JSON.stringify(buy1));
 const buy2 = await js(() => window.__ds.ui.buyFromShop('atk', 10));
 check('금전 부족 시 10강 불가', !buy2.ok && buy2.reason === 'gold', JSON.stringify(buy2));
 const buy3 = await js(() => window.__ds.ui.buyFromShop('def', 1));
-check('방어력 +1강 · 50금전 차감', buy3.ok && buy3.level === 1 && buy3.gold === 0, JSON.stringify(buy3));
-check('금전 0 · Lv.1 표시', await js(() => document.querySelector('#shop-gold b').textContent === '0' && document.querySelector('.shop-row[data-stat="atk"] .shop-lv').textContent.includes('Lv.1')));
+check('방어력 +1강 · 15금전 차감', buy3.ok && buy3.level === 1 && buy3.gold === 70, JSON.stringify(buy3));
+check('보유 금전 · Lv.1 표시', await js(() => document.querySelector('#shop-gold b').textContent === '70' && document.querySelector('.shop-row[data-stat="atk"] .shop-lv').textContent.includes('Lv.1')));
 await shot('shop-lv1');
 await js(() => document.querySelector('#btn-shop-close').click());
 
@@ -296,7 +297,7 @@ await js(() => {
   for (let i = 0; i < 200; i++) window.__ds.account.settleRun({ stage: 'forest', difficulty: 'easy', pct: 100, victory: false, kills: 0, level: 1, time: 180 });
 });
 const rich = await acct();
-check('금전 적립(200회 × 100)', rich.gold === 20000, `gold ${rich.gold}`);
+check('금전 적립(남은 70 + 200회 × 100)', rich.gold === 20070, `gold ${rich.gold}`);
 const maxRes = await js(() => {
   const out = [];
   for (let i = 0; i < 10; i++) out.push(window.__ds.account.buyUpgrade('hp', 10));
@@ -306,7 +307,7 @@ check('체력 100강까지 10회씩 구매', maxRes.every((r) => r.ok) && maxRes
 const overCap = await js(() => window.__ds.account.buyUpgrade('hp', 1));
 check('100강 초과 구매 차단', !overCap.ok && overCap.reason === 'max', JSON.stringify(overCap));
 const afterCap = await acct();
-check('100강 비용 정확히 5,000금전', afterCap.gold === 15000, `gold ${afterCap.gold} (20000 − 5,000 = 15,000 기대)`);
+check('100강 비용 정확히 4,470금전(곡선)', afterCap.gold === 15600, `gold ${afterCap.gold} (20070 − 4,470 = 15,600 기대)`);
 check('강화 단계 저장(체 100)', afterCap.upgrades.hp === 100, JSON.stringify(afterCap.upgrades));
 
 // 공·방 100강까지
@@ -316,19 +317,19 @@ await js(() => {
 });
 const full = await acct();
 check('공·방·체 모두 100강', full.upgrades.atk === 100 && full.upgrades.def === 100 && full.upgrades.hp === 100, JSON.stringify(full.upgrades));
-check('영구 보너스 배율(공 ×2 · 방 피해 ×0.5 · 체 ×2)', Math.abs(full.bonus.atkMul - 2) < 1e-9 && Math.abs(full.bonus.hpMul - 2) < 1e-9 && Math.abs(full.bonus.defMul - 0.5) < 1e-9 && Math.abs(full.bonus.defReductionPct - 50) < 1e-9, JSON.stringify(full.bonus));
+check('영구 보너스 배율(공 ×1.6 · 방 피해 ×0.625 · 체 ×1.6)', Math.abs(full.bonus.atkMul - 1.6) < 1e-9 && Math.abs(full.bonus.hpMul - 1.6) < 1e-9 && Math.abs(full.bonus.defMul - 0.625) < 1e-9 && Math.abs(full.bonus.defReductionPct - 37.5) < 1e-9, JSON.stringify(full.bonus));
 
 // ---------- 4. 전투 반영 ----------
 await js(() => window.__ds.ui.toHome());
 await startRun('amazon', 'forest', 'easy', false);
 const sb = await state();
-check('영구 강화가 시작 스탯에 반영', sb.perm.atk === 100 && sb.perm.def === 100 && sb.perm.hp === 100 && sb.maxHp === 208, `maxHp ${sb.maxHp} perm ${JSON.stringify(sb.perm)}`);
-check('공격 배율 ×2 반영(dmgMult)', Math.abs(sb.dmgMult - 2) < 1e-6, `dmgMult ${sb.dmgMult}`);
-check('방어 배율 0.5 반영(defMul)', Math.abs(sb.defMul - 0.5) < 1e-6, `defMul ${sb.defMul}`);
+check('영구 강화가 시작 스탯에 반영', sb.perm.atk === 100 && sb.perm.def === 100 && sb.perm.hp === 100 && sb.maxHp === 166, `maxHp ${sb.maxHp} perm ${JSON.stringify(sb.perm)}`);
+check('공격 배율 ×1.6 반영(dmgMult)', Math.abs(sb.dmgMult - 1.6) < 1e-6, `dmgMult ${sb.dmgMult}`);
+check('방어 배율 0.625 반영(defMul)', Math.abs(sb.defMul - 0.625) < 1e-6, `defMul ${sb.defMul}`);
 const taken = await js(() => window.__ds.game.debug.hurtTake(100));
-check('방어 100강 → 받는 피해 100 → 50', Math.abs(taken - 50) < 0.01, `taken ${taken}`);
+check('방어 100강 → 받는 피해 100 → 62.5', Math.abs(taken - 62.5) < 0.01, `taken ${taken}`);
 const hpAfter = (await state()).hp;
-check('체력 100강 → 최대 208 (v2.6 아마존 104)', (await state()).maxHp === 208 && Math.abs(hpAfter - 158) <= 1, `hp ${hpAfter}`);
+check('체력 100강 → 최대 166 (v2.6 아마존 104 × 1.6)', (await state()).maxHp === 166 && Math.abs(hpAfter - (166 - 62.5)) <= 1, `hp ${hpAfter}`);
 await js(() => {
   window.__ds.game.debug.god();
   window.__ds.game.player.hp = window.__ds.game.player.maxHp;

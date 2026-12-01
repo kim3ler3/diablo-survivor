@@ -1,17 +1,52 @@
-// 디아블로 서바이버 v2.2 — 계정 · 영구 금전 · 영구 강화 · 기록 저장
+// 디아블로 서바이버 — 계정 · 영구 금전 · 영구 강화 · 기록 저장 (PROJECT 2 PHASE B)
 // 계정별로 localStorage에 저장한다. 비밀번호는 SHA-256 해시로만 보관하고 원문은 어디에도 남기지 않는다.
 //
-// 규칙 (사용자 확정):
+// 규칙:
 //  · 한 판 진행도 1% = 영구 금전 1금전 (최대 100금전) — 클리어·패배·중도 나가기 모두 지급
-//  · 영구 강화 = 공격력 · 방어력 · 체력 각 100강, 1강당 +1%, 1강당 50금전
+//  · 영구 강화 = 공격력 · 방어력 · 체력 각 100강. 1강 효과는 초반 +1%에서 점점 줄어 100강 +60%(수확 체감).
+//    비용은 단계마다 오른다(15 → 74금전). 저장된 강화 단계·금전·기록은 그대로 호환된다.
 
 const ACCOUNTS_KEY = 'diablo_survivor_v22_accounts';
 const SESSION_KEY = 'diablo_survivor_v22_session';
 
-export const UPGRADE_COST = 50; // 1강 비용(금전)
-export const MAX_UPGRADE = 100; // 항목별 최대 강화 단계
-export const UPGRADE_STEP = 0.01; // 1강 = +1%
-export const GOLD_PER_PCT = 1; // 진행도 1% = 1금전
+// PROJECT 2 PHASE B — 강화 곡선·비용 곡선은 stats.js 한 곳에서만 정한다(전투도 같은 함수를 쓴다).
+//   보너스(lv) = 0.01 × lv × (1 − lv/250)  → 25강 +22.5% · 50강 +40% · 100강 +60%
+//   비용(lv)   = 15 + 0.6 × lv            → 0→100강 4,470금전(항목), 3항목 13,410금전
+import {
+  MAX_UPGRADE,
+  UPGRADE_STEP,
+  UPGRADE_COST,
+  statBonus,
+  statMul,
+  damageTakenMul,
+  damageReductionPct,
+  upgradeCost,
+  upgradeCostTotal,
+  upgradeTotalCost,
+  upgradeGrandTotal,
+  stepGain,
+  totalLevels,
+  bonusOf,
+} from './stats.js';
+
+// v2.2부터 이 모듈에서 가져다 쓰던 이름을 그대로 다시 내보낸다.
+export {
+  MAX_UPGRADE,
+  UPGRADE_STEP,
+  UPGRADE_COST,
+  statBonus,
+  statMul,
+  damageTakenMul,
+  damageReductionPct,
+  upgradeCost,
+  upgradeCostTotal,
+  upgradeTotalCost,
+  upgradeGrandTotal,
+  stepGain,
+  totalLevels,
+};
+
+export const GOLD_PER_PCT = 1; // 진행도 1% = 1금전(한 판 보상 규칙은 PHASE C에서 확장)
 
 export const STAT_ORDER = ['atk', 'def', 'hp'];
 export const STATS = {
@@ -22,22 +57,6 @@ export const STATS = {
 
 export const ID_RULE = /^[A-Za-z0-9가-힣_]{2,12}$/;
 const clampNum = (v, a, b) => (v < a ? a : v > b ? b : v);
-
-// ---------- 강화 → 전투 수치 ----------
-/** 공격력 영구 배율: 1 + 0.01 × 강화 (100강 = 2.0배) */
-export function statMul(level) {
-  const lv = clampNum(Math.floor(Number(level) || 0), 0, MAX_UPGRADE);
-  return 1 + UPGRADE_STEP * lv;
-}
-/** 방어력: 받는 피해 = 피해 / (1 + 0.01 × 강화). 100강 = 피해 50% 경감 */
-export function damageTakenMul(level) {
-  return 1 / statMul(level);
-}
-/** 방어력 표시용 피해 경감률(%) */
-export function damageReductionPct(level) {
-  const lv = clampNum(Math.floor(Number(level) || 0), 0, MAX_UPGRADE);
-  return (1 - 1 / (1 + UPGRADE_STEP * lv)) * 100;
-}
 
 // ---------- SHA-256 (FIPS 180-4) — 외부 라이브러리 없이 순수 JS ----------
 const K = [
@@ -237,30 +256,24 @@ function setSession(id) {
 }
 
 // ---------- 공개 API ----------
-export function bonusOf(upgrades) {
-  const up = upgrades || emptyUpgrades();
-  return {
-    atkLv: up.atk || 0,
-    defLv: up.def || 0,
-    hpLv: up.hp || 0,
-    atkMul: statMul(up.atk),
-    hpMul: statMul(up.hp),
-    defMul: damageTakenMul(up.def),
-    defReductionPct: damageReductionPct(up.def),
-  };
-}
-
 export function state() {
   const acc = current();
+  const up = acc ? acc.upgrades : emptyUpgrades();
   return {
     loggedIn: !!acc,
     id: acc ? acc.id : null,
     gold: acc ? acc.gold : 0,
     runs: acc ? acc.runs : 0,
-    upgrades: acc ? { ...acc.upgrades } : emptyUpgrades(),
-    bonus: bonusOf(acc ? acc.upgrades : null),
+    upgrades: { ...up },
+    bonus: bonusOf(up),
     records: acc ? JSON.parse(JSON.stringify(acc.records)) : {},
-    cost: UPGRADE_COST,
+    cost: upgradeCost(up.atk),
+    // 다음 1강 비용은 항목마다 다르다
+    nextCost: { atk: upgradeCost(up.atk), def: upgradeCost(up.def), hp: upgradeCost(up.hp) },
+    totalLevels: totalLevels(up),
+    totalMaxLevels: MAX_UPGRADE * STAT_ORDER.length,
+    upgradeTotalCost: upgradeTotalCost(MAX_UPGRADE),
+    upgradeGrandTotal: upgradeGrandTotal(MAX_UPGRADE),
     maxLevel: MAX_UPGRADE,
   };
 }
@@ -340,7 +353,7 @@ export function upgradeLevel(type) {
   return acc ? acc.upgrades[type] || 0 : 0;
 }
 
-/** 영구 강화 구매 — 1회 50금전, 1강당 +1%, 항목별 최대 100강 */
+/** 영구 강화 구매 — 비용은 stats.js 곡선(단계마다 오른다). 항목별 최대 100강 */
 export function buyUpgrade(type, count = 1) {
   if (!STAT_ORDER.includes(type)) return { ok: false, reason: 'type', msg: '없는 강화 항목이에요.' };
   const acc = current();
@@ -351,7 +364,7 @@ export function buyUpgrade(type, count = 1) {
   const room = MAX_UPGRADE - lv;
   // 요청한 강화 수를 한 번에 살 수 있을 때만 구매한다(부분 구매로 금전이 새지 않게)
   const n = Math.min(want, room);
-  const cost = UPGRADE_COST * n;
+  const cost = upgradeCostTotal(lv, n);
   if (acc.gold < cost) {
     return {
       ok: false,
@@ -375,6 +388,7 @@ export function buyUpgrade(type, count = 1) {
     gold: acc.gold,
     spent: cost,
     reachedMax,
+    nextCost: upgradeCost(acc.upgrades[type]),
     msg: reachedMax
       ? `${STATS[type].name} ${MAX_UPGRADE}강 MAX 달성!`
       : `${STATS[type].name} +${n}강 (Lv.${acc.upgrades[type]}) — ${cost}금전 사용`,
@@ -450,6 +464,12 @@ export function settleRun({ stage: stageId, difficulty, pct, victory = false, ki
 export const _internal = {
   keys: { ACCOUNTS_KEY, SESSION_KEY },
   raw: () => loadAccounts(),
+  current: () => current(),
+  // 테스트 전용 — 저장소를 다시 읽는다(새로고침과 같은 효과)
+  reload: () => {
+    accountsCache = null;
+    return loadAccounts();
+  },
   reset: () => {
     accountsCache = null;
     currentId = null;

@@ -325,12 +325,12 @@ function doLogout() {
 
 // ---------- 영구 강화소 ----------
 function shopEffHtml(key, lv) {
-  if (key === 'atk') return `가하는 피해 <b>+${lv}%</b><br/><small>공격 배율 ×${(1 + lv * 0.01).toFixed(2)}</small>`;
+  if (key === 'atk') return `가하는 피해 <b>+${(Account.statBonus(lv) * 100).toFixed(1)}%</b><br/><small>공격 배율 ×${Account.statMul(lv).toFixed(2)}</small>`;
   if (key === 'def') {
-    const red = (1 - 1 / (1 + lv * 0.01)) * 100;
-    return `받는 피해 <b>${lv === 0 ? '0%' : '−' + red.toFixed(1) + '%'}</b><br/><small>피해 배율 ×${(1 / (1 + lv * 0.01)).toFixed(3)}</small>`;
+    const red = Account.damageReductionPct(lv);
+    return `받는 피해 <b>${lv === 0 ? '0%' : '−' + red.toFixed(1) + '%'}</b><br/><small>피해 배율 ×${Account.damageTakenMul(lv).toFixed(3)}</small>`;
   }
-  return `최대 체력 <b>+${lv}%</b><br/><small>체력 배율 ×${(1 + lv * 0.01).toFixed(2)}</small>`;
+  return `최대 체력 <b>+${(Account.statBonus(lv) * 100).toFixed(1)}%</b><br/><small>체력 배율 ×${Account.statMul(lv).toFixed(2)}</small>`;
 }
 
 function renderShop() {
@@ -338,13 +338,17 @@ function renderShop() {
   const list = $('#shop-list');
   if (!list) return;
   $('#shop-gold b').textContent = fmtGold(s.gold);
-  $('#shop-sub').innerHTML = '1강당 <b>+1%</b> · 1강 <b>50금전</b> · 항목별 <b>100강</b> · 진행도 1% = 1금전';
+  $('#shop-sub').innerHTML =
+    `1강 효과는 초반 <b>+1%</b>에서 점점 줄어 <b>100강 +60%</b> · 비용은 <b>${Account.upgradeCost(0)}→${Account.upgradeCost(Account.MAX_UPGRADE - 1)}금전</b> · 항목별 <b>100강</b> · 합계 <b>${fmtGold(s.upgradeGrandTotal)}금전</b>`;
   list.innerHTML = Account.STAT_ORDER.map((key) => {
     const st = Account.STATS[key];
     const lv = s.upgrades[key] || 0;
     const maxed = lv >= Account.MAX_UPGRADE;
-    const can1 = s.gold >= Account.UPGRADE_COST && !maxed;
-    const can10 = s.gold >= Account.UPGRADE_COST * 10 && lv <= Account.MAX_UPGRADE - 10;
+    const cost1 = Account.upgradeCost(lv);
+    const cost10 = Account.upgradeCostTotal(lv, 10);
+    const can1 = s.gold >= cost1 && !maxed;
+    const can10 = s.gold >= cost10 && lv <= Account.MAX_UPGRADE - 10;
+    const gain = Account.stepGain(lv) * 100;
     return `
       <div class="shop-row ${maxed ? 'maxed' : ''}" data-stat="${key}" style="--c:${st.color}">
         <div class="shop-row-head">
@@ -355,9 +359,9 @@ function renderShop() {
         </div>
         <div class="shop-track"><div class="shop-fill" style="width:${lv}%"></div></div>
         <div class="shop-actions">
-          <span class="shop-cost">1강 <b>${Account.UPGRADE_COST}</b>금전</span>
-          <button class="shop-buy" data-stat="${key}" data-n="1" ${can1 ? '' : 'disabled'}>+1강</button>
-          <button class="shop-buy" data-stat="${key}" data-n="10" ${can10 ? '' : 'disabled'}>+10강 <small>${Account.UPGRADE_COST * 10}</small></button>
+          <span class="shop-cost">${maxed ? 'MAX' : `다음 1강 <b>${gain.toFixed(2)}%</b> · <b>${cost1}</b>금전`}</span>
+          <button class="shop-buy" data-stat="${key}" data-n="1" ${can1 ? '' : 'disabled'}>+1강 <small>${cost1}</small></button>
+          <button class="shop-buy" data-stat="${key}" data-n="10" ${can10 ? '' : 'disabled'}>+10강 <small>${cost10}</small></button>
         </div>
       </div>`;
   }).join('');
