@@ -332,6 +332,10 @@ const installHelpers = () =>
     T.moveValue = (lv) => {
       // (1) 2초 동안 실제로 이동한 거리 — 이동속도 패시브의 직접 효과
       // (2) 300px 앞 고정 보스에 '선조의 망치'가 처음 닿기까지 걸린 시간(사거리 174 + 보스 몸통 58)
+      // (3) 사거리(232px)에 처음 들어선 시각 — 이동속도가 직접 바꾸는 양
+      //     초기 쿨다운은 createWeapon 이 0.2~0.35초 난수로 정하고, 타격은 쿨다운 격자에 맞춰 나간다.
+      //     그래서 '첫 타격 시각'만 비교하면 접근 시간 차이(0.08초)가 쿨다운 위상에 묻혀
+      //     같은 코드에서도 순서가 뒤집혔다(간헐 실패). 사거리 진입 시각은 그 난수와 무관하게 결정된다.
       T.setup(['hammerOfAncients'], { lv: 5, hero: 'barbarian', passives: lv ? { moveSpeed: lv } : {} });
       const g = ds.game;
       g.debug.godOff();
@@ -345,16 +349,20 @@ const installHelpers = () =>
       T.setup(['hammerOfAncients'], { lv: 5, hero: 'barbarian', passives: lv ? { moveSpeed: lv } : {} });
       const g2 = ds.game;
       g2.debug.godOff();
-      T.dummy({ boss: true, dx: 300, dy: 0 });
+      const targetId = T.dummy({ boss: true, dx: 300, dy: 0 });
       g2.player.moveX = 1;
       g2.player.moveY = 0;
+      const RANGE = 174 + 58; // data.js hammerOfAncients Lv.5 range 174 + 보스 더미 반지름 58
       let firstHitAt = null;
+      let inRangeAt = null;
       for (let i = 0; i < 60 * 6; i++) {
         g2.update(1 / 60);
+        const tg = g2.enemies.find((x) => x.id === targetId);
+        if (inRangeAt === null && tg && Math.hypot(tg.x - g2.player.x, tg.y - g2.player.y) <= RANGE) inRangeAt = +g2.time.toFixed(2);
         if (firstHitAt === null && T.own('hammerOfAncients') > 0) firstHitAt = +(g2.time).toFixed(2);
         if (firstHitAt !== null) break;
       }
-      return { lv, dist, firstHitAt, speedMul: +(p.speedMul || 1).toFixed(2) };
+      return { lv, dist, firstHitAt, inRangeAt, speedMul: +(p.speedMul || 1).toFixed(2) };
     };
     T.passiveMul = () => {
       T.setup(['frozenOrb'], { lv: 5, hero: 'sorceress' });
@@ -568,12 +576,12 @@ if (doCore) {
   const mul = await js(() => window.__t.passiveMul());
   RES.passive = { mag0, mag5, mv0, mv5, mul };
   note(`  영혼 자석: 흡수반경 ${mag0.pickupRadius}→${mag5.pickupRadius} · 20초 수집 ${mag0.collected}→${mag5.collected} · 경험치 ${mag0.xp}→${mag5.xp}`);
-  note(`  질풍: 이동배율 ${mv0.speedMul}→${mv5.speedMul} · 2초 이동거리 ${mv0.dist}→${mv5.dist}px · 300px 표적 첫 타격 ${mv0.firstHitAt ?? '-'}→${mv5.firstHitAt ?? '-'}초`);
+  note(`  질풍: 이동배율 ${mv0.speedMul}→${mv5.speedMul} · 2초 이동거리 ${mv0.dist}→${mv5.dist}px · 232px 사거리 진입 ${mv0.inRangeAt ?? '-'}→${mv5.inRangeAt ?? '-'}초 · 첫 타격 ${mv0.firstHitAt ?? '-'}→${mv5.firstHitAt ?? '-'}초(쿨다운 난수 포함 참고값)`);
   check('영혼 자석 Lv.5 = 흡수 범위 1.9배(+90%)', Math.abs(mag5.pickupRadius / mag0.pickupRadius - 1.9) < 0.05, `${mag0.pickupRadius}→${mag5.pickupRadius}`);
   check('영혼 자석 Lv.5가 실제 보석 수집량을 늘린다(원거리 처치 상황)', mag5.collected > mag0.collected * 1.05, `수집 ${mag0.collected}→${mag5.collected} · 획득 XP ${mag0.xp}→${mag5.xp}`);
   check('질풍 Lv.5 = 이동속도 +30%', Math.abs(mv5.speedMul / mv0.speedMul - 1.3) < 0.02, `${mv0.speedMul}→${mv5.speedMul}`);
   check('질풍 Lv.5 = 2초 이동거리 1.3배(실측)', Math.abs(mv5.dist / Math.max(1, mv0.dist) - 1.3) < 0.06, `${mv0.dist}→${mv5.dist}px`);
-  check('질풍 Lv.5가 근접 무기(선조의 망치) 첫 타격 시각을 앞당긴다', mv5.firstHitAt !== null && mv0.firstHitAt !== null && mv5.firstHitAt < mv0.firstHitAt, `${mv0.firstHitAt}s→${mv5.firstHitAt}s`);
+  check('질풍 Lv.5가 근접 무기(선조의 망치) 사거리 진입을 앞당기고 첫 타격까지 들어간다', mv5.inRangeAt !== null && mv0.inRangeAt !== null && mv5.inRangeAt < mv0.inRangeAt && mv0.firstHitAt !== null && mv5.firstHitAt !== null, `사거리 진입 ${mv0.inRangeAt}s→${mv5.inRangeAt}s · 첫 타격 ${mv0.firstHitAt}s→${mv5.firstHitAt}s`);
   check('분노 Lv.5 = 모든 피해 +50%', Math.abs(mul.out5.dmgMult / mul.out0.dmgMult - 1.5) < 0.01, `${mul.out0.dmgMult.toFixed(3)}→${mul.out5.dmgMult.toFixed(3)}`);
   check('신속 Lv.5 = 쿨다운 ×0.659(-34%)', Math.abs(mul.out5.cdMult / mul.out0.cdMult - Math.pow(0.92, 5)) < 0.001, mul.out5.cdMult.toFixed(3));
   check('불굴 Lv.5 = 최대체력 +110', mul.out5.maxHp - mul.out0.maxHp === 110, `${mul.out0.maxHp}→${mul.out5.maxHp}`);

@@ -404,11 +404,13 @@ const samples = await js(
       const tick = () => {
         const fill = parseFloat(document.querySelector('#hud-boss-fill').style.width);
         const trail = parseFloat(document.querySelector('#hud-boss-trail').style.width);
-        out.push({ t: Math.round(performance.now() - t0), fill: Number.isNaN(fill) ? 100 : fill, trail: Number.isNaN(trail) ? 100 : trail });
-        // v2.8.2 — 이 환경의 headless 렌더가 느릴 때(≈9fps) 트레일 감쇠가 7초 안에 끝나지 않아 간헐 실패했다.
-        // 같은 동작을 더 긴 창에서 재는 것으로 바꾼다(판정 기준·임계값은 그대로).
-        if (performance.now() - t0 < 16000) requestAnimationFrame(tick);
-        else res(out);
+        const s = { t: Math.round(performance.now() - t0), fill: Number.isNaN(fill) ? 100 : fill, trail: Number.isNaN(trail) ? 100 : trail };
+        out.push(s);
+        // 수렴하면 즉시 끝낸다 — 고정 16초 창은 헤드리스 프레임레이트(≈9fps)에 따라 모자라 간헐 실패했다.
+        // 판정 기준(트레일이 목표치로 수렴: 간격 <3% · 40%±4%)은 그대로 두고 "수렴할 때까지 기다린다"로 바꾼다.
+        const converged = Math.abs(s.trail - s.fill) < 3 && Math.abs(s.trail - 40) < 4;
+        if (converged || performance.now() - t0 > 40000) res(out);
+        else requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     }),
@@ -533,20 +535,38 @@ await shot('boss-recovery-window');
 await newRun('sorceress');
 await js(() => {
   const g = window.__ds.game;
-  // 실제 전투력(초월 무기 4종 + 공격 패시브)으로 보스를 직접 잡는 흐름을 본다
-  for (const id of ['frozenOrb', 'blizzard', 'chainLightning', 'meteor']) {
+  // 시드 고정 — 이 실행은 보스 위치(spawnPosition)·패턴 선택·적 이동이 모두 Math.random 을 쓴다.
+  // 시드가 없으면 같은 코드·같은 빌드에서도 판마다 결과가 달라져(디아블로를 210초 안에 못 잡는 회차 발생)
+  // 실제로는 게임 버그가 아닌데 실패로 기록된다. 이 판 전용 결정론적 RNG 로 교체한다.
+  let a = 0x5d2a1c3 | 0;
+  window.__origRandom = Math.random;
+  Math.random = () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  // 실제 전투력(무기 슬롯 3칸 상한 — 초월 3종 + 공격/신속 패시브)으로 보스를 직접 잡는 흐름을 본다
+  // 무기는 시드 고정 뒤에 다시 만든다 — createWeapon 의 초기 쿨다운(0.2~0.35초)이 Math.random 을 쓰므로
+  // 시작 시점에 만들면 실행마다 값이 달라져 공격 박자가 흔들린다(보스 처치 시각 200~205초 편차의 원인).
+  g.wpns.length = 0;
+  for (const id of ['frozenOrb', 'blizzard', 'chainLightning']) {
     g.debug.maxWeapon(id);
     const w = g.wpns.find((x) => x.id === id);
     if (w) w.evo = true;
   }
   g.debug.givePassive('attackPower', 5);
   g.debug.givePassive('attackSpeed', 5);
+  // 시작 무기는 이미 frozenOrb 가 들어가 있으므로 슬롯 3칸 = frozenOrb·blizzard·chainLightning 이다
   g.player.hp = g.player.maxHp;
 });
 const flow = await js(() => {
   const g = window.__ds.game;
   const seen = { maxBoss: 0, frames: 0 };
-  for (let i = 0; i < 4200; i++) {
+  // 판에는 시간 제한이 없다(스테이지 180초 뒤에도 최종 보스를 잡을 때까지 계속된다).
+  // 아래 '3분 안팎 종료' 판정의 상한 260초와 같은 예산으로 돌린다 — 210초에서 끊으면
+  // 정상적으로 215초에 끝나는 판을 실패로 만들던 것이 이 체크의 경합 원인이었다.
+  for (let i = 0; i < 5200; i++) {
     if (g.phase !== 'playing') break;
     g.debug.step(1 / 20);
     const n = g.enemies.filter((e) => e.boss && !e.dead).length;
@@ -565,10 +585,17 @@ const flow = await js(() => {
   };
 });
 const flowKills = flow.log.filter((x) => x.e === 'kill').map((x) => x.id);
+// 시드 RNG는 이 판에서만 썼다 — 뒤에 오는 체크를 위해 원래 난수로 돌려놓는다.
+await js(() => {
+  if (window.__origRandom) {
+    Math.random = window.__origRandom;
+    delete window.__origRandom;
+  }
+});
 check('실전: 보스 3종 순차 등장·격파', flowKills.join(',') === 'andariel,duriel,diablo', `${flowKills.join(',')} (t=${flow.time})`);
 check('실전: 보스 최종 처치 → 승리', flow.victory === true && flow.phase === 'victory' && flow.settled === true, `${flow.phase} settled=${flow.settled}`);
 check('실전: 전 구간 동시 활성 보스 1마리', flow.maxBoss <= 1, String(flow.maxBoss));
-check('실전: 플레이 3분 안팎에 종료', flow.time >= 175 && flow.time <= 260, String(flow.time));
+check('실전: 플레이 3분 안팎에 종료(승리 상태로 끝남)', flow.time >= 175 && flow.time <= 260 && flow.phase === 'victory', `${flow.time} · ${flow.phase}`);
 
 // ---------- 마무리 ----------
 const pageErrors = logs.filter((l) => l.startsWith('[pageerror]') || l.startsWith('[error]'));
