@@ -1,6 +1,8 @@
 // 디아블로 서바이버 — 부트스트랩 · 화면 UI · 입력
 import './style.css';
 import { HEROES, STAGES, WEAPONS, WEAPON_IDS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, allWeaponsFor, heroById, isHeroEnabled, isWeaponEnabled, activeHeroes, heroesWhereEnabled, resolveHeroId, contentModeOf, setContentMode, DEFAULT_HERO_ID, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, MAX_WEAPONS, MAX_PASSIVES } from './data.js';
+// PHASE G — 전장 바이옴 정의(검증 스크립트가 디버그 번들에서 직접 읽는다)
+import { BIOMES, BIOME_IDS, LAYER_ORDER, BACKGROUND_LAYERS, GAMEPLAY_LAYERS, biomeSummary, layerOrderValid } from './biomes.js';
 import { Renderer } from './render.js';
 import { Game } from './game.js';
 import { DEATH_HOLD } from './sprites.js';
@@ -2286,6 +2288,14 @@ async function boot() {
   if (DEBUG_API) window.__ds = {
     game,
     renderer,
+    // PHASE G — 전장 바이옴(검증·스크린샷용)
+    biomes: BIOMES,
+    biomeIds: BIOME_IDS,
+    biomeSummary,
+    layerOrder: LAYER_ORDER,
+    backgroundLayers: BACKGROUND_LAYERS,
+    gameplayLayers: GAMEPLAY_LAYERS,
+    layerOrderValid,
     // PHASE E — 무기 아트 사양(디버그 빌드 전용 · 스크린샷/검증이 표식을 직접 그려 확인한다)
     art: WEAPON_ART,
     fxConst: FX,

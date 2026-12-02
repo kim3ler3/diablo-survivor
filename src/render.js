@@ -3,6 +3,8 @@ import { HEROES, WEAPONS, MOBS, BOSSES, WORLD } from './data.js';
 import { weaponStats, orbitLayout } from './weapons.js';
 import { FX, WEAPON_FX, WEAPON_ART, ALLY_STYLE, ENEMY_STYLE, STATUS_FX, EVO_LAYER, ART_LAYER_ALPHA_MAX } from './fx.js';
 import { SPRITE_BODY, SPRITE_DRAW_H, SHEET_FPS, heroSheets, frameRect, ATTACK_HOLD, HIT_HOLD, mobSheets, bossSheets, enemyFrameAt, ENEMY_SHEET_FPS } from './sprites.js';
+// PHASE G — 전장(바이옴) 3종 정의(바닥 재질·장식·조명·파티클). 그리기 전용 데이터.
+import { biomeFor } from './biomes.js';
 
 const TAU = Math.PI * 2;
 // import.meta.env 는 Vite 빌드에서만 채워진다 — Node 검증 스크립트에서도 모듈을 읽을 수 있게 가드한다
@@ -109,6 +111,15 @@ export class Renderer {
     this.spriteCacheMax = 48;
     this.propCache = new Map();
     this.walkSheets = 0;
+    // PHASE G — 바이옴/바닥 캐시. 바닥 타일(1024²)은 스테이지별로 한 번만 만들어 재사용한다.
+    this.biome = null;
+    this.floorCache = new Map();
+    this.macroCache = new Map();
+    this.decorVisible = true;
+    this.groundFxVisible = true;
+    // 레이어 순서 검증용 — recordLayers 를 켤 때만 채운다(일반 실행 비용 0)
+    this.recordLayers = false;
+    this.layerLog = null;
     // v2.8.6 PHASE E — 연출 진단/기하 기록(검증용). 기본은 꺼져 있어 런타임 비용이 없다.
     this.recordGeom = false;
     this.geomOut = null;
@@ -349,172 +360,1148 @@ export class Renderer {
     this.vignette = vg;
   }
 
-  // ---------- 스테이지 바닥 ----------
+  // ---------- 스테이지 바닥 (PHASE G — 바이옴별 재질) ----------
   setStage(stage) {
     if (!stage || this.stageKey === stage.id + stage.floor) return;
     this.stageKey = stage.id + stage.floor;
-    this.floor = this.makeFloor(stage.floor);
+    this.biome = biomeFor(stage.floor);
+    if (!this.floorCache.has(stage.floor)) this.floorCache.set(stage.floor, this.makeFloor(stage.floor));
+    this.floor = this.floorCache.get(stage.floor);
     this.floorPattern = null;
     this.decor = this.makeDecor(stage);
+    // 스테이지가 바뀌면 환경 입자도 새로 만든다(숲의 포자가 지옥에 남지 않게)
+    this.ambient.length = 0;
   }
 
-  makeFloor(kind) {
-    const S = 512;
+  // 1024² 바닥 타일 — 여러 겹(저주파 얼룩 → 재질 → 그릿)으로 그려 반복을 흐린다.
+  //  · 모든 도형은 타일 경계에서 필요한 만큼 되풀이(wrap)해 이음새를 없앤다.
+  //  · 재질은 바이옴마다 다르다(숲=흙·이끼·납작한 돌·낙엽 / 지옥=균열 판석·그을음·용암 이음새 /
+  //    목초지=짓밟힌 흙·마른 풀·발굽 자국).
+  // 주기적 값 노이즈 — 768² 를 만들어 타일에 확대해 깐다(생성 1회 · 스테이지 캐시).
+  groundNoise(style, ramp) {
+    const key = 'ground:' + style + ':' + ramp.join(',');
+    if (this.macroCache.has(key)) return this.macroCache.get(key);
+    const N = 768;
     const c = document.createElement('canvas');
-    c.width = S;
-    c.height = S;
-    const g = c.getContext('2d');
-    let seed = kind === 'forest' ? 991 : kind === 'hell' ? 177 : 313;
+    c.width = N;
+    c.height = N;
+    const ctx = c.getContext('2d');
+    // 픽셀 API 가 없는 환경(구형 검증 스텁 등)에서는 노이즈 층을 건너뛰고 단색 바탕으로 그린다.
+    if (!ctx.createImageData || !ctx.putImageData) {
+      this.macroCache.set(key, null);
+      return null;
+    }
+    const img = ctx.createImageData(N, N);
+    const d = img.data;
+    let seed = 0;
+    for (let i = 0; i < style.length; i++) seed = (seed * 131 + style.charCodeAt(i)) & 0x7fffffff;
     const rnd = () => {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
       return seed / 0x7fffffff;
     };
-    const base = kind === 'forest' ? '#26301e' : kind === 'hell' ? '#301d17' : '#28361c';
-    const stoneA = kind === 'forest' ? '#3a4730' : kind === 'hell' ? '#4a3026' : '#3a4a28';
-    const stoneB = kind === 'forest' ? '#303c29' : kind === 'hell' ? '#3c2620' : '#314023';
-    g.fillStyle = base;
-    g.fillRect(0, 0, S, S);
-
-    // 바닥을 이루는 큰 돌 블록(모르타르 줄눈) — 타일이 이어져도 어색하지 않게 정칙 격자
-    const cell = 64;
-    for (let gy = 0; gy < S; gy += cell) {
-      for (let gx = 0; gx < S; gx += cell) {
-        const pickBase = rnd() < 0.5 ? stoneA : stoneB;
-        g.fillStyle = pickBase;
-        g.globalAlpha = 0.55 + rnd() * 0.35;
-        g.beginPath();
-        g.roundRect(gx + 1.5, gy + 1.5, cell - 3, cell - 3, 6);
-        g.fill();
-        g.globalAlpha = 1;
-        // 윗면 하이라이트
-        g.strokeStyle = 'rgba(255,240,210,0.045)';
-        g.lineWidth = 1;
-        g.beginPath();
-        g.moveTo(gx + 4, gy + cell - 5);
-        g.lineTo(gx + 4, gy + 4);
-        g.lineTo(gx + cell - 5, gy + 4);
-        g.stroke();
-        // 금
-        if (rnd() < 0.3) {
-          g.strokeStyle = 'rgba(0,0,0,0.35)';
-          g.beginPath();
-          g.moveTo(gx + rnd() * cell, gy + rnd() * cell);
-          g.lineTo(gx + rnd() * cell, gy + rnd() * cell);
-          g.stroke();
+    const lattices = [];
+    for (const L of [6, 12, 24, 48, 96]) {
+      const a = new Float32Array(L * L);
+      for (let i = 0; i < a.length; i++) a[i] = rnd();
+      lattices.push({ L, a });
+    }
+    const sample = (lat, fx, fy) => {
+      const L = lat.L;
+      const x0 = Math.floor(fx) % L;
+      const y0 = Math.floor(fy) % L;
+      const x1 = (x0 + 1) % L;
+      const y1 = (y0 + 1) % L;
+      let tx = fx - Math.floor(fx);
+      let ty = fy - Math.floor(fy);
+      tx = tx * tx * (3 - 2 * tx);
+      ty = ty * ty * (3 - 2 * ty);
+      const a = lat.a;
+      const v0 = a[y0 * L + x0] * (1 - tx) + a[y0 * L + x1] * tx;
+      const v1 = a[y1 * L + x0] * (1 - tx) + a[y1 * L + x1] * tx;
+      return v0 * (1 - ty) + v1 * ty;
+    };
+    const parse = (hex) => {
+      const h = hex.replace('#', '');
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+    };
+    const c0 = parse(ramp[0]);
+    const c1 = parse(ramp[1] || ramp[0]);
+    const c2 = parse(ramp[2] || ramp[1] || ramp[0]);
+    const w = [0.46, 0.27, 0.16, 0.11, 0.06];
+    for (let y = 0; y < N; y++) {
+      const fy = (y / N) * 1024;
+      for (let x = 0; x < N; x++) {
+        const fx = (x / N) * 1024;
+        let n = 0;
+        for (let i = 0; i < lattices.length; i++) n += sample(lattices[i], (fx * lattices[i].L) / 1024, (fy * lattices[i].L) / 1024) * w[i];
+        // 두 단계 램프: 어두운 흙 → 중간 → 밝은 흙
+        let r;
+        let gg;
+        let b;
+        if (n < 0.5) {
+          const k = n / 0.5;
+          r = c0[0] + (c1[0] - c0[0]) * k;
+          gg = c0[1] + (c1[1] - c0[1]) * k;
+          b = c0[2] + (c1[2] - c0[2]) * k;
+        } else {
+          const k = (n - 0.5) / 0.5;
+          r = c1[0] + (c2[0] - c1[0]) * k;
+          gg = c1[1] + (c2[1] - c1[1]) * k;
+          b = c1[2] + (c2[2] - c1[2]) * k;
         }
+        const j = (y * N + x) * 4;
+        d[j] = r;
+        d[j + 1] = gg;
+        d[j + 2] = b;
+        d[j + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    this.macroCache.set(key, c);
+    return c;
+  }
+
+  makeFloor(kind) {
+    const biome = biomeFor(kind);
+    const P = biome.palette;
+    const F = biome.floor;
+    const S = F.tile || 1024;
+    const c = document.createElement('canvas');
+    c.width = S;
+    c.height = S;
+    const g = c.getContext('2d');
+    let seed = F.style === 'forest' ? 991 : F.style === 'hell' ? 177 : 313;
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed / 0x7fffffff;
+    };
+    // 타일 경계에서 잘리지 않게 필요한 오프셋만 9방향으로 되풀이한다.
+    const wrap = (x, y, r, fn) => {
+      for (const ox of [-S, 0, S]) {
+        if (x + ox + r < 0 || x + ox - r > S) continue;
+        for (const oy of [-S, 0, S]) {
+          if (y + oy + r < 0 || y + oy - r > S) continue;
+          fn(x + ox, y + oy);
+        }
+      }
+    };
+    const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+    const polyPath = (pts, dx = 0, dy = 0) => {
+      g.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const px = pts[i][0] + dx;
+        const py = pts[i][1] + dy;
+        if (i === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.closePath();
+    };
+
+    // ⓪ 저해상도 주기 노이즈를 확대해 깔아 '흙'의 결을 만든다(단색 바탕은 판처럼 보인다).
+    //    노이즈 격자는 타일 크기와 함께 주기적이라 이음새가 생기지 않는다.
+    g.fillStyle = P.base;
+    g.fillRect(0, 0, S, S);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    const noiseLayer = this.groundNoise(F.style, P.groundRamp || [P.base, P.base, P.base]);
+    if (noiseLayer) g.drawImage(noiseLayer, 0, 0, S, S);
+
+    // ① 저주파 얼룩 — 큰 덩어리의 젖은 흙·그늘·그을음(같은 타일이 반복돼도 눈에 띄지 않게)
+    const stainSpecs = [];
+    for (let i = 0; i < 46; i++) stainSpecs.push({ x: rnd() * S, y: rnd() * S, r: 70 + rnd() * 260, col: pick(P.stains), a: 0.16 + rnd() * 0.2 });
+    for (const s of stainSpecs) {
+      wrap(s.x, s.y, s.r, (wx, wy) => {
+        const gr = g.createRadialGradient(wx, wy, 0, wx, wy, s.r);
+        gr.addColorStop(0, hexA(s.col, s.a));
+        gr.addColorStop(0.62, hexA(s.col, s.a * 0.35));
+        gr.addColorStop(1, hexA(s.col, 0));
+        g.fillStyle = gr;
+        g.beginPath();
+        g.arc(wx, wy, s.r, 0, TAU);
+        g.fill();
+      });
+    }
+
+    // ①-b 밝은 흙덩어리 — 바닥에 '면'을 만들어 준다(어두운 얼룩만 있으면 검은 판처럼 보인다)
+    if (P.earth) {
+      const earthSpecs = [];
+      for (let i = 0; i < 20; i++) earthSpecs.push({ x: rnd() * S, y: rnd() * S, r: 90 + rnd() * 260, a: 0.10 + rnd() * 0.16 });
+      for (const s of earthSpecs) {
+        wrap(s.x, s.y, s.r, (wx, wy) => {
+          const gr = g.createRadialGradient(wx, wy, 0, wx, wy, s.r);
+          gr.addColorStop(0, hexA(P.earth, s.a));
+          gr.addColorStop(0.6, hexA(P.earth, s.a * 0.4));
+          gr.addColorStop(1, hexA(P.earth, 0));
+          g.fillStyle = gr;
+          g.beginPath();
+          g.arc(wx, wy, s.r, 0, TAU);
+          g.fill();
+        });
       }
     }
 
-    const wrap = (x, y, fn) => {
-      for (let ox = -1; ox <= 1; ox++) {
-        for (let oy = -1; oy <= 1; oy++) fn(x + ox * S, y + oy * S);
-      }
-    };
+    if (F.style === 'forest') this.paintForestFloor(g, S, rnd, wrap, P, F, pick, polyPath);
+    else if (F.style === 'hell') this.paintHellFloor(g, S, rnd, wrap, P, F, pick, polyPath);
+    else this.paintCowFloor(g, S, rnd, wrap, P, F, pick, polyPath);
 
-    // 큰 얼룩
-    for (let i = 0; i < 46; i++) {
+    // ⑨ 그릿 — 아주 작은 알갱이(바닥이 '재질'로 읽히게 하는 마지막 겹)
+    g.lineCap = 'round';
+    for (let i = 0; i < F.gritCount; i++) {
       const x = rnd() * S;
       const y = rnd() * S;
-      const r = 20 + rnd() * 90;
-      const col =
-        kind === 'forest'
-          ? ['#151d13', '#0c110b', '#1a2417', '#182015'][Math.floor(rnd() * 4)]
-          : kind === 'hell'
-          ? ['#1d1210', '#120909', '#26140f', '#1a0f0c'][Math.floor(rnd() * 4)]
-          : ['#161f10', '#0d1309', '#1d2a14', '#151d0e'][Math.floor(rnd() * 4)];
-      wrap(x, y, (wx, wy) => {
-        const grd = g.createRadialGradient(wx, wy, 0, wx, wy, r);
-        grd.addColorStop(0, col);
-        grd.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = grd;
+      const r = 0.5 + rnd() * 1.5;
+      const light = rnd() < 0.45;
+      const a = 0.04 + rnd() * 0.09;
+      g.fillStyle = light ? `rgba(190,196,170,${a})` : `rgba(0,0,0,${a + 0.02})`;
+      wrap(x, y, r + 1, (wx, wy) => {
         g.beginPath();
         g.arc(wx, wy, r, 0, TAU);
         g.fill();
       });
     }
-
-    // 돌 타일 느낌의 어두운 선
-    g.strokeStyle = 'rgba(0,0,0,0.35)';
-    g.lineWidth = 1.5;
-    for (let i = 0; i < 18; i++) {
-      let x = rnd() * S;
-      let y = rnd() * S;
-      g.beginPath();
-      g.moveTo(x, y);
-      for (let k = 0; k < 4; k++) {
-        x += (rnd() - 0.5) * 90;
-        y += (rnd() - 0.5) * 90;
-        g.lineTo(x, y);
-      }
-      g.stroke();
-    }
-
-    // 자갈/잔디/재
-    for (let i = 0; i < 220; i++) {
-      const x = rnd() * S;
-      const y = rnd() * S;
-      const r = 0.7 + rnd() * 2.4;
-      let col;
-      if (kind === 'forest') col = ['rgba(90,120,70,0.20)', 'rgba(40,60,35,0.55)', 'rgba(120,110,80,0.10)'][Math.floor(rnd() * 3)];
-      else if (kind === 'hell') col = ['rgba(255,90,30,0.20)', 'rgba(60,30,25,0.6)', 'rgba(200,80,40,0.10)'][Math.floor(rnd() * 3)];
-      else col = ['rgba(110,140,60,0.16)', 'rgba(60,75,35,0.5)', 'rgba(130,100,60,0.12)'][Math.floor(rnd() * 3)];
-      g.fillStyle = col;
-      g.beginPath();
-      g.arc(x, y, r, 0, TAU);
-      g.fill();
-    }
-
-    if (kind === 'hell') {
-      // 용암 균열
-      for (let i = 0; i < 7; i++) {
-        let x = rnd() * S;
-        let y = rnd() * S;
-        g.strokeStyle = 'rgba(255,90,20,0.5)';
-        g.shadowColor = '#ff5a1a';
-        g.shadowBlur = 12;
-        g.lineWidth = 1 + rnd() * 2;
-        g.beginPath();
-        g.moveTo(x, y);
-        for (let k = 0; k < 6; k++) {
-          x += (rnd() - 0.5) * 60;
-          y += (rnd() - 0.5) * 60;
-          g.lineTo(x, y);
-        }
-        g.stroke();
-      }
-      g.shadowBlur = 0;
-    }
-    if (kind === 'cow') {
-      // 핏자국
-      for (let i = 0; i < 8; i++) {
-        const x = rnd() * S;
-        const y = rnd() * S;
-        g.fillStyle = 'rgba(70,14,14,0.5)';
-        g.beginPath();
-        g.ellipse(x, y, 10 + rnd() * 22, 6 + rnd() * 14, rnd() * TAU, 0, TAU);
-        g.fill();
-      }
-    }
     return c;
   }
 
+  paintForestFloor(g, S, rnd, wrap, P, F, pick, polyPath) {
+    // ② 이끼 — 돌 홈에 앉은 어두운 초록 덩어리
+    const moss = [];
+    for (let i = 0; i < 26; i++) moss.push({ x: rnd() * S, y: rnd() * S, rx: 40 + rnd() * 110, ry: 22 + rnd() * 60, rot: rnd() * TAU });
+    for (const m of moss) {
+      wrap(m.x, m.y, m.rx + 10, (wx, wy) => {
+        for (let k = 0; k < 3; k++) {
+          g.fillStyle = `rgba(28,40,20,${0.16 + k * 0.05})`;
+          g.beginPath();
+          g.ellipse(wx + (k - 1) * m.rx * 0.22, wy + (k - 1) * m.ry * 0.2, m.rx * (0.7 + k * 0.1), m.ry * (0.7 + k * 0.1), m.rot, 0, TAU);
+          g.fill();
+        }
+      });
+    }
+    // ③ 돌 — 바닥에 흩어진 납작한 판(높이 없음). 격자 없이 무리지어 놓아 반복이 보이지 않는다.
+    const rocks = [];
+    for (let g = 0; g < 22; g++) {
+      const gx = rnd() * S;
+      const gy = rnd() * S;
+      const n = 1 + Math.floor(rnd() * 4);
+      for (let k = 0; k < n; k++) {
+        const rr = 13 + rnd() * 30;
+        const nn = 6 + Math.floor(rnd() * 3);
+        const pts = [];
+        for (let i = 0; i < nn; i++) {
+          const a = (i / nn) * TAU;
+          const d = rr * (0.62 + rnd() * 0.45);
+          pts.push([Math.cos(a) * d, Math.sin(a) * d * (0.5 + rnd() * 0.22)]);
+        }
+        const specks = [];
+        for (let i = 0; i < 7; i++) {
+          const ang = rnd() * TAU;
+          const dd = rnd() * rr * 0.8;
+          specks.push([Math.cos(ang) * dd, Math.sin(ang) * dd * 0.5, 0.6 + rnd() * 1.8, rnd() < 0.5 ? -(0.04 + rnd() * 0.06) : 0.02 + rnd() * 0.05]);
+        }
+        rocks.push({
+          x: gx + (rnd() - 0.5) * 150,
+          y: gy + (rnd() - 0.5) * 120,
+          rr,
+          pts,
+          rot: rnd() * TAU,
+          col: pick(P.stones),
+          a: 0.72 + rnd() * 0.2,
+          specks,
+          crack: rnd() < 0.35 ? Array.from({ length: 3 }, () => [(rnd() - 0.5) * rr, (rnd() - 0.5) * rr * 0.5]) : null,
+        });
+      }
+    }
+    for (const s of rocks) {
+      wrap(s.x, s.y, s.rr + 10, (wx, wy) => {
+        g.save();
+        g.translate(wx, wy);
+        g.rotate(s.rot);
+        // 땅에 눌린 그림자(아주 얇게)
+        g.fillStyle = 'rgba(0,0,0,0.30)';
+        polyPath(s.pts, 2.0, 2.6);
+        g.fill();
+        const lg = g.createLinearGradient(-s.rr * 0.7, -s.rr * 0.7, s.rr * 0.7, s.rr * 0.7);
+        lg.addColorStop(0, hexA(P.stoneTop, s.a));
+        lg.addColorStop(0.5, hexA(s.col, s.a));
+        lg.addColorStop(1, hexA(P.stoneBottom, s.a));
+        g.fillStyle = lg;
+        polyPath(s.pts);
+        g.fill();
+        g.save();
+        polyPath(s.pts);
+        g.clip();
+        for (const [sx, sy, sr, sa] of s.specks) {
+          g.fillStyle = sa > 0 ? `rgba(196,208,178,${sa})` : `rgba(0,0,0,${-sa})`;
+          g.beginPath();
+          g.arc(sx, sy, sr, 0, TAU);
+          g.fill();
+        }
+        g.restore();
+        g.strokeStyle = 'rgba(172,186,152,0.13)';
+        g.lineWidth = 1;
+        polyPath(s.pts);
+        g.stroke();
+        if (s.crack) {
+          g.strokeStyle = 'rgba(4,6,3,0.5)';
+          g.lineWidth = 1;
+          g.beginPath();
+          s.crack.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py)));
+          g.stroke();
+        }
+        // 이끼는 돌 가장자리에만 (홈을 따라)
+        if (s.a > 0.9) {
+          g.fillStyle = 'rgba(40,58,32,0.35)';
+          g.beginPath();
+          g.ellipse(-s.rr * 0.3, s.rr * 0.28, s.rr * 0.5, s.rr * 0.18, 0.3, 0, TAU);
+          g.fill();
+        }
+        g.restore();
+      });
+    }
+    // ④ 드러난 나무뿌리 — 땅속으로 번지는 검은 갈래(높이 없음 · 충돌 없음)
+    const roots = [];
+    for (let i = 0; i < F.rootCount; i++) {
+      const arms = 3 + Math.floor(rnd() * 3);
+      const baseA = rnd() * TAU;
+      const list = [];
+      for (let k = 0; k < arms; k++) {
+        list.push({ a: baseA + (k / arms) * TAU + (rnd() - 0.5) * 0.55, len: 44 + rnd() * 78, w0: 2.6 + rnd() * 2.6 });
+      }
+      roots.push({ x: rnd() * S, y: rnd() * S, list });
+    }
+    for (const r of roots) {
+      wrap(r.x, r.y, 140, (wx, wy) => {
+        g.save();
+        g.translate(wx, wy);
+        g.lineCap = 'round';
+        for (const a of r.list) {
+          g.strokeStyle = hexA(P.root, 0.55);
+          g.lineWidth = a.w0;
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.quadraticCurveTo(Math.cos(a.a) * a.len * 0.5, Math.sin(a.a) * a.len * 0.5 + 5, Math.cos(a.a + 0.2) * a.len, Math.sin(a.a + 0.2) * a.len);
+          g.stroke();
+          g.strokeStyle = 'rgba(150,162,120,0.045)';
+          g.lineWidth = 0.9;
+          g.beginPath();
+          g.moveTo(Math.cos(a.a) * 2, Math.sin(a.a) * 2 - 1.2);
+          g.quadraticCurveTo(Math.cos(a.a) * a.len * 0.5, Math.sin(a.a) * a.len * 0.5 + 3, Math.cos(a.a + 0.2) * a.len, Math.sin(a.a + 0.2) * a.len - 1.2);
+          g.stroke();
+        }
+        g.restore();
+      });
+    }
+    // ⑤ 낙엽 — 마른 잎 조각(작고 어둡게, 바닥에 눌어붙은 느낌)
+    const leaves = [];
+    for (let i = 0; i < F.leafCount; i++) {
+      leaves.push({ x: rnd() * S, y: rnd() * S, rx: 1.6 + rnd() * 4.2, ry: 0.8 + rnd() * 2.2, rot: rnd() * TAU, col: pick(P.litter), a: 0.35 + rnd() * 0.45 });
+    }
+    for (const l of leaves) {
+      g.fillStyle = hexA(l.col, l.a);
+      wrap(l.x, l.y, l.rx + 2, (wx, wy) => {
+        g.save();
+        g.translate(wx, wy);
+        g.rotate(l.rot);
+        g.beginPath();
+        g.ellipse(0, 0, l.rx, l.ry, 0, 0, TAU);
+        g.fill();
+        g.restore();
+      });
+    }
+    // ⑥ 잔가지
+    g.strokeStyle = 'rgba(30,24,14,0.5)';
+    for (let i = 0; i < 30; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      const a = rnd() * TAU;
+      const len = 8 + rnd() * 22;
+      g.lineWidth = 0.8 + rnd() * 0.8;
+      wrap(x, y, len, (wx, wy) => {
+        g.beginPath();
+        g.moveTo(wx, wy);
+        g.lineTo(wx + Math.cos(a) * len, wy + Math.sin(a) * len);
+        g.stroke();
+      });
+    }
+  }
+
+  paintHellFloor(g, S, rnd, wrap, P, F, pick, polyPath) {
+    // ② 판석 — 6×6 지터 격자(짝수 행이라 타일 경계에서도 이어진다) + 행마다 반 칸 엇갈림
+    const N = F.slabRows || 8;
+    const cell = S / N;
+    const slabs = [];
+    for (let row = 0; row < N; row++) {
+      for (let col = 0; col < N; col++) {
+        const cx = col * cell + cell * (0.5 + (row % 2) * 0.5) + (rnd() - 0.5) * cell * 0.22;
+        const cy = row * cell + cell * 0.5 + (rnd() - 0.5) * cell * 0.22;
+        const n = 5;
+        const pts = [];
+        const rot = (rnd() - 0.5) * 0.4;
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * TAU + rot + rnd() * 0.42;
+          const d = cell * (0.56 + rnd() * 0.14);
+          pts.push([Math.cos(a) * d, Math.sin(a) * d * (0.88 + rnd() * 0.12)]);
+        }
+        const cracks = [];
+        if (rnd() < 0.42) {
+          let cxp = (rnd() - 0.5) * cell * 0.5;
+          let cyp = (rnd() - 0.5) * cell * 0.4;
+          const seg = [[cxp, cyp]];
+          const cnt = 2 + Math.floor(rnd() * 3);
+          for (let k = 0; k < cnt; k++) {
+            cxp += (rnd() - 0.5) * cell * 0.36;
+            cyp += (rnd() - 0.5) * cell * 0.3;
+            seg.push([cxp, cyp]);
+          }
+          cracks.push(seg);
+        }
+        const specks = [];
+        for (let k = 0; k < 10; k++) {
+          const ang = rnd() * TAU;
+          const dd = rnd() * cell * 0.4;
+          specks.push([Math.cos(ang) * dd, Math.sin(ang) * dd * 0.6, 0.7 + rnd() * 2.2, rnd() < 0.55 ? -(0.05 + rnd() * 0.08) : 0.02 + rnd() * 0.06]);
+        }
+        slabs.push({ cx, cy, cell, pts, col: pick(P.stones), shade: rnd(), cracks, specks, chipped: rnd() < 0.2 });
+      }
+    }
+    // 판석 사이의 홈은 각 판석의 두꺼운 테두리로 만든다(바탕 얼룩을 지우지 않게)
+    // ③ 용암 이음새 — 판석 사이로 스며 나온 붉은 빛(작고 낮게: 화면을 밝히지 않는다)
+    for (let i = 0; i < F.seamCount; i++) {
+      const x0 = rnd() * S;
+      const y0 = rnd() * S;
+      const pts = [[0, 0]];
+      let px = 0;
+      let py = 0;
+      const cnt = 4 + Math.floor(rnd() * 3);
+      for (let k = 0; k < cnt; k++) {
+        px += 26 + rnd() * 54;
+        py += (rnd() - 0.5) * 54;
+        pts.push([px, py]);
+      }
+      const wdt = 1.2 + rnd() * 1.4;
+      wrap(x0, y0, 260, (wx, wy) => {
+        g.save();
+        g.translate(wx, wy);
+        g.strokeStyle = hexA(P.accent, 0.30);
+        g.shadowColor = P.accent;
+        g.shadowBlur = 7;
+        g.lineWidth = wdt;
+        g.beginPath();
+        pts.forEach(([qx, qy], k) => (k ? g.lineTo(qx, qy) : g.moveTo(qx, qy)));
+        g.stroke();
+        g.shadowBlur = 0;
+        g.fillStyle = hexA(P.accent, 0.5);
+        for (const [qx, qy] of pts) {
+          g.beginPath();
+          g.arc(qx, qy, 1.5, 0, TAU);
+          g.fill();
+        }
+        g.restore();
+      });
+    }
+    for (const s of slabs) {
+      wrap(s.cx, s.cy, s.cell, (wx, wy) => {
+        g.save();
+        g.translate(wx, wy);
+        // 홈(모르타르) — 얇게. 넓은 검은 띠는 격자로 보인다.
+        g.fillStyle = 'rgba(5,3,2,0.85)';
+        polyPath(s.pts.map(([px, py]) => [px * 1.02, py * 1.025]), 0, 0);
+        g.fill();
+        const lg = g.createLinearGradient(-s.cell * 0.4, -s.cell * 0.4, s.cell * 0.4, s.cell * 0.4);
+        lg.addColorStop(0, hexA(P.stoneTop, 0.95));
+        lg.addColorStop(0.5, hexA(s.col, 0.95));
+        lg.addColorStop(1, hexA(P.stoneBottom, 0.95));
+        g.fillStyle = lg;
+        polyPath(s.pts);
+        g.fill();
+        g.save();
+        polyPath(s.pts);
+        g.clip();
+        for (const [sx, sy, sr, sa] of s.specks) {
+          g.fillStyle = sa > 0 ? `rgba(224,196,164,${sa})` : `rgba(0,0,0,${-sa})`;
+          g.beginPath();
+          g.arc(sx, sy, sr, 0, TAU);
+          g.fill();
+        }
+        g.restore();
+        g.strokeStyle = 'rgba(226,196,162,0.10)';
+        g.lineWidth = 1.2;
+        polyPath(s.pts);
+        g.stroke();
+        // 그을음
+        if (s.shade > 0.7) {
+          g.fillStyle = 'rgba(0,0,0,0.12)';
+          g.beginPath();
+          g.ellipse(s.cell * 0.1, s.cell * 0.08, s.cell * 0.24, s.cell * 0.15, 0.4, 0, TAU);
+          g.fill();
+        }
+        // 균열
+        g.strokeStyle = 'rgba(6,3,2,0.6)';
+        g.lineWidth = 1.5;
+        for (const seg of s.cracks) {
+          g.beginPath();
+          seg.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py)));
+          g.stroke();
+        }
+        // 깨진 모서리 — 한쪽을 덮어 '오래된 바닥'으로
+        if (s.chipped) {
+          // 깨진 모서리 — 큰 삼각형은 오브제처럼 보인다. 작은 결손만.
+          g.fillStyle = 'rgba(6,3,2,0.30)';
+          g.beginPath();
+          g.moveTo(s.cell * 0.4, s.cell * 0.18);
+          g.lineTo(s.cell * 0.3, s.cell * 0.06);
+          g.lineTo(s.cell * 0.44, s.cell * 0.02);
+          g.closePath();
+          g.fill();
+        }
+        g.restore();
+      });
+    }
+    // ④ 화산재 웅덩이 — 밝은 회갈색 먼지가 얇게 앉은 자리
+    const ash = [];
+    for (let i = 0; i < 14; i++) ash.push({ x: rnd() * S, y: rnd() * S, rx: 30 + rnd() * 90, ry: 14 + rnd() * 40, rot: rnd() * TAU });
+    for (const a of ash) {
+      wrap(a.x, a.y, a.rx + 8, (wx, wy) => {
+        g.fillStyle = 'rgba(196,176,156,0.045)';
+        g.beginPath();
+        g.ellipse(wx, wy, a.rx, a.ry, a.rot, 0, TAU);
+        g.fill();
+      });
+    }
+  }
+
+  paintCowFloor(g, S, rnd, wrap, P, F, pick, polyPath) {
+    // ② 거친 흙덩이 — 작은 각진 덩어리
+    const clods = [];
+    for (let i = 0; i < F.clodCount; i++) {
+      const n = 5 + Math.floor(rnd() * 2);
+      const rr = 3 + rnd() * 9;
+      const pts = [];
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * TAU;
+        pts.push([Math.cos(a) * rr * (0.7 + rnd() * 0.5), Math.sin(a) * rr * (0.5 + rnd() * 0.4)]);
+      }
+      clods.push({ x: rnd() * S, y: rnd() * S, rr, pts, col: pick(P.stones), rot: rnd() * TAU });
+    }
+    for (const s of clods) {
+      wrap(s.x, s.y, s.rr + 4, (wx, wy) => {
+        g.save();
+        g.translate(wx, wy);
+        g.rotate(s.rot);
+        g.fillStyle = 'rgba(0,0,0,0.3)';
+        polyPath(s.pts, 1.2, 1.8);
+        g.fill();
+        g.fillStyle = hexA(s.col, 0.85);
+        polyPath(s.pts);
+        g.fill();
+        g.strokeStyle = 'rgba(220,200,150,0.07)';
+        g.lineWidth = 0.9;
+        g.stroke();
+        g.restore();
+      });
+    }
+    // ②-b 마른 풀밭 얼룩 — 바닥에 누런 결을 만들어 '목초지'로 읽히게
+    for (let i = 0; i < 16; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      const rx = 40 + rnd() * 130;
+      const ry = 20 + rnd() * 60;
+      const rot = rnd() * TAU;
+      const col = rnd() < 0.5 ? '#3A3018' : '#2E2814';
+      wrap(x, y, rx + 10, (wx, wy) => {
+        g.fillStyle = hexA(col, 0.16);
+        g.beginPath();
+        g.ellipse(wx, wy, rx, ry, rot, 0, TAU);
+        g.fill();
+      });
+    }
+
+    // ③ 마른 풀 — 눕혀 그린 포기(높이 없음)
+    const tufts = [];
+    for (let i = 0; i < F.grassCount; i++) {
+      const blades = [];
+      const tall = rnd() < 0.3;
+      const n = (tall ? 4 : 3) + Math.floor(rnd() * 4);
+      for (let k = 0; k < n; k++) blades.push({ a: -Math.PI * 0.5 + (rnd() - 0.5) * 2.6, len: tall ? 12 + rnd() * 20 : 6 + rnd() * 13, bend: (rnd() - 0.5) * 7 });
+      tufts.push({ x: rnd() * S, y: rnd() * S, blades, col: pick(P.litter), a: tall ? 0.16 + rnd() * 0.16 : 0.26 + rnd() * 0.3 });
+    }
+    for (const t of tufts) {
+      g.strokeStyle = hexA(t.col, t.a);
+      g.lineWidth = 1.1;
+      wrap(t.x, t.y, 22, (wx, wy) => {
+        for (const b of t.blades) {
+          g.beginPath();
+          g.moveTo(wx, wy);
+          g.quadraticCurveTo(wx + Math.cos(b.a) * b.len * 0.5, wy + Math.sin(b.a) * b.len * 0.5 + b.bend * 0.3, wx + Math.cos(b.a) * b.len, wy + Math.sin(b.a) * b.len);
+          g.stroke();
+        }
+      });
+    }
+    // ④ 발굽 자국
+    const hoofs = [];
+    for (let i = 0; i < F.hoofCount; i++) hoofs.push({ x: rnd() * S, y: rnd() * S, rot: rnd() * TAU, s: 0.8 + rnd() * 0.6 });
+    for (const h of hoofs) {
+      wrap(h.x, h.y, 20, (wx, wy) => {
+        g.save();
+        g.translate(wx, wy);
+        g.rotate(h.rot);
+        g.fillStyle = 'rgba(10,7,3,0.5)';
+        g.beginPath();
+        g.ellipse(-5 * h.s, 0, 4.2 * h.s, 5.6 * h.s, 0.12, 0, TAU);
+        g.fill();
+        g.beginPath();
+        g.ellipse(5 * h.s, 0.6, 4 * h.s, 5.2 * h.s, -0.12, 0, TAU);
+        g.fill();
+        g.strokeStyle = 'rgba(210,190,140,0.06)';
+        g.lineWidth = 0.9;
+        g.beginPath();
+        g.ellipse(-5 * h.s, 0, 4.2 * h.s, 5.6 * h.s, 0.12, 0, TAU);
+        g.stroke();
+        g.restore();
+      });
+    }
+    // ⑤ 마른 짚
+    g.lineWidth = 1;
+    for (let i = 0; i < F.strawCount; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      const a = rnd() * TAU;
+      const len = 5 + rnd() * 14;
+      g.strokeStyle = `rgba(196,168,104,${0.10 + rnd() * 0.12})`;
+      wrap(x, y, len, (wx, wy) => {
+        g.beginPath();
+        g.moveTo(wx, wy);
+        g.lineTo(wx + Math.cos(a) * len, wy + Math.sin(a) * len);
+        g.stroke();
+      });
+    }
+    // ⑥ 오래된 핏자국 — 불길한 농경지의 흔적(아주 낮은 알파, 넓게)
+    for (let i = 0; i < 4; i++) {
+      const x = rnd() * S;
+      const y = rnd() * S;
+      const rx = 34 + rnd() * 70;
+      const ry = 18 + rnd() * 34;
+      const rot = rnd() * TAU;
+      const drops = [];
+      for (let k = 0; k < 7; k++) drops.push([(rnd() - 0.5) * rx * 2.2, (rnd() - 0.5) * ry * 2.4, 1.2 + rnd() * 2.4]);
+      wrap(x, y, rx + 30, (wx, wy) => {
+        g.fillStyle = hexA(P.blood, 0.20);
+        g.beginPath();
+        g.ellipse(wx, wy, rx, ry, rot, 0, TAU);
+        g.fill();
+        g.fillStyle = hexA(P.blood, 0.26);
+        for (const [dx, dy, r] of drops) {
+          g.beginPath();
+          g.arc(wx + dx, wy + dy, r, 0, TAU);
+          g.fill();
+        }
+      });
+    }
+  }
+
   makeDecor(stage) {
-    let seed = stage.id === 'forest' ? 77 : stage.id === 'hell' ? 9911 : 5150;
+    const b = biomeFor(stage.floor);
+    const L = b.lights;
+    let seed = L.kind === 'brazier' ? 77 : L.kind === 'vent' ? 9911 : 5150;
     const rnd = () => {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
       return seed / 0x7fffffff;
     };
     const lights = [];
-    for (let x = 320; x < WORLD.w; x += 460) {
-      for (let y = 300; y < WORLD.h; y += 440) {
-        if (rnd() < 0.72) {
-          lights.push({ x: x + (rnd() - 0.5) * 140, y: y + (rnd() - 0.5) * 120, kind: 'brazier', seed: rnd() * 10 });
+    for (let x = L.cell * 0.5; x < WORLD.w; x += L.cell) {
+      for (let y = L.cell * 0.5; y < WORLD.h; y += L.cell) {
+        if (rnd() < L.chance) {
+          lights.push({
+            x: x + (rnd() - 0.5) * L.cell * 0.55,
+            y: y + (rnd() - 0.5) * L.cell * 0.5,
+            kind: L.kind,
+            seed: rnd() * 10,
+            radius: L.radius * (0.85 + rnd() * 0.4),
+            alpha: L.alpha,
+            color: L.color,
+          });
         }
       }
     }
     return lights;
   }
 
+  // ---------- 납작한 바닥 디테일 (충돌 없음 · 눕혀서 그린다) ----------
+  flatSprite(type) {
+    const kind = this.biome ? this.biome.id : 'forest';
+    const key = 'flat:' + kind + ':' + type;
+    if (this.propCache.has(key)) return this.propCache.get(key);
+    const P = biomeFor(kind).palette;
+    const SIZES = {
+      leafPatch: [96, 52],
+      flatRock: [82, 44],
+      rootFan: [140, 70],
+      grassDry: [56, 30],
+      bonePile: [46, 26],
+      emberSeam: [118, 48],
+      crackFan: [126, 54],
+      charSlab: [104, 52],
+      sootPatch: [98, 48],
+      grassTuftDry: [68, 38],
+      mudClod: [50, 30],
+      hoofPrint: [34, 24],
+      strawPile: [76, 34],
+      bloodStain: [96, 54],
+    };
+    const [wCss, hCss] = SIZES[type] || [60, 34];
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(wCss * this.dpr));
+    c.height = Math.max(1, Math.round(hCss * this.dpr));
+    const g = c.getContext('2d');
+    g.scale(this.dpr, this.dpr);
+    g.translate(wCss / 2, hCss / 2);
+    let seed = 1;
+    for (let i = 0; i < type.length; i++) seed = (seed * 131 + type.charCodeAt(i)) & 0x7fffffff;
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed / 0x7fffffff;
+    };
+    const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+
+    if (type === 'leafPatch') {
+      for (let i = 0; i < 16; i++) {
+        g.fillStyle = hexA(pick(P.litter), 0.4 + rnd() * 0.45);
+        g.save();
+        g.translate((rnd() - 0.5) * wCss * 0.82, (rnd() - 0.5) * hCss * 0.7);
+        g.rotate(rnd() * TAU);
+        g.beginPath();
+        g.ellipse(0, 0, 1.6 + rnd() * 3.6, 0.8 + rnd() * 1.8, 0, 0, TAU);
+        g.fill();
+        g.restore();
+      }
+    } else if (type === 'flatRock') {
+      const n = 7;
+      const pts = [];
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * TAU;
+        const d = (wCss * 0.36) * (0.62 + rnd() * 0.5);
+        pts.push([Math.cos(a) * d, Math.sin(a) * d * 0.5]);
+      }
+      g.fillStyle = 'rgba(0,0,0,0.32)';
+      g.beginPath();
+      pts.forEach(([px, py], i) => (i ? g.lineTo(px + 1.6, py + 2.2) : g.moveTo(px + 1.6, py + 2.2)));
+      g.closePath();
+      g.fill();
+      g.fillStyle = hexA(pick(P.stones), 0.9);
+      g.beginPath();
+      pts.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py)));
+      g.closePath();
+      g.fill();
+      g.strokeStyle = 'rgba(170,182,150,0.10)';
+      g.lineWidth = 1;
+      g.stroke();
+    } else if (type === 'rootFan') {
+      g.lineCap = 'round';
+      const arms = 4 + Math.floor(rnd() * 3);
+      for (let k = 0; k < arms; k++) {
+        const a = (k / arms) * TAU + (rnd() - 0.5) * 0.6;
+        const len = wCss * (0.22 + rnd() * 0.22);
+        g.strokeStyle = hexA(P.root, 0.5);
+        g.lineWidth = 2 + rnd() * 2.4;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.quadraticCurveTo(Math.cos(a) * len * 0.5, Math.sin(a) * len * 0.45, Math.cos(a + 0.22) * len, Math.sin(a + 0.22) * len * 0.55);
+        g.stroke();
+        g.strokeStyle = 'rgba(150,162,120,0.05)';
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * 2, Math.sin(a) * 2 - 1);
+        g.quadraticCurveTo(Math.cos(a) * len * 0.5, Math.sin(a) * len * 0.45, Math.cos(a + 0.22) * len, Math.sin(a + 0.22) * len * 0.55 - 1);
+        g.stroke();
+      }
+    } else if (type === 'grassDry') {
+      g.strokeStyle = hexA(P.grass, 0.32);
+      g.lineWidth = 1;
+      for (let i = 0; i < 8; i++) {
+        const a = -Math.PI * 0.5 + (rnd() - 0.5) * 2.2;
+        const len = 8 + rnd() * 12;
+        g.beginPath();
+        g.moveTo(0, hCss * 0.3);
+        g.quadraticCurveTo(Math.cos(a) * len * 0.5, Math.sin(a) * len * 0.6, Math.cos(a) * len, Math.sin(a) * len);
+        g.stroke();
+      }
+    } else if (type === 'bonePile') {
+      g.fillStyle = hexA(P.bone, 0.32);
+      g.strokeStyle = 'rgba(0,0,0,0.35)';
+      g.lineWidth = 1;
+      for (let i = 0; i < 3; i++) {
+        g.save();
+        g.rotate(-0.5 + i * 0.5);
+        g.beginPath();
+        g.roundRect(-10 + i * 3, -2 + (i % 2) * 4, 18 - i * 3, 3.2, 1.6);
+        g.fill();
+        g.stroke();
+        g.restore();
+      }
+      g.beginPath();
+      g.arc(wCss * 0.22, -2, 4, 0, TAU);
+      g.fill();
+    } else if (type === 'emberSeam') {
+      const pts = [[-wCss * 0.42, -2]];
+      let px = -wCss * 0.42;
+      let py = -2;
+      for (let k = 0; k < 4; k++) {
+        px += wCss * (0.12 + rnd() * 0.14);
+        py += (rnd() - 0.5) * 12;
+        pts.push([px, py]);
+      }
+      g.strokeStyle = hexA(P.accent, 0.26);
+      g.shadowColor = P.accent;
+      g.shadowBlur = 5;
+      g.lineWidth = 1.3 + rnd();
+      g.beginPath();
+      pts.forEach(([qx, qy], i) => (i ? g.lineTo(qx, qy) : g.moveTo(qx, qy)));
+      g.stroke();
+      g.shadowBlur = 0;
+      g.fillStyle = hexA(P.accent, 0.4);
+      for (const [qx, qy] of pts) {
+        g.beginPath();
+        g.arc(qx, qy, 1.2, 0, TAU);
+        g.fill();
+      }
+    } else if (type === 'crackFan') {
+      g.strokeStyle = 'rgba(5,3,2,0.55)';
+      g.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const a = rnd() * TAU;
+        const len = wCss * (0.2 + rnd() * 0.2);
+        g.lineWidth = 1.4 + rnd();
+        g.beginPath();
+        g.moveTo(0, 0);
+        let px = 0;
+        let py = 0;
+        for (let k = 0; k < 3; k++) {
+          px += Math.cos(a + (rnd() - 0.5) * 0.9) * len * 0.4;
+          py += Math.sin(a + (rnd() - 0.5) * 0.9) * len * 0.3;
+          g.lineTo(px, py);
+        }
+        g.stroke();
+      }
+      g.strokeStyle = hexA(P.accent, 0.10);
+      g.lineWidth = 0.8;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(wCss * 0.16, -hCss * 0.1);
+      g.stroke();
+    } else if (type === 'charSlab') {
+      for (let i = 0; i < 3; i++) {
+        const w = wCss * (0.22 + rnd() * 0.16);
+        const h = hCss * (0.2 + rnd() * 0.16);
+        g.save();
+        g.translate((rnd() - 0.5) * wCss * 0.6, (rnd() - 0.5) * hCss * 0.5);
+        g.rotate((rnd() - 0.5) * 0.8);
+        g.fillStyle = 'rgba(0,0,0,0.3)';
+        g.fillRect(-w / 2 + 1.5, -h / 2 + 2, w, h);
+        g.fillStyle = hexA(pick(P.stones), 0.9);
+        g.fillRect(-w / 2, -h / 2, w, h);
+        g.strokeStyle = 'rgba(0,0,0,0.45)';
+        g.lineWidth = 1.2;
+        g.strokeRect(-w / 2, -h / 2, w, h);
+        g.restore();
+      }
+    } else if (type === 'sootPatch') {
+      for (let i = 0; i < 3; i++) {
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, wCss * 0.4);
+        gr.addColorStop(0, 'rgba(0,0,0,0.22)');
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr;
+        g.beginPath();
+        g.ellipse((i - 1) * wCss * 0.14, (rnd() - 0.5) * hCss * 0.3, wCss * 0.34, hCss * 0.3, 0, 0, TAU);
+        g.fill();
+      }
+    } else if (type === 'grassTuftDry') {
+      g.strokeStyle = hexA(P.litter[1] || P.grass, 0.30);
+      g.lineWidth = 1.1;
+      for (let i = 0; i < 11; i++) {
+        const a = -Math.PI * 0.5 + (rnd() - 0.5) * 2.6;
+        const len = 8 + rnd() * 16;
+        g.beginPath();
+        g.moveTo(0, hCss * 0.34);
+        g.quadraticCurveTo(Math.cos(a) * len * 0.5, Math.sin(a) * len * 0.6, Math.cos(a) * len, Math.sin(a) * len * 0.9);
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(0,0,0,0.18)';
+      g.beginPath();
+      g.ellipse(0, hCss * 0.34, 7, 2.4, 0, 0, TAU);
+      g.fill();
+    } else if (type === 'mudClod') {
+      for (let i = 0; i < 4; i++) {
+        const n = 5;
+        const rr = 3 + rnd() * 6;
+        g.fillStyle = i === 0 ? 'rgba(0,0,0,0.28)' : hexA(pick(P.stones), 0.85);
+        g.save();
+        g.translate((rnd() - 0.5) * wCss * 0.7 + (i === 0 ? 1.5 : 0), (rnd() - 0.5) * hCss * 0.6 + (i === 0 ? 2 : 0));
+        g.beginPath();
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * TAU;
+          const px = Math.cos(a) * rr * (0.7 + rnd() * 0.4);
+          const py = Math.sin(a) * rr * (0.45 + rnd() * 0.3);
+          if (!k) g.moveTo(px, py);
+          else g.lineTo(px, py);
+        }
+        g.closePath();
+        g.fill();
+        g.restore();
+      }
+    } else if (type === 'hoofPrint') {
+      for (let i = 0; i < 2; i++) {
+        g.fillStyle = 'rgba(10,7,3,0.45)';
+        g.beginPath();
+        g.ellipse((i - 0.5) * 11, (i % 2) * 1.5, 4.4, 5.8, i ? -0.12 : 0.12, 0, TAU);
+        g.fill();
+      }
+      g.strokeStyle = 'rgba(214,194,142,0.07)';
+      g.lineWidth = 0.9;
+      g.beginPath();
+      g.ellipse(-5.5, 0, 4.4, 5.8, 0.12, 0, TAU);
+      g.stroke();
+    } else if (type === 'strawPile') {
+      g.lineWidth = 1;
+      for (let i = 0; i < 12; i++) {
+        g.strokeStyle = `rgba(200,172,108,${0.10 + rnd() * 0.12})`;
+        const a = rnd() * TAU;
+        const len = 6 + rnd() * 16;
+        const ox = (rnd() - 0.5) * wCss * 0.7;
+        const oy = (rnd() - 0.5) * hCss * 0.5;
+        g.beginPath();
+        g.moveTo(ox, oy);
+        g.lineTo(ox + Math.cos(a) * len, oy + Math.sin(a) * len);
+        g.stroke();
+      }
+    } else if (type === 'bloodStain') {
+      g.fillStyle = hexA(P.blood, 0.20);
+      g.beginPath();
+      g.ellipse(0, 0, wCss * 0.32, hCss * 0.3, 0.4, 0, TAU);
+      g.fill();
+      g.fillStyle = hexA(P.blood, 0.26);
+      for (let i = 0; i < 8; i++) {
+        g.beginPath();
+        g.arc((rnd() - 0.5) * wCss * 0.8, (rnd() - 0.5) * hCss * 0.7, 1 + rnd() * 2.2, 0, TAU);
+        g.fill();
+      }
+    }
+    const sprite = { c, w: wCss, h: hCss };
+    this.propCache.set(key, sprite);
+    return sprite;
+  }
+
+  // 저주파 얼룩용 소프트 스프라이트(매 프레임 그라디언트 생성을 피한다)
+  macroBlob(color) {
+    const key = 'macro:' + color;
+    if (this.macroCache.has(key)) return this.macroCache.get(key);
+    const S = 256;
+    const c = document.createElement('canvas');
+    c.width = S;
+    c.height = S;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(S / 2, S / 2, 8, S / 2, S / 2, S / 2);
+    gr.addColorStop(0, hexA(color, 0.85));
+    gr.addColorStop(0.45, hexA(color, 0.45));
+    gr.addColorStop(1, hexA(color, 0));
+    g.fillStyle = gr;
+    g.fillRect(0, 0, S, S);
+    this.macroCache.set(key, c);
+    return c;
+  }
+
+  // ---------- 스테이지 지형 (바이옴별 · 결정론적 그리드 해시 · 시야 안쪽만) ----------
+  //  ① 대형 저주파 얼룩 + 구조물 그늘 — 1024 타일이 반복돼도 같은 무늬가 이어져 보이지 않게
+  //     서로 다른 주기(CELL 840~900 ≠ 1024)로 겹친다.
+  drawGroundMacro(ctx, game, view) {
+    const b = this.biome || biomeFor('forest');
+    const M = b.macro;
+    const CELL = M.cell;
+    const blob = this.macroBlob(M.tint);
+    const lightBlob = M.light ? this.macroBlob(M.light) : null;
+    const cx0 = Math.floor((view.x - 400) / CELL);
+    const cx1 = Math.floor((view.x + view.w + 400) / CELL);
+    const cy0 = Math.floor((view.y - 400) / CELL);
+    const cy1 = Math.floor((view.y + view.h + 400) / CELL);
+    ctx.save();
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const r = hash2(cx, cy, M.seed);
+        const x = cx * CELL + (0.1 + 0.8 * hash2(cx, cy, M.seed + 3)) * CELL;
+        const y = cy * CELL + (0.1 + 0.8 * hash2(cx, cy, M.seed + 5)) * CELL;
+        const size = M.size * (0.7 + 0.6 * hash2(cx, cy, M.seed + 7));
+        if (lightBlob && r > 0.62) {
+          // 밝은 흙/이끼 얼룩 — 어두운 얼룩만 있으면 큰 덩어리만 보인다
+          ctx.globalAlpha = M.alpha * 0.55 * (0.4 + 0.8 * (1 - r));
+          ctx.drawImage(lightBlob, x - size * 0.42, y - size * 0.32, size * 0.84, size * 0.6);
+        } else {
+          ctx.globalAlpha = M.alpha * (0.5 + 0.7 * r);
+          ctx.drawImage(blob, x - size / 2, y - size * 0.38, size, size * 0.72);
+        }
+        ctx.globalAlpha = 1;
+        // 구조물 그늘 — 숲은 나뭇가지 그늘, 지옥은 고딕 아치 리브, 목초지는 밭고랑
+        if (M.rib === 1 && r > 0.52) {
+          const sc = 0.7 + hash2(cx, cy, M.seed + 11) * 0.6;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate((hash2(cx, cy, M.seed + 13) - 0.5) * 0.3);
+          ctx.scale(sc, sc);
+          ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+          ctx.lineWidth = 26;
+          ctx.beginPath();
+          ctx.moveTo(-150, 150);
+          ctx.quadraticCurveTo(-150, -60, 0, -210);
+          ctx.quadraticCurveTo(150, -60, 150, 150);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(0,0,0,0.10)';
+          ctx.lineWidth = 12;
+          ctx.beginPath();
+          ctx.moveTo(0, 160);
+          ctx.lineTo(0, -150);
+          ctx.stroke();
+          ctx.restore();
+        } else if (M.rib === 2 && r > 0.42) {
+          // 밭고랑 — 칸마다 방향이 조금씩 달라 같은 무늬가 반복되지 않는다
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(0.42 + (hash2(cx, cy, M.seed + 23) - 0.5) * 0.5);
+          ctx.strokeStyle = 'rgba(0,0,0,0.10)';
+          ctx.lineWidth = 10;
+          for (let i = -2; i <= 2; i++) {
+            ctx.beginPath();
+            ctx.moveTo(-260, i * 78);
+            ctx.quadraticCurveTo(0, i * 78 + 10, 260, i * 78 - 6);
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else if (M.rib === 0 && r > 0.62) {
+          // 나뭇가지 그늘 — 길게 누운 어두운 띠
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate((hash2(cx, cy, M.seed + 17) - 0.5) * 1.4);
+          ctx.fillStyle = 'rgba(0,0,0,0.10)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 210, 34, 0, 0, TAU);
+          ctx.fill();
+          ctx.restore();
+        }
+        // 지옥 — 아주 옅게 도는 룬 원(마법진이 바닥 무늬처럼 남는다)
+        if (b.id === 'hell' && r > 0.82) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.scale(1, 0.5);
+          ctx.rotate(this.t * 0.18 + r * 9);
+          ctx.globalAlpha = 0.10;
+          ctx.strokeStyle = '#ff6a2a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 92, 0, TAU);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, 62, 0, TAU);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  //  ② 납작한 바닥 디테일 — 충돌 없음. 대비·알파를 낮춰 '지나갈 수 있는 바닥'으로 읽힌다.
+  drawFlatDetails(ctx, game, view) {
+    const b = this.biome || biomeFor('forest');
+    const list = b.details;
+    if (!list || !list.length) return;
+    const CELL = 300;
+    const seed = b.macro.seed + 7;
+    const px = WORLD.w / 2;
+    const py = WORLD.h / 2;
+    const cx0 = Math.floor((view.x - 100) / CELL);
+    const cx1 = Math.floor((view.x + view.w + 100) / CELL);
+    const cy0 = Math.floor((view.y - 100) / CELL);
+    const cy1 = Math.floor((view.y + view.h + 100) / CELL);
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        if (hash2(cx, cy, seed) > 0.7) continue;
+        const x = cx * CELL + (0.1 + 0.8 * hash2(cx, cy, seed + 5)) * CELL;
+        const y = cy * CELL + (0.1 + 0.8 * hash2(cx, cy, seed + 9)) * CELL;
+        if ((x - px) * (x - px) + (y - py) * (y - py) < 150 * 150) continue;
+        let t = hash2(cx, cy, seed + 3);
+        let chosen = list[list.length - 1];
+        let acc = 0;
+        for (const d of list) {
+          acc += d.weight;
+          if (t <= acc) {
+            chosen = d;
+            break;
+          }
+        }
+        const spr = this.flatSprite(chosen.type);
+        const sc = 0.78 + hash2(cx, cy, seed + 13) * 0.5;
+        const rot = (hash2(cx, cy, seed + 17) - 0.5) * 0.6;
+        ctx.save();
+        ctx.globalAlpha = chosen.alpha;
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.drawImage(spr.c, (-spr.w * sc) / 2, (-spr.h * sc) / 2, spr.w * sc, spr.h * sc);
+        ctx.restore();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  //  ③ 세워 두는 소품 — 아주 드물고 알파가 낮아 배경으로 물러난다(blocks:false = 통과 가능).
+  drawStageProps(ctx, game, view) {
+    const b = this.biome || biomeFor('forest');
+    const list = b.props;
+    if (!list || !list.length) return;
+    const CELL = 520;
+    const seed = b.macro.seed + 131;
+    const px = WORLD.w / 2;
+    const py = WORLD.h / 2;
+    const cx0 = Math.floor((view.x - 220) / CELL);
+    const cx1 = Math.floor((view.x + view.w + 220) / CELL);
+    const cy0 = Math.floor((view.y - 260) / CELL);
+    const cy1 = Math.floor((view.y + view.h + 220) / CELL);
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        if (hash2(cx, cy, seed) > b.propDensity) continue;
+        const x = cx * CELL + (0.1 + 0.8 * hash2(cx, cy, seed + 5)) * CELL;
+        const y = cy * CELL + (0.1 + 0.8 * hash2(cx, cy, seed + 9)) * CELL;
+        if ((x - px) * (x - px) + (y - py) * (y - py) < 240 * 240) continue;
+        let t = hash2(cx, cy, seed + 3);
+        let chosen = list[list.length - 1];
+        let acc = 0;
+        for (const d of list) {
+          acc += d.weight;
+          if (t <= acc) {
+            chosen = d;
+            break;
+          }
+        }
+        const spr = this.propSprite(chosen.type);
+        const sc = (chosen.scale || 0.8) * (0.85 + hash2(cx, cy, seed + 13) * 0.3);
+        const flip = hash2(cx, cy, seed + 17) < 0.5 ? -1 : 1;
+        // 발밑 그림자 — 납작하게 붙여 '바닥에 놓인 배경'임을 알린다
+        ctx.save();
+        ctx.globalAlpha = chosen.alpha * 0.6;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 26 * sc, 8 * sc, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.globalAlpha = chosen.alpha;
+        ctx.translate(x, y);
+        if (chosen.type === 'deadtree' || chosen.type === 'scarecrow') {
+          ctx.rotate(Math.sin(this.t * 0.7 + t * 14) * 0.012);
+        }
+        ctx.scale(flip * sc, sc);
+        ctx.drawImage(spr.c, -spr.w / 2, -spr.h, spr.w, spr.h);
+        ctx.restore();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
   // ---------- 스테이지 지형 소품 (결정론적 그리드 해시 · 시야 안쪽만) ----------
   propSprite(type) {
     if (this.propCache.has(type)) return this.propCache.get(type);
@@ -526,6 +1513,7 @@ export class Renderer {
       fence: [170, 64],
       hay: [86, 60],
       obsidian: [74, 64],
+      scarecrow: [96, 152],
     };
     const [wCss, hCss] = SIZES[type] || [60, 60];
     const c = document.createElement('canvas');
@@ -542,9 +1530,9 @@ export class Renderer {
       g.ellipse(0, 1, 26, 8, 0, 0, TAU);
       g.fill();
       const gr = g.createLinearGradient(-w / 2, -h, w / 2, 0);
-      gr.addColorStop(0, '#5c6357');
-      gr.addColorStop(0.45, '#3d443b');
-      gr.addColorStop(1, '#20251f');
+      gr.addColorStop(0, '#3e4539');
+      gr.addColorStop(0.45, '#2a3027');
+      gr.addColorStop(1, '#171b15');
       g.fillStyle = gr;
       g.beginPath();
       g.moveTo(-w / 2, 0);
@@ -554,8 +1542,8 @@ export class Renderer {
       g.lineTo(w / 2, 0);
       g.closePath();
       g.fill();
-      g.strokeStyle = 'rgba(190,200,180,0.18)';
-      g.lineWidth = 1.6;
+      g.strokeStyle = 'rgba(178,188,164,0.11)';
+      g.lineWidth = 1.4;
       g.stroke();
       // 십자 음각
       g.strokeStyle = 'rgba(12,14,11,0.75)';
@@ -574,7 +1562,7 @@ export class Renderer {
       g.lineTo(-4, -30);
       g.lineTo(-8, -16);
       g.stroke();
-      g.fillStyle = 'rgba(78,120,58,0.4)';
+      g.fillStyle = 'rgba(70,104,54,0.26)';
       g.beginPath();
       g.ellipse(-14, -6, 11, 5, 0.3, 0, TAU);
       g.fill();
@@ -629,8 +1617,8 @@ export class Renderer {
       g.ellipse(0, -6, 58, 26, 0, 0, TAU);
       g.fill();
       const gr = g.createLinearGradient(0, -40, 0, 6);
-      gr.addColorStop(0, 'rgba(74,80,62,0.95)');
-      gr.addColorStop(1, 'rgba(24,28,21,0.95)');
+      gr.addColorStop(0, 'rgba(52,58,44,0.95)');
+      gr.addColorStop(1, 'rgba(18,21,16,0.95)');
       g.fillStyle = gr;
       g.beginPath();
       g.ellipse(0, -20, 54, 24, 0.1, 0, TAU);
@@ -651,7 +1639,7 @@ export class Renderer {
       g.ellipse(-4, -24, 44, 16, 0.1, 0, TAU);
       g.stroke();
     } else if (type === 'tuft') {
-      g.strokeStyle = 'rgba(96,130,66,0.8)';
+      g.strokeStyle = 'rgba(86,110,60,0.55)';
       g.lineWidth = 2;
       g.lineCap = 'round';
       for (let i = 0; i < 7; i++) {
@@ -667,9 +1655,9 @@ export class Renderer {
       g.ellipse(0, 0, 76, 9, 0, 0, TAU);
       g.fill();
       const wood = g.createLinearGradient(0, -50, 0, 0);
-      wood.addColorStop(0, '#6b4b2c');
-      wood.addColorStop(0.6, '#4a3120');
-      wood.addColorStop(1, '#2a1b11');
+      wood.addColorStop(0, '#4d361f');
+      wood.addColorStop(0.6, '#332316');
+      wood.addColorStop(1, '#1d130c');
       g.fillStyle = wood;
       for (const px of [-66, -22, 22, 66]) {
         g.fillRect(px - 5, -52, 10, 52);
@@ -689,9 +1677,9 @@ export class Renderer {
       g.ellipse(0, 0, 40, 8, 0, 0, TAU);
       g.fill();
       const hay = g.createLinearGradient(-38, -50, 38, 0);
-      hay.addColorStop(0, '#c9a455');
-      hay.addColorStop(0.5, '#a4803a');
-      hay.addColorStop(1, '#5e4820');
+      hay.addColorStop(0, '#8a6f38');
+      hay.addColorStop(0.5, '#6b5628');
+      hay.addColorStop(1, '#3d2e16');
       g.fillStyle = hay;
       g.beginPath();
       g.roundRect(-38, -50, 76, 50, 8);
@@ -701,7 +1689,7 @@ export class Renderer {
       g.beginPath();
       g.roundRect(-38, -50, 76, 50, 8);
       g.stroke();
-      g.strokeStyle = 'rgba(240,215,150,0.35)';
+      g.strokeStyle = 'rgba(232,204,142,0.20)';
       g.lineWidth = 1;
       for (let i = 0; i < 6; i++) {
         g.beginPath();
@@ -745,6 +1733,54 @@ export class Renderer {
       shard(-14, 44, 11);
       shard(10, 60, 13);
       shard(26, 30, 8);
+    } else if (type === 'scarecrow') {
+      // 목초지의 허수아비 — 삭은 장대와 너덜너덜한 천. 아주 어둡고 채도가 없어 배경으로 물러난다.
+      g.fillStyle = 'rgba(0,0,0,0.45)';
+      g.beginPath();
+      g.ellipse(0, 1, 26, 7, 0, 0, TAU);
+      g.fill();
+      const wood = g.createLinearGradient(-8, -140, 8, 0);
+      wood.addColorStop(0, '#3a2c1b');
+      wood.addColorStop(0.6, '#241a10');
+      wood.addColorStop(1, '#120c07');
+      g.fillStyle = wood;
+      g.fillRect(-3.5, -128, 7, 128);
+      g.fillRect(-40, -108, 80, 6);
+      // 너덜너덜한 조끼
+      g.fillStyle = 'rgba(38,32,24,0.95)';
+      g.beginPath();
+      g.moveTo(-26, -106);
+      g.lineTo(24, -106);
+      g.lineTo(19, -62);
+      g.lineTo(9, -70);
+      g.lineTo(4, -56);
+      g.lineTo(-6, -68);
+      g.lineTo(-14, -54);
+      g.lineTo(-21, -64);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = 'rgba(0,0,0,0.4)';
+      g.lineWidth = 1;
+      g.stroke();
+      // 머리(자루)와 낡은 모자
+      g.fillStyle = '#2c2519';
+      g.beginPath();
+      g.ellipse(0, -126, 13, 15, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = '#1a150e';
+      g.beginPath();
+      g.moveTo(-20, -136);
+      g.lineTo(0, -152);
+      g.lineTo(20, -136);
+      g.lineTo(-20, -136);
+      g.closePath();
+      g.fill();
+      g.fillRect(-13, -140, 26, 4);
+      g.strokeStyle = 'rgba(190,170,120,0.10)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.arc(0, -126, 13, -2.6, -1.2);
+      g.stroke();
     }
     const sprite = { c, w: wCss, h: hCss };
     this.propCache.set(type, sprite);
@@ -770,200 +1806,78 @@ export class Renderer {
   }
 
   drawStageGround(ctx, game, view) {
-    const floor = game.stage.floor;
-    const CELL = 340;
-    const seed = floor === 'forest' ? 17 : floor === 'hell' ? 91 : 43;
-    const cx0 = Math.floor((view.x - 140) / CELL);
-    const cx1 = Math.floor((view.x + view.w + 140) / CELL);
-    const cy0 = Math.floor((view.y - 220) / CELL);
-    const cy1 = Math.floor((view.y + view.h + 140) / CELL);
-    const centerD2 = 300 * 300;
-    const px = WORLD.w / 2;
-    const py = WORLD.h / 2;
-
-    // 1) 바닥에 붙는 연출(용암 균열 · 마법진 · 핏자국) — 캐릭터보다 먼저
-    for (let cy = cy0; cy <= cy1; cy++) {
-      for (let cx = cx0; cx <= cx1; cx++) {
-        const r = hash2(cx, cy, seed);
-        const x = cx * CELL + (0.15 + 0.7 * hash2(cx, cy, seed + 5)) * CELL;
-        const y = cy * CELL + (0.15 + 0.7 * hash2(cx, cy, seed + 9)) * CELL;
-        if ((x - px) * (x - px) + (y - py) * (y - py) < centerD2) continue;
-        if (floor === 'hell') {
-          if (r < 0.17) {
-            // 용암 균열 — 맥동하는 붉은 빛
-            const pulse = 0.55 + Math.sin(this.t * 2.2 + r * 40) * 0.35;
-            ctx.save();
-            ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = `rgba(255,${90 + Math.round(pulse * 60)},30,${0.22 + pulse * 0.24})`;
-            ctx.lineWidth = 2.2;
-            ctx.shadowColor = '#ff5a1a';
-            ctx.shadowBlur = 10 + pulse * 8;
-            ctx.beginPath();
-            const n = 5;
-            for (let i = 0; i <= n; i++) {
-              const a = hash2(cx + i, cy - i, seed + 21) * TAU;
-              const rr = 12 + hash2(cx - i, cy + i, seed + 27) * 30;
-              const hx = x + Math.cos(a) * rr;
-              const hy = y + Math.sin(a) * rr * 0.5;
-              if (i === 0) ctx.moveTo(hx, hy);
-              else ctx.lineTo(hx, hy);
-            }
-            ctx.stroke();
-            ctx.restore();
-          } else if (r < 0.34) {
-            // 악마 마법진 — 천천히 도는 룬 원
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.scale(1, 0.55);
-            ctx.rotate(this.t * 0.25 + r * 9);
-            ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = `rgba(255,80,60,${0.12 + Math.sin(this.t * 1.7 + r * 20) * 0.05})`;
-            ctx.lineWidth = 1.8;
-            ctx.beginPath();
-            ctx.arc(0, 0, 36, 0, TAU);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(0, 0, 24, 0, TAU);
-            ctx.stroke();
-            for (let i = 0; i < 5; i++) {
-              const a0 = (i / 5) * TAU;
-              const a1 = ((i + 2) / 5) * TAU;
-              ctx.beginPath();
-              ctx.moveTo(Math.cos(a0) * 24, Math.sin(a0) * 24);
-              ctx.lineTo(Math.cos(a1) * 24, Math.sin(a1) * 24);
-              ctx.stroke();
-            }
-            for (let i = 0; i < 8; i++) {
-              const a = (i / 8) * TAU;
-              ctx.fillStyle = 'rgba(255,140,80,0.35)';
-              ctx.beginPath();
-              ctx.arc(Math.cos(a) * 36, Math.sin(a) * 36, 2, 0, TAU);
-              ctx.fill();
-            }
-            ctx.restore();
-          } else if (r < 0.66) {
-            // 화산재 웅덩이
-            ctx.save();
-            ctx.fillStyle = 'rgba(40,26,22,0.5)';
-            ctx.beginPath();
-            ctx.ellipse(x, y, 40 + r * 40, 18 + r * 12, r * TAU, 0, TAU);
-            ctx.fill();
-            ctx.restore();
-          }
-        } else if (floor === 'cow') {
-          if (r < 0.09) {
-            ctx.save();
-            ctx.fillStyle = 'rgba(78,12,16,0.42)';
-            ctx.beginPath();
-            ctx.ellipse(x, y, 14 + r * 46, 7 + r * 18, r * TAU, 0, TAU);
-            ctx.fill();
-            ctx.fillStyle = 'rgba(110,20,24,0.4)';
-            ctx.beginPath();
-            ctx.ellipse(x + 14, y + 8, 8, 4, 0.4, 0, TAU);
-            ctx.fill();
-            ctx.restore();
-          }
-        } else if (floor === 'forest') {
-          if (r < 0.14) {
-            // 석조 균열
-            ctx.save();
-            ctx.strokeStyle = 'rgba(0,0,0,0.42)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            let lx = x - 40;
-            let ly = y - 12;
-            ctx.moveTo(lx, ly);
-            for (let i = 0; i < 4; i++) {
-              lx += 18 + hash2(cx + i, cy, seed + 31) * 14;
-              ly += (hash2(cx, cy + i, seed + 33) - 0.5) * 22;
-              ctx.lineTo(lx, ly);
-            }
-            ctx.stroke();
-            ctx.restore();
-          }
-        }
-      }
+    if (this.groundFxVisible) {
+      if (this.recordLayers && this.layerLog) this.layerLog.push('groundMacro');
+      this.drawGroundMacro(ctx, game, view);
+      if (this.recordLayers && this.layerLog) this.layerLog.push('flatDetail');
+      this.drawFlatDetails(ctx, game, view);
     }
-
-    // 2) 서 있는 소품(묘비·고목·울타리·건초 등)
-    for (let cy = cy0; cy <= cy1; cy++) {
-      for (let cx = cx0; cx <= cx1; cx++) {
-        const r = hash2(cx, cy, seed + 101);
-        const x = cx * CELL + (0.15 + 0.7 * hash2(cx, cy, seed + 105)) * CELL;
-        const y = cy * CELL + (0.15 + 0.7 * hash2(cx, cy, seed + 109)) * CELL;
-        if ((x - px) * (x - px) + (y - py) * (y - py) < centerD2) continue;
-        let type = null;
-        if (floor === 'forest') {
-          if (r < 0.26) type = 'gravestone';
-          else if (r < 0.44) type = 'deadtree';
-          else if (r < 0.6) type = 'slab';
-          else if (r < 0.78) type = 'tuft';
-        } else if (floor === 'hell') {
-          if (r < 0.32) type = 'obsidian';
-          else if (r < 0.42) type = 'slab';
-        } else {
-          if (r < 0.28) type = 'fence';
-          else if (r < 0.45) type = 'hay';
-          else if (r < 0.62) type = 'tuft';
-        }
-        if (!type) continue;
-        const spr = this.propSprite(type);
-        const scale = 0.86 + hash2(cx, cy, seed + 113) * 0.34;
-        const flip = hash2(cx, cy, seed + 117) < 0.5 ? -1 : 1;
-        ctx.save();
-        ctx.translate(x, y);
-        if (type === 'deadtree') {
-          // 바람에 아주 미세하게 흔들린다
-          ctx.rotate(Math.sin(this.t * 0.7 + r * 14) * 0.012);
-        }
-        ctx.scale(flip * scale, scale);
-        ctx.drawImage(spr.c, -spr.w / 2, -spr.h, spr.w, spr.h);
-        ctx.restore();
-      }
+    if (this.decorVisible) {
+      if (this.recordLayers && this.layerLog) this.layerLog.push('stageProps');
+      this.drawStageProps(ctx, game, view);
     }
   }
 
+  // 스테이지 안개·열기 — 바이옴마다 색·농도·흐름이 다르다(숲은 제한적 옅은 안개)
   drawStageMist(ctx, game, view) {
-    const floor = game.stage.floor;
-    if (floor === 'hell') {
-      // 지옥 — 바닥을 낮게 까는 열기 안개
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createLinearGradient(0, view.y, 0, view.y + view.h);
-      g.addColorStop(0, 'rgba(255,70,20,0)');
-      g.addColorStop(0.75, `rgba(255,80,25,${0.03 + Math.sin(this.t * 0.9) * 0.012})`);
-      g.addColorStop(1, 'rgba(255,120,40,0.05)');
-      ctx.fillStyle = g;
-      ctx.fillRect(view.x, view.y, view.w, view.h);
-      ctx.restore();
-      return;
-    }
-    const col = floor === 'cow' ? '#a874ec' : '#c6d6be';
-    const blob = this.mistBlob(col);
+    const b = this.biome || biomeFor('forest');
+    const m = b.mist;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const base = floor === 'cow' ? 0.08 : 0.055;
-    // 시야를 가로지르는 안개 띠
-    const gg = ctx.createLinearGradient(0, view.y, 0, view.y + view.h);
-    gg.addColorStop(0, hexA(col, 0));
-    gg.addColorStop(0.35, hexA(col, base * (0.7 + Math.sin(this.t * 0.5) * 0.3)));
-    gg.addColorStop(0.6, hexA(col, base * 0.5));
-    gg.addColorStop(1, hexA(col, 0));
-    ctx.fillStyle = gg;
-    ctx.fillRect(view.x, view.y, view.w, view.h);
-    // 흐르는 안개 덩어리 3겹
-    for (let i = 0; i < 3; i++) {
-      const drift = ((this.t * (9 + i * 5) + i * 700) % (view.w + 760)) - 380;
-      const x = view.x + drift;
-      const y = view.y + view.h * (0.28 + i * 0.22) + Math.sin(this.t * 0.4 + i * 2) * 26;
-      const size = view.w * (0.75 + i * 0.2);
-      ctx.globalAlpha = 0.26 - i * 0.05;
-      ctx.drawImage(blob, x - size / 2, y - size * 0.3, size, size * 0.62);
+    // 아래쪽 낮은 띠 — 지면에 깔린 안개/열기/먼지
+    if (m.bottom > 0) {
+      const top = view.y + view.h * 0.42;
+      const g = ctx.createLinearGradient(0, top, 0, view.y + view.h);
+      g.addColorStop(0, hexA(m.color, 0));
+      g.addColorStop(0.72, hexA(m.color, m.bottom * 0.7));
+      g.addColorStop(1, hexA(m.color, m.bottom * (0.9 + Math.sin(this.t * 0.6) * 0.12)));
+      ctx.fillStyle = g;
+      ctx.fillRect(view.x, top, view.w, view.h * 0.58);
+    }
+    // 흐르는 안개 덩어리 — 개수·알파는 바이옴별(숲 2겹·옅게, 지옥 1겹, 목초지 1겹)
+    if (m.bands > 0 && m.density > 0) {
+      const blob = this.mistBlob(m.color);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < m.bands; i++) {
+        const drift = ((this.t * m.drift * (1 + i * 0.6) + i * 900) % (view.w + 960)) - 480;
+        const x = view.x + drift;
+        const y = view.y + view.h * (0.3 + i * 0.26) + Math.sin(this.t * 0.4 + i * 2) * 24;
+        const size = view.w * (0.8 + i * 0.22);
+        ctx.globalAlpha = m.density * (0.5 - i * 0.12);
+        ctx.drawImage(blob, x - size / 2, y - size * 0.3, size, size * 0.62);
+      }
     }
     ctx.globalAlpha = 1;
     ctx.restore();
   }
 
+  // 배경 색 보정 — 바닥·장식·안개까지만 적용한다(적/보석/투사체/위험 범위는 위에서 원색 유지).
+  //   스테이지의 '공기'를 한 번에 통일하고, 비네트로 시야 가장자리를 눌러 중앙을 살린다.
+  drawBackgroundGrade(ctx, game, view) {
+    const b = this.biome || biomeFor('forest');
+    const gr = b.grade;
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = gr.alpha;
+    ctx.fillStyle = gr.color;
+    ctx.fillRect(view.x, view.y, view.w, view.h);
+    ctx.restore();
+    if (this.vignette) {
+      ctx.save();
+      ctx.globalAlpha = gr.vignette;
+      ctx.drawImage(this.vignette, view.x, view.y, view.w, view.h);
+      ctx.restore();
+    }
+    // 좌상단 한 방향의 주광 — 배경에만 아주 옅게
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const lg = ctx.createLinearGradient(view.x, view.y, view.x + view.w * 0.8, view.y + view.h * 0.8);
+    lg.addColorStop(0, hexA(b.palette.light, 0.045));
+    lg.addColorStop(0.4, hexA(b.palette.light, 0.012));
+    lg.addColorStop(1, hexA(b.palette.light, 0));
+    ctx.fillStyle = lg;
+    ctx.fillRect(view.x, view.y, view.w, view.h);
+    ctx.restore();
+  }
   // ---------- 메인 ----------
   draw(game, dt) {
     this.t += dt;
@@ -993,30 +1907,54 @@ export class Renderer {
     ctx.translate(-cx, -cy);
 
     // 바닥 (패턴은 스테이지마다 한 번만 만들어 매 프레임 재생성을 피한다)
+    if (this.recordLayers) this.layerLog = [];
+    const layer = (n) => {
+      if (this.recordLayers && this.layerLog) this.layerLog.push(n);
+    };
+    layer('floor');
     if (!this.floorPattern) this.floorPattern = ctx.createPattern(this.floor, 'repeat');
     ctx.fillStyle = this.floorPattern;
     ctx.fillRect(cx - 2, cy - 2, viewW + 4, viewH + 4);
 
-    this.drawStageGround(ctx, game, view);
-    this.drawWorldDecor(ctx, game, view);
+    // PHASE G — 배경(장식) 레이어는 전부 gameplay(위험 범위·보석·투사체·캐릭터)보다 먼저 그린다.
+    this.drawStageGround(ctx, game, view); // groundMacro · flatDetail · stageProps
+    this.drawWorldDecor(ctx, game, view); // lightPools
+    layer('mist');
     this.drawStageMist(ctx, game, view);
+    layer('backgroundGrade');
+    this.drawBackgroundGrade(ctx, game, view);
+    layer('ambient');
     this.drawAmbient(ctx, game, view, dt);
+    layer('hazards');
     this.drawDust(ctx, game, view);
     this.drawHazards(ctx, game, view);
+    layer('telegraphs');
     this.drawTelegraphs(ctx, game, view);
+    layer('bossTell');
     this.drawBossTell(ctx, game);
+    layer('pickups');
     this.drawPickups(ctx, game, view);
+    layer('projectiles');
     this.drawProjectiles(ctx, game, view);
+    layer('enemyBullets');
     this.drawEnemyBullets(ctx, game, view);
+    layer('skillOrbits');
     this.drawSkillOrbits(ctx, game);
+    layer('characters');
     this.drawCharacters(ctx, game, view);
+    layer('particles');
     this.drawParticles(ctx, game, view);
+    layer('effects');
     this.drawEffects(ctx, game, view);
+    layer('bossRings');
     this.drawBossRings(ctx, game);
+    layer('texts');
     this.drawTexts(ctx, game);
     // v2.8.6 PHASE E 가독성 — 플레이어만 한 번 더 위에 그린다.
     //   폭발·장판·피해 숫자가 겹쳐도 '내 캐릭터'는 항상 보이게(생존 게임에서 가장 중요한 정보).
+    layer('playerOverlay');
     if (game.player) this.drawPlayerOverlay(ctx, game);
+    layer('bounds');
     this.drawBounds(ctx, game, view);
     ctx.restore();
 
@@ -1027,50 +1965,84 @@ export class Renderer {
     this.lastGeom = this.geomOut || [];
   }
 
-  drawAmbient(ctx, game, view, dt) {
-    const floor = game.stage?.floor || 'forest';
-    // 스테이지별 부유물 — 숲은 초록 포자, 지옥은 불씨·화산재, 카우는 보랗고 먼지 섞인 입자
-    const hue = () => {
-      const r = Math.random();
-      if (floor === 'hell') return r < 0.6 ? '255,150,70' : r < 0.85 ? '230,110,60' : '190,196,210';
-      if (floor === 'cow') return r < 0.45 ? '186,150,240' : r < 0.8 ? '208,196,150' : '150,200,120';
-      return r < 0.5 ? '150,210,120' : r < 0.82 ? '214,226,200' : '200,200,140';
-    };
-    const ratio = Math.max(1, (view.w * view.h) / Math.max(1, this.w * this.h));
-    const target = clamp(Math.round(26 * ratio * 0.7), 22, 48);
-    while (this.ambient.length < target) {
-      this.ambient.push({
-        x: view.x + Math.random() * view.w,
-        y: view.y + Math.random() * view.h,
-        r: 0.8 + Math.random() * 2.2,
-        vx: (Math.random() - 0.5) * 12,
-        vy: -8 - Math.random() * 22,
-        a: 0.12 + Math.random() * 0.35,
-        hue: hue(),
-      });
+  newAmbientParticle(kind, view, b) {
+    const x = view.x + Math.random() * view.w;
+    const y = view.y + Math.random() * view.h;
+    const base = { kind, x, y, rot: Math.random() * TAU, spin: (Math.random() - 0.5) * 2.4 };
+    if (kind === 'leaf') {
+      const cols = ['122,96,48', '96,84,44', '108,72,38', '78,88,44'];
+      return { ...base, r: 1.5 + Math.random() * 1.8, vx: (Math.random() - 0.5) * 20, vy: 9 + Math.random() * 15, a: 0.16 + Math.random() * 0.2, col: cols[Math.floor(Math.random() * cols.length)] };
     }
+    if (kind === 'ember') return { ...base, r: 0.7 + Math.random() * 1.3, vx: (Math.random() - 0.5) * 12, vy: -20 - Math.random() * 30, a: 0.25 + Math.random() * 0.3, col: Math.random() < 0.7 ? '255,150,62' : '255,196,120' };
+    if (kind === 'ash') return { ...base, r: 0.9 + Math.random() * 1.4, vx: (Math.random() - 0.5) * 14, vy: 7 + Math.random() * 12, a: 0.08 + Math.random() * 0.14, col: '196,190,182' };
+    if (kind === 'dust') return { ...base, r: 0.7 + Math.random() * 1.4, vx: (Math.random() - 0.5) * 14, vy: -2 - Math.random() * 7, a: 0.07 + Math.random() * 0.12, col: '214,196,154' };
+    if (kind === 'chaff') return { ...base, r: 1.4 + Math.random() * 1.4, vx: (Math.random() - 0.5) * 22, vy: 10 + Math.random() * 14, a: 0.12 + Math.random() * 0.16, col: '186,158,96' };
+    // spore(숲)
+    return { ...base, r: 0.7 + Math.random() * 1.6, vx: (Math.random() - 0.5) * 11, vy: -5 - Math.random() * 13, a: 0.10 + Math.random() * 0.2, col: Math.random() < 0.5 ? '160,202,146' : '200,216,176' };
+  }
+
+  drawAmbient(ctx, game, view, dt) {
+    const b = this.biome || biomeFor('forest');
+    const spec = b.ambient || {};
+    const kinds = [];
+    for (const k of Object.keys(spec)) for (let i = 0; i < spec[k]; i++) kinds.push(k);
+    if (!kinds.length) {
+      this.ambient.length = 0;
+      return;
+    }
+    const ratio = Math.max(0.8, Math.min(1.4, (view.w * view.h) / Math.max(1, this.w * this.h)));
+    const target = clamp(Math.round(kinds.length * ratio), 8, 46);
+    while (this.ambient.length < target) this.ambient.push(this.newAmbientParticle(kinds[Math.floor(Math.random() * kinds.length)], view, b));
+    if (this.ambient.length > target + 8) this.ambient.length = target + 8;
+    const pad = 24;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    // ① 보통 합성 — 낙엽·재·겨(어두운 부스러기)
     for (const p of this.ambient) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.a -= dt * 0.02;
-      if (p.y < view.y - 20 || p.a <= 0.02) {
-        p.x = view.x + Math.random() * view.w;
-        p.y = view.y + view.h + 10;
-        p.a = 0.12 + Math.random() * 0.35;
-        p.vx = (Math.random() - 0.5) * 12;
-        p.vy = -8 - Math.random() * 22;
-        p.hue = hue();
+      p.rot += p.spin * dt;
+      if (p.kind === 'leaf' || p.kind === 'chaff') p.x += Math.sin(this.t * 1.3 + p.rot) * 8 * dt;
+      if (p.x < view.x - pad || p.x > view.x + view.w + pad || p.y > view.y + view.h + pad || p.y < view.y - pad) {
+        const fresh = this.newAmbientParticle(p.kind, view, b);
+        Object.assign(p, fresh);
+        if (p.vy < 0) p.y = view.y + view.h + 10;
+        else p.y = view.y - 10;
       }
-      ctx.fillStyle = `rgba(${p.hue},${Math.max(0, p.a)})`;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, TAU);
-      ctx.fill();
+      if (p.kind === 'leaf' || p.kind === 'chaff') {
+        ctx.fillStyle = `rgba(${p.col},${p.a})`;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.r * 1.9, p.r * 0.75, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'ash') {
+        ctx.fillStyle = `rgba(${p.col},${p.a})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, TAU);
+        ctx.fill();
+      }
     }
+    // ② 불빛 합성 — 포자·불씨·먼지
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of this.ambient) {
+      if (p.kind === 'leaf' || p.kind === 'chaff' || p.kind === 'ash') continue;
+      const fade = p.kind === 'ember' ? 1 : 0.85;
+      ctx.fillStyle = `rgba(${p.col},${p.a * fade})`;
+      if (p.kind === 'ember') {
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y + 2, p.r * 0.8, p.r * 2.2, 0, 0, TAU);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
     ctx.restore();
   }
-
   inView(view, x, y, pad = 80) {
     return x > view.x - pad && x < view.x + view.w + pad && y > view.y - pad && y < view.y + view.h + pad;
   }
@@ -1127,81 +2099,105 @@ export class Renderer {
     ctx.restore();
     ctx.shadowBlur = 0;
   }
-
+  // 광원 — 바닥에 깔린 빛(타원) + 아주 작은 광원 본체. 높이가 낮아 장애물로 읽히지 않는다.
   drawWorldDecor(ctx, game, view) {
-    const stage = game.stage;
-    // 장식 횃불
+    if (!this.decorVisible) return;
+    const b = this.biome || biomeFor('forest');
     for (const d of this.decor) {
-      if (!this.inView(view, d.x, d.y, 120)) continue;
-      const flick = 0.75 + Math.sin(this.t * 7 + d.seed * 3) * 0.15 + Math.sin(this.t * 13 + d.seed) * 0.1;
-      // 불빛
+      if (!this.inView(view, d.x, d.y, 190)) continue;
+      const flick = 0.82 + Math.sin(this.t * 7 + d.seed * 3) * 0.12 + Math.sin(this.t * 13 + d.seed) * 0.08;
+      const rad = d.radius * flick;
+      const spr = glowSprite(d.color, 256);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.5 * flick;
-      ctx.drawImage(glowSprite('#ff9a3c', 256), d.x - 170 * flick, d.y - 26 - 170 * flick, 340 * flick, 340 * flick);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = d.alpha * flick;
+      // 지면에 깔린 빛(납작한 타원) — 캐릭터를 가리지 않고 '빛'으로만 읽힌다
+      ctx.drawImage(spr, d.x - rad, d.y - rad * 0.5, rad * 2, rad * 1.0);
       ctx.restore();
-      // 화로 (돌 받침 + 쇠 그릇 + 불꽃)
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.beginPath();
-      ctx.ellipse(d.x, d.y + 5, 18, 7, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#241c16';
-      ctx.beginPath();
-      ctx.moveTo(d.x - 13, d.y + 2);
-      ctx.lineTo(d.x + 13, d.y + 2);
-      ctx.lineTo(d.x + 9, d.y - 20);
-      ctx.lineTo(d.x - 9, d.y - 20);
-      ctx.closePath();
-      ctx.fill();
-      const bowl = ctx.createLinearGradient(d.x - 16, d.y - 30, d.x + 16, d.y - 14);
-      bowl.addColorStop(0, '#6b5a44');
-      bowl.addColorStop(0.5, '#3a2e22');
-      bowl.addColorStop(1, '#1a140f');
-      ctx.fillStyle = bowl;
-      ctx.beginPath();
-      ctx.moveTo(d.x - 17, d.y - 24);
-      ctx.lineTo(d.x + 17, d.y - 24);
-      ctx.lineTo(d.x + 11, d.y - 12);
-      ctx.lineTo(d.x - 11, d.y - 12);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(214,176,110,0.35)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      // 불씨
+
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255,150,60,0.9)';
-      ctx.beginPath();
-      ctx.ellipse(d.x, d.y - 23, 12, 4, 0, 0, TAU);
-      ctx.fill();
-      const fh = 22 + Math.sin(this.t * 11 + d.seed) * 6;
-      const f1 = ctx.createLinearGradient(d.x, d.y - 24, d.x, d.y - 24 - fh);
-      f1.addColorStop(0, 'rgba(255,235,170,0.95)');
-      f1.addColorStop(0.45, 'rgba(255,140,40,0.85)');
-      f1.addColorStop(1, 'rgba(255,60,0,0)');
-      ctx.fillStyle = f1;
-      ctx.beginPath();
-      ctx.moveTo(d.x - 10, d.y - 22);
-      ctx.quadraticCurveTo(d.x - 4, d.y - 30, d.x + 1, d.y - 24 - fh);
-      ctx.quadraticCurveTo(d.x + 5, d.y - 30, d.x + 10, d.y - 22);
-      ctx.closePath();
-      ctx.fill();
-      const f2 = ctx.createLinearGradient(d.x, d.y - 24, d.x, d.y - 24 - fh * 0.6);
-      f2.addColorStop(0, 'rgba(255,255,230,0.95)');
-      f2.addColorStop(1, 'rgba(255,180,80,0)');
-      ctx.fillStyle = f2;
-      ctx.beginPath();
-      ctx.moveTo(d.x - 5, d.y - 23);
-      ctx.quadraticCurveTo(d.x - 1, d.y - 28, d.x + 1, d.y - 24 - fh * 0.6);
-      ctx.quadraticCurveTo(d.x + 4, d.y - 28, d.x + 5, d.y - 23);
-      ctx.closePath();
-      ctx.fill();
+      ctx.translate(d.x, d.y);
+      if (d.kind === 'brazier') {
+        // 작은 화로 — 20×14px. 어두운 철 그릇 + 작은 불꽃
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 12, 4, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#241d17';
+        ctx.beginPath();
+        ctx.moveTo(-9, 1);
+        ctx.lineTo(9, 1);
+        ctx.lineTo(6, -10);
+        ctx.lineTo(-6, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(190,160,110,0.30)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'lighter';
+        const fh = 9 + Math.sin(this.t * 11 + d.seed) * 3;
+        const f1 = ctx.createLinearGradient(0, -10, 0, -10 - fh);
+        f1.addColorStop(0, 'rgba(255,228,160,0.85)');
+        f1.addColorStop(0.55, 'rgba(255,140,40,0.55)');
+        f1.addColorStop(1, 'rgba(255,60,0,0)');
+        ctx.fillStyle = f1;
+        ctx.beginPath();
+        ctx.moveTo(-6, -9);
+        ctx.quadraticCurveTo(-2, -14, 0, -10 - fh);
+        ctx.quadraticCurveTo(3, -14, 6, -9);
+        ctx.closePath();
+        ctx.fill();
+      } else if (d.kind === 'vent') {
+        // 용암 구멍 — 검은 흙더미에서 새어 나오는 빛(본체가 납작하다)
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = 'rgba(10,5,4,0.7)';
+        ctx.beginPath();
+        ctx.ellipse(0, 1, 15, 5, 0, 0, TAU);
+        ctx.fill();
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.55 + Math.sin(this.t * 1.8 + d.seed) * 0.25;
+        ctx.strokeStyle = `rgba(255,120,40,${0.35 + pulse * 0.3})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-11, 1);
+        ctx.lineTo(-4, -2);
+        ctx.lineTo(2, 1);
+        ctx.lineTo(9, -1);
+        ctx.stroke();
+        for (let i = 0; i < 3; i++) {
+          const ph = (this.t * 0.7 + i * 1.7 + d.seed) % 1;
+          ctx.fillStyle = `rgba(255,150,60,${0.5 * (1 - ph)})`;
+          ctx.beginPath();
+          ctx.arc(Math.sin(d.seed + i * 2) * 5, -4 - ph * 26, 1.4, 0, TAU);
+          ctx.fill();
+        }
+      } else {
+        // 꺼진 모닥불 — 그을린 장작 + 아주 옅은 불씨
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 13, 4, 0, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = '#1b140f';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-9, -2);
+        ctx.lineTo(8, 2);
+        ctx.moveTo(-7, 3);
+        ctx.lineTo(9, -3);
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'lighter';
+        const glow = 0.10 + Math.sin(this.t * 2.4 + d.seed) * 0.05;
+        ctx.fillStyle = `rgba(255,140,60,${glow})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 8, 3, 0, 0, TAU);
+        ctx.fill();
+      }
       ctx.restore();
     }
+    ctx.globalAlpha = 1;
   }
-
   makeRockSprite(b, stage) {
     const pad = b.r * 1.6;
     const wCss = b.r * 3.2;
