@@ -1,12 +1,22 @@
-# ⚔️ 디아블로 서바이버 (Diablo Survivor) v3.0.0-rc1
+# ⚔️ 디아블로 서바이버 (Diablo Survivor) v3.1.0-phase-l
 
 탕탕특공대(뱀파이어 서바이버류) 스타일의 **다크 판타지 로그라이크 서바이버** 웹 게임.
-Vite + Vanilla JS + Canvas 2D + Web Audio API. 외부 음원·폰트 없이 합성 음악과 기존 SD 일러스트만 사용한다.
+Vite + Vanilla JS + Canvas 2D + Web Audio API. 외부 음원·폰트 없이 합성 음악과 자체 제작 아트만 사용한다.
 
-> **v3.0.0-rc1은 로컬 후보 빌드다.** 이 저장소의 `dist/`는 로컬 운영 빌드이고, **원격 푸시·gh-pages 갱신·라이브 배포는 하지 않았다**(사용자 승인 전 금지).
-> 라이브(기존 v2.9.0 계열): https://kim3ler3.github.io/diablo-survivor/
+> **라이브 배포됨** — https://kim3ler3.github.io/diablo-survivor/ (`main` + `gh-pages`)
+> 최종 통합 보고서: `/workspace/reports/DARK_SURVIVORS_PROJECT3_최종_통합_보고서.md` · 리소스 출처: [CREDITS.md](CREDITS.md)
 
-## PROJECT 3 PHASE K — 기존 밸런스 및 시스템 보호 (로컬)
+## PROJECT 3 PHASE L — 최종 통합 검증 및 라이브 배포
+
+PHASE A~K 전체를 하나로 묶어 검증하고, `main` push와 `gh-pages` 배포로 라이브에 올렸다.
+
+- **클린 운영 빌드**: `dist/assets/index-CGjBEpA2.js` 491.78kB(gzip 151.99) · `index-Bq4AEigq.css` 66.02kB(gzip 14.04) · 이미지 115장 6,577,222B · 오디오 파일 0B.
+- **회귀 21스위트 1,685체크 ALL PASS** — 기존 20스위트 1,601 + PHASE K 검증 84(14개 계약 값 대조 · 같은 시드 30,275프레임 불일치 0 · 저장 v1~v4 호환 · 회귀·빌드 확인).
+- **운영 빌드 실검증**: `window.__ds` 미노출 · 콘솔/페이지 오류 0 · PC 1280×800 · 모바일 390×844 · 폴드8 펼침 근사 884×1104 화면 캡처.
+- **라이브 검증**: https://kim3ler3.github.io/diablo-survivor/ 에서 최신 번들 반영·오류 0·실제 플레이 확인 (`scripts/verify-live-project3.mjs`).
+- 자세한 18개 항목 정리는 `/workspace/reports/DARK_SURVIVORS_PROJECT3_최종_통합_보고서.md`.
+
+## PROJECT 3 PHASE K — 기존 밸런스 및 시스템 보호
 
 PROJECT 3(그래픽·연출)이 **밸런스와 시스템을 건드리지 않았음**을 값 단위로 감사했다. 기준점은 PROJECT 2 완료 시점 `v3.0.0-project3-baseline`.
 
