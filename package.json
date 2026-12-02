@@ -61,7 +61,9 @@
     "shot:project3:i:sheet": "node scripts/shot-phase-i-icons.mjs",
     "verify:project3:j": "node scripts/verify-project3-phase-j.mjs",
     "perf:project3:j": "node scripts/perf-project3-phase-j.mjs",
-    "shot:project3:j": "node scripts/shot-project3-phase-j.mjs"
+    "shot:project3:j": "node scripts/shot-project3-phase-j.mjs",
+    "verify:project3:k": "node scripts/verify-project3-phase-k.mjs",
+    "verify:project3:k:regressions": "bash scripts/run-project3-phase-k-regressions.sh all"
   },
   "devDependencies": {
     "vite": "^7.1.3"
