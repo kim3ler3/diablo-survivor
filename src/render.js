@@ -1,7 +1,7 @@
 // 디아블로 서바이버 — Canvas 2D 렌더러 (던전 바닥 · 캐릭터 스프라이트 · 이펙트 · 피해 숫자)
 import { HEROES, WEAPONS, MOBS, BOSSES, WORLD } from './data.js';
 import { weaponStats, orbitLayout } from './weapons.js';
-import { FX, WEAPON_FX, ALLY_STYLE, ENEMY_STYLE, STATUS_FX, EVO_LAYER } from './fx.js';
+import { FX, WEAPON_FX, WEAPON_ART, ALLY_STYLE, ENEMY_STYLE, STATUS_FX, EVO_LAYER, ART_LAYER_ALPHA_MAX } from './fx.js';
 import { SPRITE_BODY, SPRITE_DRAW_H, SHEET_FPS, heroSheets, frameRect, ATTACK_HOLD, HIT_HOLD, mobSheets, bossSheets, enemyFrameAt, ENEMY_SHEET_FPS } from './sprites.js';
 
 const TAU = Math.PI * 2;
@@ -49,6 +49,24 @@ function glowSprite(color, size = 128) {
   g.fillStyle = gr;
   g.fillRect(0, 0, size, size);
   GLOWS.set(key, c);
+  return c;
+}
+
+// PHASE E — 무기 아트 레이어 스프라이트 캐시(매 프레임 경로 재계산 금지).
+//   상한을 넘으면 통째로 비운다(메모리 보호). 키는 사양+색이라 무기·초월 합쳐 100여 장 이내다.
+const ART_SPRITES = new Map();
+function artSprite(key, w, h, draw) {
+  const hit = ART_SPRITES.get(key);
+  if (hit) return hit;
+  if (ART_SPRITES.size > 200) ART_SPRITES.clear();
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.globalCompositeOperation = 'lighter';
+  draw(g);
+  ART_SPRITES.set(key, c);
   return c;
 }
 
@@ -1272,6 +1290,9 @@ export class Renderer {
       const fadeIn = Math.min(1, hz.t / 0.22);
       const fadeOut = Math.min(1, (hz.life - hz.t) / 0.5);
       const k = fadeIn * fadeOut;
+      // PHASE E — 초월 장판은 '한 겹 더'(무기별 지면 레이어). 그리는 순서는 장판 뒤.
+      const hzArt = hz.evo && hz.src ? WEAPON_ART[hz.src] : null;
+      if (hzArt && hzArt.evo.hazard) this.drawEvoHazardUnder(ctx, hz, k, hzArt);
       const kind = hz.kind || (hz.color.startsWith('#7b') ? 'poison' : 'fire');
       const ice = kind === 'ice';
       const poison = kind === 'poison';
@@ -2193,6 +2214,8 @@ export class Renderer {
         }
         ctx.restore();
       }
+      // PHASE E — 무기별 궤적·표식 레이어(투사체 뒤). 화면이 빽빽하면(lod) 겹 수를 줄인다.
+      this.drawWeaponArtOnProjectile(ctx, pr, this.t, game.projectiles.length > 48);
       ctx.save();
       ctx.translate(pr.x, pr.y);
       // v2.8.6 — 초월 투사체는 크기·바깥 고리·룬으로 '한 겹 더' 보인다(일반과 같은 무기라도 바로 구분)
@@ -2200,9 +2223,10 @@ export class Renderer {
         ctx.save();
         ctx.scale(EVO_LAYER.sizeMul, EVO_LAYER.sizeMul);
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.32;
-        ctx.drawImage(glowSprite(pr.color || '#ffe9b0', 96), -pr.r * 3, -pr.r * 3, pr.r * 6, pr.r * 6);
-        ctx.globalAlpha = 0.5;
+        // PHASE E — 초월 광휘는 '작고 은은하게'. 큰 흰 덩어리는 적 탄·위험과 헷갈리고 화면을 하얗게 만든다.
+        ctx.globalAlpha = 0.14;
+        ctx.drawImage(glowSprite(pr.color || '#ffe9b0', 96), -pr.r * 1.7, -pr.r * 1.7, pr.r * 3.4, pr.r * 3.4);
+        ctx.globalAlpha = 0.45;
         ctx.strokeStyle = EVO_LAYER.aura;
         ctx.lineWidth = 1.4;
         for (let i = 0; i < EVO_LAYER.ringCount; i++) {
@@ -2768,8 +2792,30 @@ export class Renderer {
       ctx.arc(p.x + Math.cos(a + spread) * s.radius, p.y + Math.sin(a + spread) * s.radius, 3.2, 0, TAU);
       ctx.fill();
     }
-    // 초월(불멸왕의 선풍) — 바깥 고리와 룬이 한 겹 더 돈다
+    // 초월(불멸왕의 선풍) — 바깥 고리와 룬이 한 겹 더 돈다 + 칼날 잔상이 뒤따라 돈다
     if (wpn.evo) {
+      // 지면 레이어('blades') — 반대로 도는 두 칼날 호가 회전 궤적의 바탕을 만든다
+      const wArt = WEAPON_ART.whirlwind;
+      if (wArt && wArt.evo.hazard) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(wpn.orbit * 0.8);
+        ctx.translate(-p.x, -p.y);
+        this.drawEvoHazardUnder(ctx, { x: p.x, y: p.y, r: s.radius, color: col, t: wpn.orbit, src: 'whirlwind', evo: true }, 1, wArt);
+        ctx.restore();
+      }
+      this.vis('whirlEcho', wpn.id, p.x, p.y, s.radius, { echoes: 2, evo: true });
+      // PHASE E — 회전 궤적의 잔상: 칼날마다 뒤처진 호 2겹(휠윈드만의 실루엣)
+      for (let i = 0; i < n; i++) {
+        const a = wpn.orbit + (i / n) * TAU;
+        for (let j = 1; j <= 2; j++) {
+          ctx.strokeStyle = hexA(col, 0.3 - j * 0.1);
+          ctx.lineWidth = Math.max(1, s.band * 0.4 - j);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, s.radius, a - 0.62 - j * 0.22, a - 0.62 + 0.3 - j * 0.18);
+          ctx.stroke();
+        }
+      }
       ctx.strokeStyle = hexA(EVO_LAYER.aura, 0.4);
       ctx.lineWidth = 2;
       for (let i = 0; i < EVO_LAYER.ringCount; i++) {
@@ -4201,6 +4247,655 @@ export class Renderer {
 
   // ---------- v2.8.6 PHASE E: 무기별 시전 표식 ----------
   // 같은 '플레이어 공격' 문법(청록 테두리 + 흰 심)을 공유하면서, 무기마다 다른 모양으로 갈린다.
+  // ==================================================================================
+  // PROJECT 3 PHASE E — 무기 아트 레이어 (그리기 전용)
+  //   사양은 fx.js WEAPON_ART 한 곳에 있고, 여기서는 그 사양을 해석해 그린다.
+  //   피해·판정·발사 수·사거리에는 관여하지 않는다(수치는 weapons.js/game.js 에만 있다).
+  // ==================================================================================
+  /** 무기 표식의 도형 14종 — 반지름 r 기준으로 그린다(호출부가 이미 translate/rotate를 마쳤다) */
+  drawGlyphShape(ctx, shape, r, tSec) {
+    const t = tSec || 0;
+    ctx.lineWidth = Math.max(1, r * 0.07);
+    ctx.lineCap = 'round';
+    switch (shape) {
+      case 'chevron':
+        for (let i = 0; i < 3; i++) {
+          const rr = r * (1 - i * 0.24);
+          const dx = -r * 0.32 + i * r * 0.16;
+          ctx.beginPath();
+          ctx.moveTo(dx - rr * 0.3, -rr * 0.52);
+          ctx.lineTo(dx + rr * 0.26, 0);
+          ctx.lineTo(dx - rr * 0.3, rr * 0.52);
+          ctx.stroke();
+        }
+        break;
+      case 'bolt': {
+        const seg = 4;
+        ctx.beginPath();
+        for (let i = 0; i <= seg; i++) {
+          const u = i / seg;
+          const y = (i % 2 ? -1 : 1) * r * 0.34 * (1 - Math.abs(u - 0.5) * 1.2);
+          if (i === 0) ctx.moveTo(-r, y);
+          else ctx.lineTo(-r + 2 * r * u, y);
+        }
+        ctx.stroke();
+        break;
+      }
+      case 'wedge':
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(-r * 0.62, -r * 0.58);
+        ctx.lineTo(-r * 0.34, 0);
+        ctx.lineTo(-r * 0.62, r * 0.58);
+        ctx.closePath();
+        ctx.stroke();
+        break;
+      case 'star':
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 0.28, Math.sin(a) * r * 0.28);
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.3, 0, TAU);
+        ctx.stroke();
+        break;
+      case 'spiral':
+        ctx.beginPath();
+        for (let i = 0; i <= 22; i++) {
+          const u = i / 22;
+          const a = u * TAU * 1.65;
+          const rr = r * u;
+          if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.82);
+          else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.82);
+        }
+        ctx.stroke();
+        break;
+      case 'knot':
+        ctx.beginPath();
+        for (let i = 0; i <= 28; i++) {
+          const u = i / 28;
+          const a = u * TAU;
+          const x = Math.sin(a) * r * 0.92;
+          const y = Math.sin(a) * Math.cos(a) * r * 0.8;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        break;
+      case 'triad':
+        for (let i = 0; i < 3; i++) {
+          const a = -Math.PI / 2 + (i - 1) * 0.58;
+          ctx.beginPath();
+          ctx.moveTo(0, r * 0.22);
+          ctx.quadraticCurveTo(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72, Math.cos(a) * r, Math.sin(a) * r);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * r, Math.sin(a) * r, r * 0.15, 0, TAU);
+          ctx.stroke();
+        }
+        break;
+      case 'arc':
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.arc(0, 0, r * (1 - i * 0.25), -0.92, 0.92);
+          ctx.stroke();
+        }
+        break;
+      case 'ring':
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, TAU);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.58, 0, TAU);
+        ctx.stroke();
+        break;
+      case 'axe':
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(0, r * 0.12);
+          ctx.lineTo(s * r * 0.68, -r * 0.52);
+          ctx.quadraticCurveTo(s * r * 1.04, -r * 0.04, s * r * 0.58, r * 0.46);
+          ctx.quadraticCurveTo(s * r * 0.26, r * 0.14, 0, r * 0.12);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.1, r * 0.12);
+        ctx.lineTo(r * 0.12, -r * 0.72);
+        ctx.stroke();
+        break;
+      case 'hammer':
+        ctx.strokeRect(-r * 0.26, -r * 0.92, r * 0.52, r * 0.46);
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.46);
+        ctx.lineTo(0, r * 0.92);
+        ctx.stroke();
+        break;
+      case 'stomp':
+        for (let i = 0; i < 2; i++) {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r * (1 - i * 0.36), r * (1 - i * 0.36) * 0.6, 0, 0, TAU);
+          ctx.stroke();
+        }
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * TAU;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.5);
+          ctx.lineTo(Math.cos(a) * r * 1.14, Math.sin(a) * r * 0.68);
+          ctx.stroke();
+        }
+        break;
+      case 'fissure':
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * TAU + 0.35;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          for (let s = 1; s <= 4; s++) {
+            const jag = 0.22 * Math.sin(s * 2.3 + i * 1.7);
+            ctx.lineTo(Math.cos(a + jag) * r * (s / 4), Math.sin(a + jag) * r * (s / 4) * 0.78);
+          }
+          ctx.stroke();
+        }
+        break;
+      case 'flake':
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          ctx.moveTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6);
+          ctx.lineTo(Math.cos(a + 0.52) * r * 0.86, Math.sin(a + 0.52) * r * 0.86);
+          ctx.moveTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6);
+          ctx.lineTo(Math.cos(a - 0.52) * r * 0.86, Math.sin(a - 0.52) * r * 0.86);
+          ctx.stroke();
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  /**
+   * 표식 사양의 '겹 수' — 검증·디버그용(그리기 결과와 같은 규칙으로 센다).
+   * 도형 1 + 방사살(n>0) 1 + 눈금(ticks>0) 1 + 고리(ring) 1
+   */
+  sigilLayers(spec) {
+    if (!spec) return 0;
+    return 1 + (spec.n > 0 && spec.r1 > 0 ? 1 : 0) + (spec.ticks > 0 ? 1 : 0) + (spec.ring ? 1 : 0);
+  }
+
+  /** 표식 사양을 '한 장의 스프라이트'로 굽는다 — 매 프레임 경로를 다시 그리지 않는다(예산 보호) */
+  sigilSprite(spec, color) {
+    const R = 48;
+    const size = Math.round(R * 2.9);
+    const key = `sig|${spec.shape}|${spec.n}|${spec.r0}|${spec.r1}|${spec.ticks}|${spec.ring}|${color}`;
+    const spr = artSprite(key, size, size, (g) => {
+      g.translate(size / 2, size / 2);
+      g.strokeStyle = color;
+      g.fillStyle = color;
+      // 도형은 ring 안쪽에서 최대한 크게 — 표식이 '도형'으로 읽히게(고리·눈금에 묻히지 않게)
+      this.drawGlyphShape(g, spec.shape, R * (spec.glyphScale || 0.9), 0);
+      const n = spec.n || 0;
+      if (n > 0 && spec.r1 > 0) {
+        g.lineWidth = Math.max(1, R * 0.045);
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU;
+          g.beginPath();
+          g.moveTo(Math.cos(a) * (spec.r0 || 0), Math.sin(a) * (spec.r0 || 0));
+          g.lineTo(Math.cos(a) * spec.r1, Math.sin(a) * spec.r1);
+          g.stroke();
+        }
+      }
+      const ticks = spec.ticks || 0;
+      if (ticks > 0) {
+        g.lineWidth = Math.max(1, R * 0.045);
+        for (let i = 0; i < ticks; i++) {
+          const a = (i / ticks) * TAU;
+          const r0 = spec.r1 * 1.02;
+          const r1 = r0 + R * (spec.tickLen || 0.1);
+          g.beginPath();
+          g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+          g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+          g.stroke();
+        }
+      }
+      if (spec.ring) {
+        g.lineWidth = Math.max(1, R * 0.05);
+        g.beginPath();
+        g.arc(0, 0, spec.r1 * (spec.ringScale || 1.12), 0, TAU);
+        g.stroke();
+      }
+    });
+    return { spr, size, R };
+  }
+
+  /** 표식 사양(sigil) 1개를 그린다 — 미리 구운 스프라이트를 회전·확대해 얹는다 */
+  drawSigilSpec(ctx, spec, r, tSec, color, alpha) {
+    if (!spec) return 0;
+    const layers = this.sigilLayers(spec);
+    const { spr, size, R } = this.sigilSprite(spec, color);
+    if (!spr) return layers;
+    const s = r / R;
+    ctx.save();
+    ctx.globalAlpha = Math.min(ART_LAYER_ALPHA_MAX, alpha);
+    ctx.rotate((spec.spin || 0) * (tSec || 0));
+    ctx.drawImage(spr, (-size / 2) * s, (-size / 2) * s, size * s, size * s);
+    ctx.restore();
+    return layers;
+  }
+
+  /**
+   * 궤적 레이어 1겹을 굽는다 — 원점은 용지의 (W-12, H/2), 진행 방향 +x.
+   * 레이어 종류 15종: fan · ribbon · twin · spiral · flake · bolt · arc · shard · dust · smoke · ring · rain · crack · lance · comet
+   */
+  trailSprite(L, color, lod) {
+    const W = 132;
+    const H = 64;
+    const key = `tr|${L.k}|${L.len}|${L.w}|${L.a}|${L.n}|${L.spread}|${L.twist}|${L.seg}|${L.amp}|${L.gap}|${L.sweep}|${color}|${lod ? 1 : 0}`;
+    const spr = artSprite(key, W, H, (g) => {
+      g.translate(W - 12, H / 2);
+      this.drawTrailOps(g, L, color, 0, lod);
+    });
+    return spr;
+  }
+
+  /**
+   * 궤적 레이어의 실제 획 — ctx 원점 = 투사체 중심, +x = 진행 방향.
+   * 스프라이트로 구울 때와(정적) 그대로 그릴 때 둘 다 같은 함수를 쓴다.
+   */
+  drawTrailOps(ctx, L, color, tSec, lod) {
+    const t = tSec || 0;
+    const n = lod ? Math.max(1, Math.round((L.n || 3) * 0.6)) : (L.n || 3);
+    const len = L.len || 24;
+    const a = Math.min(ART_LAYER_ALPHA_MAX, L.a || 0.28);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = hexA(color, a);
+    ctx.fillStyle = hexA(color, a * 0.8);
+    ctx.lineWidth = Math.max(1, L.w || 2);
+    ctx.lineCap = 'round';
+    switch (L.k) {
+      case 'fan':
+        for (let i = 0; i < n; i++) {
+          const u = n === 1 ? 0 : (i / (n - 1) - 0.5) * 2;
+          const ang = u * (L.spread || 0.4) * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(-2, 0);
+          ctx.lineTo(-len * Math.cos(ang), -len * Math.sin(ang));
+          ctx.stroke();
+        }
+        break;
+      case 'ribbon':
+        ctx.beginPath();
+        ctx.moveTo(2, -L.w * 0.6);
+        ctx.quadraticCurveTo(-len * 0.6, -L.w * 1.4, -len, 0);
+        ctx.quadraticCurveTo(-len * 0.6, L.w * 1.4, 2, L.w * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      case 'twin': {
+        const gap = (L.gap || 6) * 0.5;
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(0, s * gap);
+          ctx.lineTo(-len, s * gap * (1 + len / 60));
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'spiral': {
+        const twist = L.twist || 2.4;
+        for (let b = 0; b < Math.max(1, n); b++) {
+          ctx.beginPath();
+          for (let i = 0; i <= 10; i++) {
+            const u = i / 10;
+            const x = -len * u;
+            const y = Math.sin(u * Math.PI * twist + b * Math.PI + t * 6) * L.w * 1.8;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'flake':
+        for (let i = 1; i <= n; i++) {
+          const x = -(len / (n + 1)) * i;
+          const s = L.w * (1.4 - (i / (n + 1)));
+          ctx.beginPath();
+          for (let j = 0; j < 3; j++) {
+            const ang = (j / 3) * Math.PI;
+            ctx.moveTo(x - Math.cos(ang) * s, -Math.sin(ang) * s);
+            ctx.lineTo(x + Math.cos(ang) * s, Math.sin(ang) * s);
+          }
+          ctx.stroke();
+        }
+        break;
+      case 'bolt': {
+        const seg = Math.max(2, L.seg || 4);
+        const amp = L.amp || 6;
+        ctx.beginPath();
+        for (let i = 0; i <= seg; i++) {
+          const u = i / seg;
+          const x = -len * u;
+          const y = (i % 2 ? -1 : 1) * amp * (1 - u * 0.5);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        break;
+      }
+      case 'arc':
+        for (let i = 0; i < n; i++) {
+          ctx.beginPath();
+          ctx.arc(-len * 0.35, 0, len * (0.45 + i * 0.16), -0.55 - (L.sweep || 1.2) * 0.5, -0.55 + (L.sweep || 1.2) * 0.5);
+          ctx.stroke();
+        }
+        break;
+      case 'shard':
+        for (let i = 0; i < n; i++) {
+          const x = -(len / n) * (i + 0.5);
+          const s = L.w * (1.5 - i / n);
+          ctx.beginPath();
+          ctx.moveTo(x + s, (i % 2 ? -1 : 1) * s * 0.8);
+          ctx.lineTo(x - s, 0);
+          ctx.lineTo(x + s, (i % 2 ? 1 : -1) * s * 0.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+        break;
+      case 'dust':
+        for (let i = 0; i < n; i++) {
+          const x = -(len / n) * (i + 0.5);
+          ctx.beginPath();
+          ctx.arc(x, -i * 1.6, L.w * (1.5 - i / n), 0, TAU);
+          ctx.fill();
+        }
+        break;
+      case 'smoke':
+        for (let i = 0; i < n; i++) {
+          const u = (i + 0.5) / n;
+          ctx.beginPath();
+          ctx.arc(-len * u, -u * L.w * 2, L.w * (1.7 - u), 0, TAU);
+          ctx.fill();
+        }
+        break;
+      case 'ring':
+        for (let i = 0; i < n; i++) {
+          const x = -(L.gap || 12) * (i + 1);
+          ctx.beginPath();
+          ctx.ellipse(x, 0, L.w * 1.6, L.w * 2.6, 0, 0, TAU);
+          ctx.stroke();
+        }
+        break;
+      case 'rain':
+        for (let i = 0; i < n; i++) {
+          const x = -(len / n) * (i + 0.5);
+          ctx.beginPath();
+          ctx.moveTo(x + 3, -8 - (i * 9) % 16);
+          ctx.lineTo(x - 3, -8 - (i * 9) % 16 + len * 0.6);
+          ctx.stroke();
+        }
+        break;
+      case 'crack':
+        for (let i = 0; i < n; i++) {
+          const a0 = (i / n - 0.5) * 1.5;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          for (let s = 1; s <= 3; s++) {
+            const jag = 0.3 * Math.sin(s * 2.7 + i * 1.3);
+            ctx.lineTo(-Math.cos(a0 + jag) * len * (s / 3), -Math.sin(a0 + jag) * len * (s / 3));
+          }
+          ctx.stroke();
+        }
+        break;
+      case 'lance':
+        ctx.lineWidth = Math.max(1.2, L.w * 0.45);
+        ctx.strokeStyle = hexA('#fffdf0', Math.min(ART_LAYER_ALPHA_MAX, a * 0.9));
+        ctx.beginPath();
+        ctx.moveTo(2, 0);
+        ctx.lineTo(-len, 0);
+        ctx.stroke();
+        ctx.lineWidth = Math.max(1, L.w * 1.1);
+        ctx.strokeStyle = hexA(color, a * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(0, -L.w * 0.8);
+        ctx.lineTo(-len * 0.8, 0);
+        ctx.lineTo(0, L.w * 0.8);
+        ctx.stroke();
+        break;
+      case 'comet':
+        ctx.beginPath();
+        ctx.moveTo(4, 0);
+        ctx.quadraticCurveTo(-len * 0.5, -L.w * 1.5, -len, 0);
+        ctx.quadraticCurveTo(-len * 0.5, L.w * 1.5, 4, 0);
+        ctx.fill();
+        break;
+      default:
+        break;
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /**
+   * 투사체 1개에 무기 아트를 입힌다(투사체 뒤에 그려 실루엣을 가리지 않는다).
+   * evo 면 궤적 2겹 이상 + 잔상(echo) + 큰 표식 → 일반과 한눈에 구분된다.
+   */
+  drawWeaponArtOnProjectile(ctx, pr, tSec, lod) {
+    const art = WEAPON_ART[pr.src];
+    if (!art) return;
+    const evo = !!pr.evo;
+    const spec = evo ? art.evo : art;
+    const layers = spec.trail || [];
+    const col = pr.color || '#ffe9b0';
+    ctx.save();
+    ctx.translate(pr.x, pr.y);
+    ctx.rotate(pr.angle || 0);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const L of layers) {
+      // 투사체 궤적은 짧게 — 여러 발이 겹칠 때 선이 그물처럼 엮이지 않도록 길이·가닥을 줄인다.
+      const Lp = { ...L, len: (L.len || 24) * 0.62, n: Math.min(3, L.n || 3), a: (L.a || 0.28) * 0.82 };
+      const spr = this.trailSprite(Lp, col, lod);
+      if (!spr) continue;
+      const sx = (Lp.len || 24) / 120;
+      const W = 132;
+      const H = 64;
+      ctx.drawImage(spr, -(W - 12) * sx, -H / 2, W * sx, H);
+    }
+    ctx.restore();
+    const echo = evo && !lod ? art.evo.echo || 0 : 0;
+    if (echo > 0) {
+      const { spr, size, R } = this.sigilSprite(spec.sigil, col);
+      if (spr) {
+        const s = (pr.r * 1.15) / R;
+        const ca = Math.cos(pr.angle || 0);
+        const sa = Math.sin(pr.angle || 0);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 1; i <= echo; i++) {
+          const off = i * (pr.r * 1.25 + 2);
+          ctx.globalAlpha = Math.max(0.05, 0.2 - i * 0.035);
+          ctx.drawImage(spr, pr.x - ca * off - (size / 2) * s, pr.y - sa * off - (size / 2) * s, size * s, size * s);
+        }
+        ctx.restore();
+      }
+    }
+    ctx.save();
+    ctx.translate(pr.x, pr.y);
+    // 투사체 위 표식은 '도형 + 방사살'만 — 눈금·고리를 두르면 작은 탄이 '빛나는 구슬'로 보여
+    // 적 탄과 헷갈린다(아트디렉션 §6: 밝은 부분은 촉·충돌점에만).
+    const ps = spec.sigil;
+    const simple = { shape: ps.shape, n: Math.min(5, ps.n || 0), r0: ps.r0, r1: ps.r1, spin: ps.spin, ticks: 0, ring: 0, glyphScale: 0.95 };
+    this.drawSigilSpec(ctx, simple, pr.r * (evo ? 1.5 : 1.25), tSec, col, evo ? 0.2 : 0.14);
+    ctx.restore();
+    if (this.geomOut) this.vis('weaponArt', pr.src, pr.x, pr.y, pr.r, { trail: layers.length, echo, evo, sigil: spec.sigil.shape });
+  }
+
+  /** 시전 표식 위에 얹는 무기 표식 — 초월은 두 겹(표식 + 강화 호)으로 시전이 커진다 */
+  drawCastArt(ctx, e, k, life, col, art) {
+    const evo = !!e.evo;
+    const spec = evo ? art.evo : art;
+    const R = (evo ? 30 + k * 16 : 20 + k * 10) * (1 - k * 0.18);
+    const layers = this.drawSigilSpec(ctx, spec.sigil, R, e.t, col, (evo ? 0.4 : 0.26) * life);
+    let total = layers;
+    if (evo) {
+      ctx.save();
+      ctx.globalAlpha = 0.34 * life;
+      ctx.strokeStyle = hexA(col, 0.8);
+      ctx.lineWidth = 1.6;
+      ctx.rotate(-e.t * 1.5);
+      for (let i = 0; i < (art.evo.rings || 2); i++) {
+        ctx.beginPath();
+        ctx.arc(0, 0, R * (0.62 + i * 0.34), 0.42, 2.36);
+        ctx.stroke();
+        total++;
+      }
+      ctx.restore();
+      // 안쪽으로 모여드는 룬 점 — '힘이 모인다'는 초월 시전의 공통 신호
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = hexA(col, 0.5 * life);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * TAU + e.t * 2.2;
+        const rr = R * (1.05 - k * 0.55);
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr * 0.82, 2.1, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+      total++;
+    }
+    if (this.geomOut) this.vis('castArt', e.src, e.x, e.y, R, { sigil: spec.sigil.shape, evo, layers: total });
+  }
+
+  /**
+   * 초월 장판의 지면 레이어 — 장판 종류(kind)는 그대로 두고 '한 겹 더'만 얹는다.
+   * 스프라이트로 구워 두고(불투명도 상한 0.26 · 얇은 선) 매 프레임 다시 그리지 않는다.
+   */
+  drawEvoHazardUnder(ctx, hz, k, art) {
+    const style = art.evo.hazard;
+    if (!style) return;
+    const R = 72;
+    const col = hz.color || '#ffd9a0';
+    const spr = artSprite(`hz|${style}|${col}`, R * 2.6, R * 2.6, (g) => {
+      g.translate((R * 2.6) / 2, (R * 2.6) / 2);
+      this.drawHazardOps(g, style, R, 0, col);
+    });
+    if (!spr) return;
+    const s = (hz.r || 60) / R;
+    const size = R * 2.6;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(0.26, 0.3 * Math.max(0, k));
+    ctx.drawImage(spr, hz.x - (size / 2) * s, hz.y - (size / 2) * s, size * s, size * s);
+    ctx.restore();
+    if (this.geomOut) this.vis('hazardArt', hz.src, hz.x, hz.y, hz.r || 60, { style, evo: true });
+  }
+
+  /** 초월 장판 지면 레이어의 실제 획(스프라이트용) — 원점 = 장판 중심 */
+  drawHazardOps(ctx, style, R, tSec, col) {
+    const t = tSec || 0;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = hexA(col, 0.85);
+    ctx.fillStyle = hexA(col, 0.7);
+    ctx.lineWidth = 1.4;
+    switch (style) {
+      case 'whiteout': // 블리자드 — 회전하는 냉기 나선 두 겹
+        for (let arm = 0; arm < 2; arm++) {
+          ctx.beginPath();
+          for (let i = 0; i <= 20; i++) {
+            const u = i / 20;
+            const a = u * TAU * 1.15 + arm * Math.PI;
+            const rr = R * (0.18 + u * 0.82);
+            if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.72);
+            else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.72);
+          }
+          ctx.stroke();
+        }
+        break;
+      case 'requiem': // 화살비 — 위에서 내려오는 다발 + 하단 룬 고리
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * TAU;
+          const rr = R * 0.86;
+          const x = Math.cos(a) * rr;
+          const y = Math.sin(a) * rr * 0.7;
+          ctx.beginPath();
+          ctx.moveTo(x, y - 26 - (i * 7) % 22);
+          ctx.lineTo(x, y - 4);
+          ctx.stroke();
+        }
+        this.drawGlyphShape(ctx, 'ring', R * 0.9, 0);
+        break;
+      case 'pillar': // 메테오 잔불 — 솟는 불기둥 3개
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * TAU;
+          const bx = Math.cos(a) * R * 0.42;
+          const by = Math.sin(a) * R * 0.3;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.quadraticCurveTo(bx + Math.sin(i * 2) * 8, by - R * 0.45, bx + Math.sin(i * 3) * 4, by - R * 0.8);
+          ctx.stroke();
+        }
+        break;
+      case 'scales': // 히드라 — 비늘 테두리 두 겹
+        for (let ring = 0; ring < 2; ring++) {
+          ctx.beginPath();
+          for (let i = 0; i <= 18; i++) {
+            const a = (i / 18) * TAU;
+            const rr = R * (0.55 + ring * 0.32) * (1 + 0.06 * Math.sin(i * 2.4 + ring));
+            if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.62);
+            else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.62);
+          }
+          ctx.stroke();
+        }
+        break;
+      case 'glacier': // 파열 — 솟은 얼음 결정 6개
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU + 0.4;
+          const rr = R * (0.34 + (i % 3) * 0.2);
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * rr * 0.7, Math.sin(a) * rr * 0.5);
+          ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.7 - 14);
+          ctx.lineTo(Math.cos(a) * rr * 1.14, Math.sin(a) * rr * 0.72);
+          ctx.stroke();
+        }
+        break;
+      case 'rift': // 대지 강타 — 방사형 균열
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * TAU + 0.2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          for (let s = 1; s <= 4; s++) {
+            const jag = 0.26 * Math.sin(s * 2.1 + i);
+            ctx.lineTo(Math.cos(a + jag) * R * (s / 4), Math.sin(a + jag) * R * (s / 4) * 0.72);
+          }
+          ctx.stroke();
+        }
+        break;
+      case 'shock': // 발 구르기 — 동심 충격 고리 3겹
+        for (let i = 0; i < 3; i++) {
+          const p = i / 3;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, R * (0.25 + p * 0.8), R * (0.25 + p * 0.8) * 0.62, 0, 0, TAU);
+          ctx.stroke();
+        }
+        break;
+      case 'blades': // 휠윈드 — 반대로 도는 두 칼날 호
+        for (const dir of [1, -1]) {
+          ctx.beginPath();
+          ctx.arc(0, 0, R * 0.82, dir > 0 ? 0 : Math.PI, dir > 0 ? 1.5 : Math.PI + 1.5);
+          ctx.stroke();
+        }
+        break;
+      default:
+        break;
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    void t;
+  }
+
   drawCastFx(ctx, e, k, fade, game) {
     const p = game.player;
     const a = e.angle || 0;
@@ -4477,6 +5172,9 @@ export class Renderer {
       ctx.fillRect(2, -2, 4, 4);
       ctx.restore();
     }
+    // PHASE E — 무기 표식 + (초월) 강화 시전 레이어. 시전이 '어떤 무기인지'를 문양으로 남긴다.
+    const castArt = e.src ? WEAPON_ART[e.src] : null;
+    if (castArt) this.drawCastArt(ctx, e, k, life, col, castArt);
     ctx.restore();
     if (p) this.vis('cast', e.src, e.x, e.y, e.radius || 0, { shape: e.shape, evo });
   }
@@ -4601,6 +5299,23 @@ export class Renderer {
         ctx.arc(0, 0, 2.4 + k * 2, 0, TAU);
         ctx.fill();
     }
+    // PHASE E — 무기 표식의 타격 흔적. 초월은 두 번째 표식이 겹친다(같은 무기라도 한 겹 더).
+    const hitArt = e.src ? WEAPON_ART[e.src] : null;
+    let hitLayers = 1;
+    if (hitArt && hitArt.impactExtra) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(ART_LAYER_ALPHA_MAX, (hitArt.impactExtra.a || 0.4) * 0.8) * (1 - k * 0.6);
+      const ir = (hitArt.impactExtra.r || 9) * 0.68 * (1 + k * 0.3);
+      this.drawGlyphShape(ctx, hitArt.impactExtra.shape, ir, this.t);
+      ctx.restore();
+      if (e.evo) {
+        ctx.save();
+        ctx.globalAlpha = 0.22 * (1 - k);
+        this.drawSigilSpec(ctx, hitArt.evo.sigil, ir * 1.7, this.t, c, 0.22 * (1 - k));
+        ctx.restore();
+        hitLayers = 2;
+      }
+    }
     // 치명타 — 무기 모양 위에 금색 고리(모양은 유지하고 '치명'만 더한다)
     if (e.crit) {
       ctx.strokeStyle = 'rgba(255,222,110,0.9)';
@@ -4619,7 +5334,7 @@ export class Renderer {
       }
     }
     ctx.restore();
-    this.vis('hitMark', e.src, e.x, e.y, s * 2, { shape: e.shape, crit: !!e.crit });
+    this.vis('hitMark', e.src, e.x, e.y, s * 2, { shape: e.shape, crit: !!e.crit, layers: hitLayers, evo: !!e.evo });
   }
 
   drawTexts(ctx, game) {

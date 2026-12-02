@@ -1659,7 +1659,8 @@ export class Game {
   }
 
   addHazard(spec) {
-    const hz = { t: 0, tick: 0, src: this.dmgSrc || null, ...spec };
+    // PHASE E — 초월 장판에 '한 겹 더'를 그리기 위한 표시(그리기 전용 · 판정 무관).
+    const hz = { t: 0, tick: 0, src: this.dmgSrc || null, evo: spec.evo === undefined ? !!this.dmgEvo : !!spec.evo, ...spec };
     this.hazards.push(hz);
     return hz;
   }
@@ -1867,6 +1868,8 @@ export class Game {
         size: e.size,
         src,
         color,
+        // PHASE E — 타격 표식의 초월 여부(그리기 전용). 피해·확률과는 무관하다.
+        evo: !!this.dmgEvo,
         t: 0,
         life: crit ? 0.34 : opts.heavy ? 0.28 : 0.2,
       });
@@ -2343,7 +2346,8 @@ export class Game {
     Audio.play('meteor');
     if (opts.burn) {
       // 플레이어가 남긴 불길 — 적만 태우고 시전자(영웅)는 다치지 않는다(v2.6 버그 수정)
-      this.hazards.push({ x, y, r: radius * 0.9, t: 0, life: opts.burn, dps: dmg * 0.25, tick: 0, color, src, friendly: true });
+      const srcW = src ? (this.wpns || []).find((w) => w.id === src) : null;
+      this.hazards.push({ x, y, r: radius * 0.9, t: 0, life: opts.burn, dps: dmg * 0.25, tick: 0, color, src, friendly: true, evo: opts.evo === undefined ? !!(srcW && srcW.evo) : !!opts.evo });
     }
   }
 

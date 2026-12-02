@@ -312,3 +312,254 @@ export const SFX_GLOBAL = { maxVoices: 22, windowMs: 120, maxPerWindow: 9 };
 
 /** 무기 → 효과음 이름 (검증·디버그용) */
 export const weaponSfx = (id) => (WEAPON_FX[id] ? WEAPON_FX[id].sfx : null);
+
+// =====================================================================================
+// PROJECT 3 PHASE E — 무기 아트 레이어 (일반 18 + 초월 18)
+// -------------------------------------------------------------------------------------
+// 이 블록은 **그리기 사양**만 담는다. 무기 수치·판정·발사 수는 data.js/weapons.js 에만 있고
+// 여기서는 읽지도 바꾸지도 않는다. render.js 가 이 사양을 그대로 해석해 그린다.
+//
+//  · sigil  : 무기 표식(시전·투사체 뒤에 깔리는 문양). 14개 도형 × 반복/회전/눈금 조합.
+//  · trail  : 궤적 레이어 배열. 레이어 1개 = 1겹. 초월은 **항상 2겹 이상**(고유 궤적 + 잔상).
+//  · evo    : 초월 전용 — 다른 sigil·trail·잔상 수(echo)·고리 수(rings)·지면 레이어(hazard)·효과음.
+//  · fam    : 같은 직업 안에서도 실루엣이 갈리는 시각 계열(검증이 직업별 6종 서로 다름을 강제).
+//  · hueShift: 아트디렉션 §6 '초월 = 계열색 12° 시프트' 고정값(검증 대상).
+// 가독성 예산: 레이어 알파는 FX.effectAlphaMax(0.62)보다 낮은 0.45 를 상한으로 쓴다.
+// =====================================================================================
+export const ART_LAYER_ALPHA_MAX = 0.45;
+export const ART_HUE_SHIFT = 12;
+
+export const WEAPON_ART = {
+  // ===================== 🏹 아마존 — 빠른 투사체 · 관통 궤적 · 파편 · 낙하 =====================
+  multiShot: {
+    fam: 'fan', element: 'none', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'chevron', n: 3, r0: 5, r1: 18, spin: 0, ticks: 0, ring: 0 },
+    trail: [{ k: 'fan', len: 28, w: 2.4, a: 0.32, n: 3, spread: 0.4 }],
+    impactExtra: { shape: 'chevron', r: 9, a: 0.4 },
+    evo: {
+      sigil: { shape: 'chevron', n: 9, r0: 9, r1: 26, spin: 0.9, ticks: 9, ring: 0, glyphScale: 1.34, tickLen: 0.12 },
+      trail: [{ k: 'fan', len: 54, w: 2.0, a: 0.4, n: 5, spread: 0.95 }, { k: 'spiral', len: 40, w: 1.3, a: 0.26, n: 2, twist: 2.6 }],
+      echo: 3, rings: 2, sound: 'bowFanEvo',
+    },
+  },
+  lightningFury: {
+    fam: 'bolt', element: 'storm', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'bolt', n: 2, r0: 4, r1: 22, spin: 0, ticks: 0, ring: 0 },
+    trail: [{ k: 'bolt', len: 34, w: 2.4, a: 0.34, seg: 4, amp: 7 }],
+    impactExtra: { shape: 'bolt', r: 10, a: 0.42 },
+    evo: {
+      sigil: { shape: 'bolt', n: 6, r0: 8, r1: 30, spin: 1.4, ticks: 12, ring: 0, glyphScale: 1.26, tickLen: 0.18 },
+      trail: [{ k: 'bolt', len: 70, w: 2.2, a: 0.42, seg: 7, amp: 12 }, { k: 'ring', len: 26, w: 1.2, a: 0.24, n: 3, gap: 14 }],
+      echo: 2, rings: 2, sound: 'javelinSplitEvo',
+    },
+  },
+  returningChakram: {
+    fam: 'disc', element: 'none', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'ring', n: 0, r0: 10, r1: 16, spin: 3, ticks: 6, ring: 0 },
+    trail: [{ k: 'arc', len: 30, w: 2.2, a: 0.3, n: 2, sweep: 1.5 }],
+    impactExtra: { shape: 'ring', r: 8, a: 0.36 },
+    evo: {
+      sigil: { shape: 'ring', n: 8, r0: 12, r1: 28, spin: 4.4, ticks: 16, ring: 1, ringScale: 1.18, glyphScale: 1.44, tickLen: 0.10 },
+      trail: [{ k: 'arc', len: 52, w: 2.4, a: 0.4, n: 3, sweep: 2.2 }, { k: 'twin', len: 36, w: 1.2, a: 0.24, gap: 9 }],
+      echo: 4, rings: 2, sound: 'chakramEvo',
+    },
+  },
+  shardburst: {
+    fam: 'shards', element: 'fire', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'wedge', n: 4, r0: 6, r1: 16, spin: 0.6, ticks: 0, ring: 0 },
+    trail: [{ k: 'shard', len: 22, w: 2.0, a: 0.3, n: 3 }],
+    impactExtra: { shape: 'star', r: 9, a: 0.4 },
+    evo: {
+      sigil: { shape: 'star', n: 10, r0: 8, r1: 24, spin: 1.8, ticks: 10, ring: 0, glyphScale: 1.30, tickLen: 0.22 },
+      trail: [{ k: 'shard', len: 40, w: 2.2, a: 0.38, n: 6 }, { k: 'smoke', len: 28, w: 1.4, a: 0.2, n: 3 }],
+      echo: 3, rings: 2, sound: 'shardBlastEvo',
+    },
+  },
+  arrowstorm: {
+    fam: 'rain', element: 'none', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'ring', n: 6, r0: 12, r1: 20, spin: 0.4, ticks: 6, ring: 0 },
+    trail: [{ k: 'rain', len: 26, w: 1.8, a: 0.28, n: 3 }],
+    impactExtra: { shape: 'ring', r: 10, a: 0.34 },
+    evo: {
+      sigil: { shape: 'ring', n: 12, r0: 16, r1: 34, spin: 1.1, ticks: 18, ring: 1, ringScale: 1.36, glyphScale: 1.38, tickLen: 0.12 },
+      trail: [{ k: 'rain', len: 44, w: 2.2, a: 0.36, n: 6 }, { k: 'ring', len: 30, w: 1.2, a: 0.22, n: 2, gap: 22 }],
+      echo: 2, rings: 2, hazard: 'requiem', sound: 'arrowRainEvo',
+    },
+  },
+  piercer: {
+    fam: 'lance', element: 'none', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'wedge', n: 1, r0: 0, r1: 26, spin: 0, ticks: 0, ring: 0 },
+    trail: [{ k: 'lance', len: 40, w: 2.6, a: 0.36 }],
+    impactExtra: { shape: 'wedge', r: 11, a: 0.44 },
+    evo: {
+      sigil: { shape: 'wedge', n: 3, r0: 0, r1: 38, spin: 0, ticks: 8, ring: 0, glyphScale: 1.48, tickLen: 0.18 },
+      trail: [{ k: 'lance', len: 86, w: 3.0, a: 0.44 }, { k: 'spiral', len: 48, w: 1.2, a: 0.22, n: 2, twist: 1.6 }],
+      echo: 4, rings: 2, sound: 'pierceShotEvo',
+    },
+  },
+
+  // ===================== ❄️ 소서리스 — 냉기 · 번개 · 화염 · 소환 =====================
+  frozenOrb: {
+    fam: 'orb', element: 'frost', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'ring', n: 3, r0: 9, r1: 17, spin: 1.2, ticks: 0, ring: 0 },
+    trail: [{ k: 'flake', len: 22, w: 1.8, a: 0.26, n: 3 }],
+    impactExtra: { shape: 'flake', r: 9, a: 0.4 },
+    evo: {
+      sigil: { shape: 'flake', n: 8, r0: 10, r1: 26, spin: 1.6, ticks: 12, ring: 1, ringScale: 1.09, glyphScale: 1.34, tickLen: 0.10 },
+      trail: [{ k: 'flake', len: 38, w: 2.0, a: 0.36, n: 6 }, { k: 'ring', len: 24, w: 1.1, a: 0.2, n: 2, gap: 12 }],
+      echo: 3, rings: 2, sound: 'orbLaunchEvo',
+    },
+  },
+  blizzard: {
+    fam: 'snow', element: 'frost', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'spiral', n: 4, r0: 8, r1: 24, spin: 0.8, ticks: 0, ring: 0 },
+    trail: [{ k: 'smoke', len: 20, w: 1.6, a: 0.22, n: 2 }],
+    impactExtra: { shape: 'flake', r: 8, a: 0.34 },
+    evo: {
+      sigil: { shape: 'spiral', n: 8, r0: 12, r1: 34, spin: 1.9, ticks: 16, ring: 0, glyphScale: 1.26, tickLen: 0.22 },
+      trail: [{ k: 'spiral', len: 40, w: 1.8, a: 0.3, n: 3, twist: 3.4 }, { k: 'flake', len: 26, w: 1.2, a: 0.2, n: 4 }],
+      echo: 2, rings: 2, hazard: 'whiteout', sound: 'blizzardFieldEvo',
+    },
+  },
+  chainLightning: {
+    fam: 'chain', element: 'storm', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'knot', n: 4, r0: 6, r1: 18, spin: 0.4, ticks: 0, ring: 0 },
+    trail: [{ k: 'bolt', len: 26, w: 2.0, a: 0.3, seg: 3, amp: 5 }],
+    impactExtra: { shape: 'bolt', r: 9, a: 0.4 },
+    evo: {
+      sigil: { shape: 'knot', n: 8, r0: 10, r1: 30, spin: 1.6, ticks: 14, ring: 0, glyphScale: 1.44, tickLen: 0.12 },
+      trail: [{ k: 'bolt', len: 48, w: 2.2, a: 0.4, seg: 6, amp: 10 }, { k: 'ring', len: 22, w: 1.0, a: 0.2, n: 2, gap: 9 }],
+      echo: 2, rings: 2, sound: 'chainZapEvo',
+    },
+  },
+  meteor: {
+    fam: 'comet', element: 'fire', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'arc', n: 3, r0: 10, r1: 20, spin: 0.5, ticks: 0, ring: 0 },
+    trail: [{ k: 'smoke', len: 30, w: 2.4, a: 0.3, n: 3 }],
+    impactExtra: { shape: 'arc', r: 12, a: 0.42 },
+    evo: {
+      sigil: { shape: 'arc', n: 9, r0: 12, r1: 34, spin: 1.2, ticks: 9, ring: 0, glyphScale: 1.30, tickLen: 0.18 },
+      trail: [{ k: 'smoke', len: 56, w: 2.6, a: 0.36, n: 5 }, { k: 'comet', len: 40, w: 1.6, a: 0.26 }],
+      echo: 3, rings: 2, hazard: 'pillar', sound: 'meteorCallEvo',
+    },
+  },
+  frostburst: {
+    fam: 'nova', element: 'frost', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'star', n: 6, r0: 8, r1: 22, spin: 0, ticks: 0, ring: 0 },
+    trail: [{ k: 'ring', len: 18, w: 1.6, a: 0.22, n: 2, gap: 10 }],
+    impactExtra: { shape: 'star', r: 10, a: 0.4 },
+    evo: {
+      sigil: { shape: 'star', n: 12, r0: 12, r1: 32, spin: 0.6, ticks: 12, ring: 1, ringScale: 1.00, glyphScale: 1.38, tickLen: 0.10 },
+      trail: [{ k: 'ring', len: 34, w: 1.8, a: 0.3, n: 4, gap: 12 }, { k: 'flake', len: 22, w: 1.1, a: 0.18, n: 3 }],
+      echo: 2, rings: 2, hazard: 'glacier', sound: 'frostburstEvo',
+    },
+  },
+  emberWyrm: {
+    fam: 'triad', element: 'summon', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'triad', n: 3, r0: 6, r1: 20, spin: 0.2, ticks: 0, ring: 0 },
+    trail: [{ k: 'smoke', len: 22, w: 2.0, a: 0.24, n: 2 }],
+    impactExtra: { shape: 'triad', r: 9, a: 0.38 },
+    evo: {
+      sigil: { shape: 'triad', n: 6, r0: 9, r1: 28, spin: 0.7, ticks: 10, ring: 0, glyphScale: 1.48, tickLen: 0.22 },
+      trail: [{ k: 'smoke', len: 34, w: 2.2, a: 0.3, n: 4 }, { k: 'shard', len: 20, w: 1.2, a: 0.18, n: 3 }],
+      echo: 2, rings: 2, hazard: 'scales', sound: 'hydraEvo',
+    },
+  },
+
+  // ===================== 🪓 바바리안 — 강한 타격 · 회전 궤적 · 지면 균열 · 충격파 =====================
+  whirlwind: {
+    fam: 'whirl', element: 'none', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'arc', n: 2, r0: 14, r1: 34, spin: 2.6, ticks: 0, ring: 0 },
+    trail: [{ k: 'arc', len: 24, w: 2.6, a: 0.26, n: 2, sweep: 1.2 }],
+    impactExtra: { shape: 'arc', r: 10, a: 0.4 },
+    evo: {
+      sigil: { shape: 'arc', n: 3, r0: 18, r1: 44, spin: 2.2, ticks: 8, ring: 1, ringScale: 1.18, glyphScale: 1.34, tickLen: 0.12 },
+      trail: [{ k: 'twin', len: 40, w: 2.4, a: 0.34, gap: 14 }, { k: 'arc', len: 30, w: 1.4, a: 0.22, n: 2, sweep: 1.8 }],
+      echo: 2, rings: 2, hazard: 'blades', sound: 'whirlBladeEvo',
+    },
+  },
+  doubleThrow: {
+    fam: 'twinAxe', element: 'none', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'axe', n: 2, r0: 8, r1: 22, spin: 0.4, ticks: 0, ring: 0 },
+    trail: [{ k: 'twin', len: 26, w: 2.0, a: 0.3, gap: 6 }],
+    impactExtra: { shape: 'axe', r: 10, a: 0.42 },
+    evo: {
+      sigil: { shape: 'axe', n: 4, r0: 10, r1: 32, spin: 1.2, ticks: 8, ring: 0, glyphScale: 1.26, tickLen: 0.18 },
+      trail: [{ k: 'twin', len: 46, w: 2.2, a: 0.4, gap: 10 }, { k: 'spiral', len: 34, w: 1.2, a: 0.22, n: 2, twist: 5.0 }],
+      echo: 3, rings: 2, sound: 'twinAxeEvo',
+    },
+  },
+  hammerOfAncients: {
+    fam: 'hammer', element: 'none', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'hammer', n: 1, r0: 0, r1: 24, spin: 0, ticks: 0, ring: 0 },
+    trail: [{ k: 'ribbon', len: 26, w: 3.4, a: 0.3 }],
+    impactExtra: { shape: 'hammer', r: 12, a: 0.44 },
+    evo: {
+      sigil: { shape: 'hammer', n: 3, r0: 0, r1: 34, spin: 0, ticks: 6, ring: 0, glyphScale: 1.44, tickLen: 0.10 },
+      trail: [{ k: 'ribbon', len: 44, w: 4.0, a: 0.4 }, { k: 'dust', len: 30, w: 1.8, a: 0.22, n: 4 }],
+      echo: 2, rings: 2, sound: 'maulArcEvo',
+    },
+  },
+  seismicSlam: {
+    fam: 'fissure', element: 'none', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'fissure', n: 5, r0: 6, r1: 24, spin: 0, ticks: 0, ring: 0 },
+    trail: [{ k: 'crack', len: 22, w: 1.8, a: 0.26, n: 3 }],
+    impactExtra: { shape: 'fissure', r: 11, a: 0.4 },
+    evo: {
+      sigil: { shape: 'fissure', n: 9, r0: 8, r1: 36, spin: 0, ticks: 12, ring: 0, glyphScale: 1.30, tickLen: 0.22 },
+      trail: [{ k: 'crack', len: 44, w: 2.2, a: 0.36, n: 6 }, { k: 'dust', len: 28, w: 1.6, a: 0.22, n: 3 }],
+      echo: 2, rings: 2, sound: 'earthLineEvo',
+    },
+  },
+  decisiveStrike: {
+    fam: 'thrust', element: 'none', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'wedge', n: 2, r0: 4, r1: 28, spin: 0, ticks: 0, ring: 0 },
+    trail: [{ k: 'lance', len: 22, w: 2.2, a: 0.3 }],
+    impactExtra: { shape: 'wedge', r: 12, a: 0.44 },
+    evo: {
+      sigil: { shape: 'wedge', n: 5, r0: 4, r1: 40, spin: 0, ticks: 10, ring: 1, ringScale: 1.09, glyphScale: 1.38, tickLen: 0.12 },
+      trail: [{ k: 'lance', len: 52, w: 2.6, a: 0.42 }, { k: 'ribbon', len: 32, w: 1.6, a: 0.22 }],
+      echo: 3, rings: 2, sound: 'decisiveThrustEvo',
+    },
+  },
+  groundStomp: {
+    fam: 'stomp', element: 'none', hueShift: ART_HUE_SHIFT,
+    sigil: { shape: 'stomp', n: 2, r0: 10, r1: 24, spin: 0, ticks: 0, ring: 0 },
+    trail: [{ k: 'dust', len: 18, w: 1.6, a: 0.24, n: 3 }],
+    impactExtra: { shape: 'stomp', r: 10, a: 0.4 },
+    evo: {
+      sigil: { shape: 'stomp', n: 6, r0: 12, r1: 36, spin: 0, ticks: 12, ring: 0, glyphScale: 1.48, tickLen: 0.18 },
+      trail: [{ k: 'ring', len: 30, w: 2.0, a: 0.3, n: 3, gap: 14 }, { k: 'dust', len: 24, w: 1.4, a: 0.2, n: 4 }],
+      echo: 2, rings: 2, sound: 'stompKickEvo',
+    },
+  },
+};
+
+export const WEAPON_ART_IDS = Object.keys(WEAPON_ART);
+export const weaponArt = (id) => WEAPON_ART[id] || null;
+/** 초월 효과음 이름(일반 이름 + Evo) — weapons.js 가 wpn.evo 일 때 이 이름을 쓴다 */
+export const evoSfxName = (id) => (WEAPON_ART[id] ? WEAPON_ART[id].evo.sound : null);
+
+// ---------- 초월 효과음 합성 정의 ----------
+// 일반 무기와 '다른 소리'여야 한다(브리프 §4). 기존 WebAudio 합성기(SFX_SPEC.layers)를 그대로 쓰므로
+// 구조·게이트(계열 동시 발음·전체 창 상한)는 변하지 않는다. base 레이어를 살짝 올리고,
+// 저역 타격(무게) + 고역 잔향(초월의 '한 겹')을 더한다.
+for (const [id, art] of Object.entries(WEAPON_ART)) {
+  const base = SFX_SPEC[WEAPON_FX[id].sfx];
+  if (!base || !art.evo || !art.evo.sound) continue;
+  const lifted = base.layers.map((L) => (
+    L.type === 'noise'
+      ? { ...L, band: [Math.round(L.band[0] * 1.06), Math.round(L.band[1] * 1.06)], gain: +(L.gain * 0.9).toFixed(4) }
+      : { ...L, f: [Math.round(L.f[0] * 0.97), Math.round(L.f[1] * 0.94)], gain: +(L.gain * 0.9).toFixed(4) }
+  ));
+  SFX_SPEC[art.evo.sound] = {
+    family: base.family,
+    cd: Math.max(60, Math.round(base.cd * 0.92)),
+    layers: [
+      ...lifted,
+      { type: 'osc', wave: 'sine', f: [168, 52], dur: 0.22, gain: 0.11 },
+      { type: 'noise', band: [5600, 1200], q: 3.4, dur: 0.2, gain: 0.06, rate: 2.4 },
+    ],
+  };
+}
+export const EVO_SFX_IDS = Object.values(WEAPON_ART).map((a) => a.evo.sound);

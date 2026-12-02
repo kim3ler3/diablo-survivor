@@ -5,6 +5,7 @@ import { Renderer } from './render.js';
 import { Game } from './game.js';
 import { DEATH_HOLD } from './sprites.js';
 import { Audio } from './audio.js';
+import { WEAPON_ART, FX } from './fx.js';
 import { iconSvg } from './icons.js';
 import * as Account from './account.js';
 
@@ -2241,6 +2242,9 @@ async function boot() {
   if (DEBUG_API) window.__ds = {
     game,
     renderer,
+    // PHASE E — 무기 아트 사양(디버그 빌드 전용 · 스크린샷/검증이 표식을 직접 그려 확인한다)
+    art: WEAPON_ART,
+    fxConst: FX,
     keys,
     audio: Audio,
     account: Account,

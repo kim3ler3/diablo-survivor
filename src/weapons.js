@@ -1,7 +1,7 @@
 // 디아블로 서바이버 — 직업별 고유 스킬 발동 로직 (5직업 × 4스킬 + 전용 초월)
 import { WEAPONS, MAX_WEAPONS, WORLD } from './data.js';
 import { Audio } from './audio.js';
-import { WEAPON_FX } from './fx.js';
+import { WEAPON_FX, WEAPON_ART } from './fx.js';
 
 // 무기 슬롯 상한 — v2.8부터 3칸(MAX_WEAPONS). 값은 data.js 한 곳에서만 정의한다.
 export const maxWeaponSlots = MAX_WEAPONS;
@@ -161,6 +161,12 @@ function castFx(game, wpn, def, x, y, angle, extra = {}) {
 }
 
 function weaponSfx(wpn, fallback) {
+  // PHASE E — 초월 공격은 일반과 다른 합성음(낮은 타격 + 높은 잔향)을 쓴다.
+  //   합성 구조·게이트는 그대로(SFX_SPEC 파생 항목), 수치·판정과는 무관하다.
+  if (wpn && wpn.evo) {
+    const art = WEAPON_ART[wpn.id];
+    if (art && art.evo.sound) return art.evo.sound;
+  }
   const fx = WEAPON_FX[wpn.id];
   return (fx && fx.sfx) || fallback;
 }
