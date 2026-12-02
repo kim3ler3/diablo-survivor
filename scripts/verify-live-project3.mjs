@@ -37,7 +37,8 @@ async function run(label, vp, opts = {}) {
   page.on('pageerror', (e) => logs.push('[pageerror] ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') logs.push('[console] ' + m.text()); });
   page.on('requestfailed', (r) => logs.push('[requestfailed] ' + r.url() + ' ' + (r.failure()?.errorText || '')));
-  const resp = await page.goto(LIVE, { waitUntil: 'networkidle0', timeout: 120000 });
+  const target = LIVE + (LIVE.includes('?') ? '&' : '?') + 'cb=' + Date.now();
+  const resp = await page.goto(target, { waitUntil: 'networkidle0', timeout: 120000 });
   check(`${label} · 라이브 응답 200`, resp && resp.status() === 200, resp ? String(resp.status()) : 'no response');
   await page.waitForFunction(() => document.body.dataset.ready === '1', { timeout: 120000 });
   await sleep(700);
