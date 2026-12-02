@@ -8,12 +8,26 @@ import { Game } from './game.js';
 import { DEATH_HOLD } from './sprites.js';
 import { Audio } from './audio.js';
 import { WEAPON_ART, FX } from './fx.js';
-import { iconSvg } from './icons.js';
+import { iconSvg, weaponIconSvg, ICON_META } from './icons.js';
 import * as Account from './account.js';
 
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
 const canvas = $('#game');
+
+// ---------- PHASE I — 공용 아이콘 도우미 ----------
+/** 텍스트 없이 아이콘만 보이는 버튼 — 스크린리더용 글자는 sr-only 로 남긴다 */
+function setGlyphButton(btn, icon, label, size = 16) {
+  if (!btn) return;
+  btn.innerHTML = iconSvg(icon, 'currentColor', size) + `<span class="sr-only">${label}</span>`;
+}
+/** 아이콘 + 라벨 한 줄 (통계 칸 등) */
+const icoLabel = (icon, color = 'currentColor', size = 12) => `<i class="stat-ico">${iconSvg(icon, color, size)}</i>`;
+/** 무기/초월 아이콘 — 무기 정의에서 바로 */
+const wIcon = (id, evo, color, size) => weaponIconSvg(id, !!evo, color, size);
+/** 도전과제 아이콘 */
+const chIcon = (id, color, size = 15) => iconSvg(`challenge.${id}`, color, size);
+const chMeta = (id) => ICON_META[`challenge.${id}`] || { color: '#d6b06e' };
 
 const BASE = import.meta.env.BASE_URL || '/';
 const asset = (p) => BASE + p;
@@ -123,6 +137,7 @@ function renderHeroes() {
     (h, i) => `
     <button class="hero-card ${h.id === selectedHero ? 'sel' : ''}" data-hero="${h.id}" style="--aura:${h.aura}">
       <span class="hero-card-glow"></span>
+      <span class="hero-card-sigil" title="${h.name} · ${h.title}">${iconSvg('class.' + h.id, h.aura, 17)}</span>
       <img class="hero-card-img" src="${asset(h.img)}" alt="${h.name}" draggable="false" />
       <span class="hero-card-name">${h.name}</span>
       <span class="hero-card-title">${h.title}</span>
@@ -175,7 +190,7 @@ function renderArsenal() {
       .map((id) => WEAPONS[id])
       .map(
         (w) =>
-          `<span class="arsenal-chip" style="--c:${w.evo.color}" title="${w.name} → ${w.evo.name} — ${w.evo.flavor} · 짝 패시브: ${PASSIVES[w.passive].name} Lv.1">${iconSvg(w.icon, w.evo.color, 16)}<b>${w.evo.name}</b></span>`
+          `<span class="arsenal-chip" style="--c:${w.evo.color}" title="${w.name} → ${w.evo.name} — ${w.evo.flavor} · 짝 패시브: ${PASSIVES[w.passive].name} Lv.1">${wIcon(w.id, true, w.evo.color, 16)}<b>${w.evo.name}</b></span>`
       )
       .join('');
 }
@@ -237,13 +252,13 @@ function renderHeroDetail() {
   ];
   $('#hero-detail').innerHTML = `
     <img class="hd-portrait" src="${asset(h.img)}" alt="${h.name}" draggable="false" />
-    <div class="hd-name">${h.name}<span>${h.title}</span></div>
+    <div class="hd-name"><span class="hd-sigil">${iconSvg('class.' + h.id, h.aura, 22)}</span>${h.name}<span>${h.title}</span></div>
     <div class="hd-perk">${h.perk}</div>
     <div class="hd-skills">
       ${skills
         .map(
           (w, i) =>
-            `<span class="hd-skill${i === 0 ? ' start' : ''}" style="--c:${w.color}" title="${w.name} — ${w.flavor}">${iconSvg(w.icon, w.color, 15)}<b>${w.name}</b>${i === 0 ? '<i>시작</i>' : ''}</span>`
+            `<span class="hd-skill${i === 0 ? ' start' : ''}" style="--c:${w.color}" title="${w.name} — ${w.flavor}">${wIcon(w.id, false, w.color, 15)}<b>${w.name}</b>${i === 0 ? '<i>시작</i>' : ''}</span>`
         )
         .join('')}
     </div>
@@ -465,7 +480,7 @@ const GUIDE_STEPS = [
   {
     n: '01',
     key: '이동',
-    icon: 'boot',
+    icon: 'passive.moveSpeed',
     color: '#8ee0c0',
     body: '화면을 <b>드래그</b>하면 그 방향으로 움직인다. PC는 <b>WASD</b> 또는 방향키.\n<b>두 손가락</b>(마우스 휠)로 시야를 넓히고 좁힌다 — 넓게 보면 위험을 먼저 본다.',
     tip: '공격은 자동이다. 조준하지 않아도 알아서 쏜다.',
@@ -473,7 +488,7 @@ const GUIDE_STEPS = [
   {
     n: '02',
     key: '레벨업 · 3지선다',
-    icon: 'fist',
+    icon: 'ui.cards',
     color: '#ff7a5c',
     body: '적을 처치하면 경험치가 떨어진다. 레벨이 오르면 <b>카드 3장</b> 중 하나를 고른다(PC는 <b>1·2·3</b> 키).',
     tip: '같은 무기를 다시 고르면 레벨이 올라간다 (최대 Lv.5).',
@@ -481,7 +496,7 @@ const GUIDE_STEPS = [
   {
     n: '03',
     key: '초월',
-    icon: 'orb',
+    icon: 'ui.awaken',
     color: '#c98bff',
     body: '무기를 <b>Lv.5</b>까지 올리고 그 무기의 <b>짝 패시브 Lv.1</b>을 얻으면 초월의 기회가 열린다.\n보물상자·레벨업 카드에 <b>초월</b> 카드가 나타나면 성능이 크게 바뀐다.',
     tip: '무기 도감에서 무기별 짝 패시브와 초월 조건을 확인할 수 있다.',
@@ -489,7 +504,7 @@ const GUIDE_STEPS = [
   {
     n: '04',
     key: '전장 · 난이도 · 금전',
-    icon: 'coin',
+    icon: 'currency.gold',
     color: '#ffd679',
     body: '전장 <b>3곳 × 난이도 3단계</b>. 어려울수록 금전을 더 준다.\n한 판이 끝나면 <b>진행도 · 보스 · 난이도 배율 · 최초 클리어</b>로 금전을 받는다.',
     tip: '중도 나가기는 진행도만 — 보스·배율 보상이 없다.',
@@ -497,7 +512,7 @@ const GUIDE_STEPS = [
   {
     n: '05',
     key: '영구 강화 · 저장',
-    icon: 'plus',
+    icon: 'ui.forge',
     color: '#ffb066',
     body: '홈의 <b>영구 강화소</b>에서 금전으로 공·방·체를 <b>100강</b>까지 영구 강화한다 — 다음 판이 확실히 강해진다.\n계정에 저장되고, <b>저장</b>에서 내보내기·가져오기로 백업한다.',
     tip: '도전과제 20종은 달성 후 “받기”를 눌러 금전 보상을 받는다.',
@@ -859,7 +874,7 @@ function renderShop() {
     return `
       <div class="shop-row ${maxed ? 'maxed' : ''}" data-stat="${key}" style="--c:${st.color}">
         <div class="shop-row-head">
-          <span class="shop-ico">${st.short}</span>
+          <span class="shop-ico" title="${st.name}">${iconSvg('upgrade.' + key, st.color, 15)}<span class="sr-only">${st.short}</span></span>
           <span class="shop-name">${st.name}</span>
           <span class="shop-lv">Lv.${lv}<small> / ${Account.MAX_UPGRADE}</small></span>
           <span class="shop-eff">${shopEffHtml(key, lv)}</span>
@@ -1030,8 +1045,9 @@ function renderChallenges() {
         const pct = Math.round((pg.cur / Math.max(1, pg.goal)) * 100);
         const progTxt = pg.goal > 1 && !c.done ? `<em class="ch-prog">${fmtGold(pg.cur)} / ${fmtGold(pg.goal)}</em>` : '';
         const bar = pg.goal > 1 ? `<span class="ch-bar"><i style="width:${c.done ? 100 : pct}%"></i></span>` : '';
+        const markColor = c.claimed ? '#7dffa8' : c.done ? '#0c1a12' : chMeta(c.id).color;
         return `<div class="ch-row ${cls}" data-ch="${c.id}">
-        <span class="ch-mark">${c.claimed ? '✓' : c.done ? '!' : '·'}</span>
+        <span class="ch-mark" title="${escapeHtml(c.name)}">${chIcon(c.id, markColor, 15)}</span>
         <span class="ch-body"><b>${escapeHtml(c.name)}${progTxt}</b><small>${escapeHtml(c.desc)}</small>${bar}</span>
         ${right}
       </div>`;
@@ -1121,7 +1137,7 @@ function codexDetailHtml(it) {
   return `
     <div class="cxd" style="--c:${it.color || '#d6b06e'}">
       <div class="cxd-head">
-        <span class="cxd-ico">${lock ? iconSvg('lock', '#6a5a4a', 20) : iconSvg(it.icon, it.color, 20)}</span>
+        <span class="cxd-ico">${lock ? iconSvg('ui.lock', '#6a5a4a', 20) : it.kind === 'evolution' ? wIcon(it.weaponId, true, it.color, 20) : iconSvg(it.icon, it.color, 20)}</span>
         <span class="cxd-title"><b>${escapeHtml(it.name)}</b><small>${kindLabel}${it.tag ? ' · ' + escapeHtml(it.tag) : ''}</small></span>
         <button type="button" class="cxd-close" id="codex-detail-close" aria-label="상세 닫기">×</button>
       </div>
@@ -1172,7 +1188,7 @@ function renderCodex() {
               ? ` · 초월 조건: ${it.condition}`
               : ' · 미발견 — 레벨업 카드에서 획득';
       return `<button type="button" class="cx-row ${locked ? 'locked' : ''}${sel}" style="--c:${it.color}" data-cx="${codexKey(it)}" aria-label="${escapeHtml(it.name)} 상세">
-        <span class="cx-ico">${locked ? iconSvg('lock', '#6a5a4a', 18) : iconSvg(it.icon, it.color, 18)}</span>
+        <span class="cx-ico">${locked ? iconSvg('ui.lock', '#6a5a4a', 18) : it.kind === 'evolution' ? wIcon(it.weaponId, true, it.color, 18) : iconSvg(it.icon, it.color, 18)}</span>
         <span class="cx-body">
           <b>${escapeHtml(it.name)}</b>
           <small>${escapeHtml(it.style || (it.kind === 'evolution' ? (it.done ? it.baseName + '의 초월' : '아직 만나지 못했다') : '아직 만나지 못했다'))}</small>
@@ -1236,9 +1252,10 @@ function renderStages() {
   const d = difficultyById(selectedDifficulty);
   // 좁은 화면에서는 한 줄로 줄인 문장(전장 카드가 화면에 들어오게)
   const narrow = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 520px)').matches;
+  const heroIco = `<span class="hd-sigil">${iconSvg('class.' + h.id, h.aura, 18)}</span>`;
   $('#stage-hero-line').innerHTML = narrow
-    ? `<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 3분 생존 · 난이도 <b style="color:${d.color}">${d.name}</b>`
-    : `<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 전장을 고르면 3분간의 지옥이 시작된다 · 난이도 <b style="color:${d.color}">${d.name}</b>`;
+    ? `${heroIco}<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 3분 생존 · 난이도 <b style="color:${d.color}">${d.name}</b>`
+    : `${heroIco}<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 전장을 고르면 3분간의 지옥이 시작된다 · 난이도 <b style="color:${d.color}">${d.name}</b>`;
   $('#stage-list').innerHTML = STAGES.map(
     (s) => {
       const recs = DIFFICULTIES.map((df) => ({
@@ -1265,7 +1282,7 @@ function renderStages() {
         <span class="stage-time">${Math.round(s.duration / 60)}분</span>
       </div>
       <div class="stage-body">
-        <div class="stage-name">${s.name}<span>${s.sub}</span></div>
+        <div class="stage-name"><span class="stage-sigil">${iconSvg('stage.' + s.id, { forest: '#a8e08e', hell: '#ff8a52', cow: '#c8df7a' }[s.id] || '#d6b06e', 17)}</span>${s.name}<span>${s.sub}</span></div>
         <p class="stage-desc">${s.desc}</p>
         ${s.mood ? `<div class="stage-mood">${s.mood}</div>` : ''}
         <div class="stage-bosses">
@@ -1378,9 +1395,10 @@ function syncAudioSettings() {
     if (val) val.textContent = pct + '%';
     const btn = $(r.mute);
     if (btn) {
-      btn.textContent = r.muted ? '✕' : '♪';
+      btn.innerHTML = iconSvg(r.muted ? 'ui.mute' : 'ui.sound', 'currentColor', 14) + `<span class="sr-only">${r.muted ? '✕' : '소리 켜짐'}</span>`;
       btn.classList.toggle('off', r.muted);
       btn.setAttribute('aria-pressed', r.muted ? 'true' : 'false');
+      btn.setAttribute('aria-label', `${r.ch === 'bgm' ? '배경음' : '효과음'} ${r.muted ? '음소거 해제' : '음소거'}`);
     }
   }
   const desc = $('#audio-desc');
@@ -1449,7 +1467,8 @@ function startGame(stageId) {
   show('game');
   hudSign = '';
   slotSig = '';
-  $('#hud-stage-name').textContent = game.stage.name;
+  const stageIcon = { forest: '#a8e08e', hell: '#ff8a52', cow: '#c8df7a' }[game.stage.id] || '#d6b06e';
+  $('#hud-stage-name').innerHTML = iconSvg('stage.' + game.stage.id, stageIcon, 12) + `<span>${game.stage.name}</span>`;
   syncDifficultyBadge();
   syncMuteBtn();
   buildSlots();
@@ -1527,13 +1546,13 @@ function updateSlots(force = false) {
     if (!def) continue;
     const name = w.evo ? def.evo.name : def.name;
     const color = w.evo ? def.evo.color : def.color;
-    wItems.push({ html: iconSvg(def.icon, color, 22), lv: w.evo ? '★' : w.lv, color, title: `${name} Lv.${w.lv}`, evo: w.evo, group: 'weapon' });
+    wItems.push({ html: wIcon(w.id, w.evo, color, 22), lv: w.evo ? iconSvg('ui.star', '#ffe0a0', 8) : w.lv, color, title: `${name} Lv.${w.lv}`, evo: w.evo, group: 'weapon' });
   }
   const pItems = [];
   for (const [id, lv] of Object.entries(game.passives)) {
     const def = PASSIVES[id];
     if (!def) continue;
-    pItems.push({ html: iconSvg(def.icon, def.color, 20), lv, color: def.color, title: `${def.name} Lv.${lv}`, passive: true, group: 'passive' });
+    pItems.push({ html: iconSvg('passive.' + id, def.color, 20), lv, color: def.color, title: `${def.name} Lv.${lv}`, passive: true, group: 'passive' });
   }
   const wSlots = Math.max(MAX_WEAPONS, wItems.length);
   const need = wSlots + pItems.length;
@@ -1634,7 +1653,11 @@ function updateHud(force = false) {
         txt = '빈틈 — 지금 공격하라';
         cls = 'recover';
       }
-      if (actEl.textContent !== txt) actEl.textContent = txt;
+      const actHtml = (cls === 'tell' ? iconSvg('ui.alert', '#ffb060', 11) : '') + escapeHtml(txt);
+      if (actEl.dataset.html !== actHtml) {
+        actEl.innerHTML = actHtml;
+        actEl.dataset.html = actHtml;
+      }
       actEl.className = 'hud-boss-act' + (cls ? ' ' + cls : '');
     }
   } else {
@@ -1683,7 +1706,7 @@ function openCards(chest) {
       (c, i) => `
     <button class="pick-card k-${c.kind}" data-idx="${i}" style="--c:${c.color}; animation-delay:${i * 60}ms">
       <div class="pick-top">
-        <span class="pick-icon">${iconSvg(c.icon, c.color, 30)}</span>
+        <span class="pick-icon">${c.kind === 'evolve' && c.weaponId ? wIcon(c.weaponId, true, c.color, 30) : iconSvg(c.icon, c.color, 30)}</span>
         <span class="pick-badge">${c.badge}</span>
       </div>
       <div class="pick-title">${c.title}</div>
@@ -1825,17 +1848,17 @@ function showOver(info) {
   const wl = info.weapons
     .map((w) => {
       const d = WEAPONS[w.id];
-      return `<span class="ov-w" style="--c:${w.evo ? d.evo.color : d.color}">${iconSvg(d.icon, w.evo ? d.evo.color : d.color, 16)}<b>${w.evo ? d.evo.name : d.name}</b><i>${w.evo ? '★' : 'Lv.' + w.lv}</i></span>`;
+      return `<span class="ov-w" style="--c:${w.evo ? d.evo.color : d.color}">${wIcon(w.id, w.evo, w.evo ? d.evo.color : d.color, 16)}<b>${w.evo ? d.evo.name : d.name}</b><i>${w.evo ? iconSvg('ui.star', '#ffe0a0', 8) + '<span class="sr-only">초월</span>' : 'Lv.' + w.lv}</i></span>`;
     })
     .join('');
   $('#over-stats').innerHTML = `
     <div class="ov-grid">
-      <div><span>진행도</span><b>${info.pct}%</b></div>
-      <div><span>생존 시간</span><b>${fmtTime(info.time)}</b></div>
-      <div><span>레벨</span><b>${info.level}</b></div>
-      <div><span>처치</span><b>${info.kills}</b></div>
-      <div><span>금화</span><b>${info.gold}</b></div>
-      <div><span>영웅</span><b>${info.hero.name}</b></div>
+      <div><span>${icoLabel('ui.progress', '#ffd79a')}진행도</span><b>${info.pct}%</b></div>
+      <div><span>${icoLabel('ui.time', '#cdb995')}생존 시간</span><b>${fmtTime(info.time)}</b></div>
+      <div><span>${icoLabel('currency.xp', '#b9a6ff')}레벨</span><b>${info.level}</b></div>
+      <div><span>${icoLabel('ui.kill', '#ff9a7a')}처치</span><b>${info.kills}</b></div>
+      <div><span>${icoLabel('currency.gold', '#ffd166')}금화</span><b>${info.gold}</b></div>
+      <div><span>${icoLabel('class.' + info.hero.id, info.hero.aura || '#d6b06e')}영웅</span><b>${info.hero.name}</b></div>
     </div>
     <div class="ov-weapons">${wl}</div>`;
   // 영구 금전 정산 표시 — 보상 내역(기본/보스/난이도/전장/최초 클리어) + 도전과제
@@ -1862,7 +1885,7 @@ function showOver(info) {
     ].filter(Boolean);
     rewardEl.className = 'over-reward';
     rewardEl.innerHTML =
-      `<div class="rw-head"><b>+${fmtGold(r.gold)} 금전</b><span>보유 ${fmtGold(r.totalGold)}금전</span></div>` +
+      `<div class="rw-head"><b>${iconSvg('currency.gold', '#ffd166', 16)} +${fmtGold(r.gold)} 금전</b><span>보유 ${fmtGold(r.totalGold)}금전</span></div>` +
       `<ul class="rw-lines">${rows}${chRows}</ul>` +
       `<p class="rw-calc">${rewardCalcHtml(r)}</p>` +
       `<p class="rw-coins">전투 중 금화 <b>${fmtGold(info.gold || 0)}</b> · 처치 <b>${fmtGold(info.kills || 0)}</b> · 레벨 <b>${info.level}</b><span>금화는 이 판에서만 쓰인다 · 결과 금전은 계정에 남는다</span></p>` +
@@ -1913,8 +1936,27 @@ function hideModal(sel) {
 
 function syncMuteBtn() {
   const btn = $('#btn-mute');
-  btn.textContent = Audio.isMuted ? '✕' : '♪';
-  btn.classList.toggle('off', Audio.isMuted);
+  if (!btn) return;
+  const muted = Audio.isMuted;
+  btn.innerHTML = iconSvg(muted ? 'ui.mute' : 'ui.sound', 'currentColor', 17) + `<span class="sr-only">${muted ? '✕' : '소리 켜짐'}</span>`;
+  btn.classList.toggle('off', muted);
+  btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+  btn.setAttribute('aria-label', muted ? '음소거 해제' : '음소거');
+}
+
+// ---------- PHASE I — 정적 버튼·HUD 글리프를 아이콘으로 (한 번만) ----------
+function decorateStaticIcons() {
+  setGlyphButton($('#btn-pause'), 'ui.pause', 'Ⅱ', 14);
+  setGlyphButton($('#btn-zoom-in'), 'ui.zoomIn', '+', 15);
+  setGlyphButton($('#btn-zoom-out'), 'ui.zoomOut', '−', 15);
+  const labels = document.querySelectorAll('.hud-stat-k');
+  if (labels[0]) labels[0].innerHTML = iconSvg('ui.kill', '#ffb59a', 11) + '<span>처치</span>';
+  if (labels[1]) labels[1].innerHTML = iconSvg('currency.gold', '#ffd166', 11) + '<span>금화</span>';
+  const warn = $('#hud-boss-warn');
+  if (warn) warn.innerHTML = iconSvg('ui.alert', '#ffb060', 12) + '<span>보스 접근 중</span>';
+  const acctGold = $('#acct-gold i');
+  if (acctGold) acctGold.innerHTML = iconSvg('currency.gold', '#ffd166', 12) + '<span>금전</span>';
+  syncMuteBtn();
 }
 
 // ---------- 입력 ----------
@@ -2057,11 +2099,11 @@ function doPause() {
   const p = game.player;
   const pct = game.runProgress(false);
   $('#pause-stats').innerHTML = `
-    <div><span>레벨</span><b>${p.level}</b></div>
-    <div><span>생존</span><b>${fmtTime(game.time)}</b></div>
-    <div><span>처치</span><b>${game.kills}</b></div>
-    <div><span>금화</span><b>${game.gold}</b></div>
-    <div class="wide"><span>진행도</span><b>${pct}% · 나가면 +${pct}금전</b></div>`;
+    <div><span>${icoLabel('currency.xp', '#b9a6ff')}레벨</span><b>${p.level}</b></div>
+    <div><span>${icoLabel('ui.time', '#cdb995')}생존</span><b>${fmtTime(game.time)}</b></div>
+    <div><span>${icoLabel('ui.kill', '#ff9a7a')}처치</span><b>${game.kills}</b></div>
+    <div><span>${icoLabel('currency.gold', '#ffd166')}금화</span><b>${game.gold}</b></div>
+    <div class="wide"><span>${icoLabel('ui.progress', '#ffd79a')}진행도</span><b>${pct}% · 나가면 +${pct}금전</b></div>`;
   $('#modal-pause').classList.remove('hidden');
   syncDmgMode();
   syncShakeSetting();
@@ -2357,6 +2399,7 @@ async function boot() {
   Account.subscribeHealth(() => renderStorageNotice());
   Account.attachStorageSync(); // 다른 탭의 저장을 따라간다(PHASE F)
   fit();
+  decorateStaticIcons();
   renderHeroes();
   renderAccount();
   renderHomeLinks();

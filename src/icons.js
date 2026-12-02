@@ -1,53 +1,1126 @@
-// 무기/패시브 아이콘 — 인라인 SVG (외부 이미지 없이 선명하게)
-const P = {
-  arrow: `<path d="M4 20 L19 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M13 4 h7 v7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20 l1.5 -5.5 M4 20 l5.5 -1.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`,
-  fanArrow: `<path d="M3 19 L18 6 M3 19 L19 12 M3 19 L15 19.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M11 3.5 h7 v7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 1)"/>`,
-  javelin: `<path d="M3 21 L19 5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M16 2 l5 5 l-6 1 z" fill="currentColor"/><path d="M6 15 l-2 3 M9 12 l-3 1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".75"/><path d="M13 6 l-6 6" stroke="currentColor" stroke-width="1.2" opacity=".5"/>`,
-  homingArrow: `<path d="M4 21 C 7 12, 12 9, 20 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="3 2.4" stroke-linecap="round"/><path d="M15 3 l6 1 l-1 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="20" r="2" fill="currentColor"/>`,
-  fireArrow: `<path d="M4 20 L18 6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="M12 4 c3 3 3 6 0 8 c-2 -2 -2 -5 0 -8 z" fill="currentColor" opacity=".9"/><path d="M5 21 c2 -4 4 -5 7 -5 c-1 3 -3 5 -7 5 z" fill="currentColor" opacity=".7"/>`,
-  hammer: `<path d="M12 21 V11" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="5" y="4" width="14" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M9 4 v7 M15 4 v7" stroke="currentColor" stroke-width="1.4" opacity=".6"/>`,
-  orb: `<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2.3"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M12 2 v3 M12 19 v3 M2 12 h3 M19 12 h3 M5 5 l2 2 M17 17 l2 2 M19 5 l-2 2 M7 17 l-2 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".8"/>`,
-  blizzard: `<path d="M4 7 h16 M6 12 h12 M9 17 h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".55"/><path d="M7 5 l-1 3 M12 3 l-1.4 4 M17 5 l-1 3 M9 10 l-1 3 M15 10 l-1 3 M12 14 l-1.2 3.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
-  bolt: `<path d="M13 2 L4 14 h6 l-1 8 l9 -12 h-6 z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>`,
-  spear: `<path d="M3 21 L18 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M17 3 l4 4 l-5 1 z" fill="currentColor"/><path d="M6 18 l-2 -2 M9 15 l-2 -2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".7"/>`,
-  meteor: `<circle cx="10" cy="14" r="6" fill="currentColor" opacity=".9"/><path d="M14 9 L21 2 M16 12 L22 8 M11 8 L14 3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".75"/>`,
-  whirl: `<path d="M12 12 m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0" fill="currentColor"/><path d="M12 3 c6 0 9 4 9 9 M12 21 c-6 0 -9 -4 -9 -9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 7 l3 -1 l-1 3 M6 17 l-3 1 l1 -3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
-  axe: `<path d="M6 21 L14 8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M13 4 c4 1 6 4 6 7 c-3 0 -6 -1 -8 -3 c0 -2 1 -3 2 -4 z" fill="currentColor"/><path d="M3 6 c3 0 5 2 5 5 c-2 0 -4 -1 -5 -2 z" fill="currentColor" opacity=".75"/>`,
-  slash: `<path d="M4 20 C 9 12, 14 8, 21 4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M3 13 C 8 9, 13 7, 19 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".6"/>`,
-  shout: `<path d="M12 12 m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0" fill="currentColor"/><path d="M5 6 a9 9 0 0 0 0 12 M19 6 a9 9 0 0 1 0 12 M2 3 a14 14 0 0 0 0 18 M22 3 a14 14 0 0 1 0 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".8"/>`,
-  pillar: `<path d="M12 2 V22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".55"/><path d="M8 4 L12 9 L16 4 M8 20 L12 15 L16 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 12 h12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`,
-  holyBolt: `<path d="M3 21 L21 3" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M12 3 h9 v9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 12 l3 3" stroke="currentColor" stroke-width="1.6" opacity=".6"/>`,
-  aura: `<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 3" opacity=".8"/><path d="M12 1 v3 M12 20 v3 M1 12 h3 M20 12 h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
-  poison: `<path d="M12 2 c4 6 7 8 7 12 a7 7 0 0 1 -14 0 c0 -4 3 -6 7 -12 z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="10" cy="15" r="1.6" fill="currentColor"/><circle cx="14" cy="12.5" r="1.1" fill="currentColor"/>`,
-  skull: `<path d="M5 11 a7 7 0 0 1 14 0 v3 l-2 2 v4 h-3 v-2 h-4 v2 h-3 v-4 l-2 -2 z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="9.5" cy="11" r="1.7" fill="currentColor"/><circle cx="14.5" cy="11" r="1.7" fill="currentColor"/>`,
-  teeth: `<path d="M3 6 h18 v3 l-2.5 4 l-2.5 -4 l-2.5 4 l-2.5 -4 l-2.5 4 l-2.5 -4 l-1 -3 z" fill="currentColor" opacity=".9"/><path d="M6 16 l1.5 6 l2 -4 l2.5 4 l2.5 -4 l2 4 l1.5 -6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>`,
-  fist: `<path d="M5 11 v-4 a2 2 0 0 1 4 0 v3 a2 2 0 0 1 4 0 v-1 a2 2 0 0 1 4 0 v4 a6 6 0 0 1 -6 6 h-1 a5 5 0 0 1 -5 -5 z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M9 10 v-5 M13 10 v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
-  hourglass: `<path d="M6 3 h12 M6 21 h12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M7 3 c0 5 5 6 5 9 c0 -3 5 -4 5 -9 z M7 21 c0 -5 5 -6 5 -9 c0 3 5 4 5 9 z" fill="currentColor"/>`,
-  boot: `<path d="M7 3 v9 l-3 4 v4 h13 a4 4 0 0 0 4 -4 v-2 a3 3 0 0 0 -3 -3 h-4 l-3 -8 z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M4 17 h17" stroke="currentColor" stroke-width="1.8" opacity=".7"/>`,
-  magnet: `<path d="M6 4 v8 a6 6 0 0 0 12 0 v-8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M6 4 h4 M14 4 h4" stroke="currentColor" stroke-width="3"/>`,
-  heart: `<path d="M12 20 s-7 -4.5 -7 -9.5 a4 4 0 0 1 7 -2.5 a4 4 0 0 1 7 2.5 c0 5 -7 9.5 -7 9.5 z" fill="currentColor"/>`,
-  plus: `<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7 v10 M7 12 h10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`,
-  coin: `<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5 v9 M9.5 10 h5 M9.5 13.5 h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
-  // 도감 미발견 표식
-  lock: `<rect x="5" y="10.5" width="14" height="10.5" rx="2.4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8 10.5 V7.5 a4 4 0 0 1 8 0 v3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="15.6" r="1.6" fill="currentColor"/>`,
-  // ---- v2.8.1 신규 4종 ----
-  maul: `<path d="M10 21 L14.5 12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><rect x="4" y="2.5" width="16" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M8 4 v6 M12 3.5 v7 M16 4 v6" stroke="currentColor" stroke-width="1.3" opacity=".55"/><path d="M7 13.5 l3.6 2.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".7"/>`,
-  quake: `<path d="M3 19 h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 19 l2.6 -6 l-1.4 -1.6 l3 -4.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 19 l2.2 -5 l-1 -1.2 l2.6 -3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/><path d="M3 7 l3 1.6 M18 5 l3 1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".6"/>`,
-  cleave: `<path d="M4 21 L20 3" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><path d="M3 15 L21 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".55"/><path d="M15 17 l5 1 l-1 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  stomp: `<path d="M8 3 v8 l-2.6 4.2 v3.8 h9.4 a4.2 4.2 0 0 0 4.2 -4.2 v-1.6 a3 3 0 0 0 -3 -3 h-3.4 l-2 -7.2 z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M2 20.5 a10 3.4 0 0 0 20 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".75"/>`,
-  // ---- v2.8.2 신규 4종 (아마존) ----
-  chakram: `<circle cx="12" cy="12" r="6.4" fill="none" stroke="currentColor" stroke-width="2" opacity=".75"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><path d="M12 1.6 l2.2 4.4 h-4.4 z M22.4 12 l-4.4 2.2 v-4.4 z M12 22.4 l-2.2 -4.4 h4.4 z M1.6 12 l4.4 -2.2 v4.4 z" fill="currentColor"/><path d="M5.6 5.6 l3.4 1.6 l-1.8 1.8 z M18.4 5.6 l-1.6 3.4 l-1.8 -1.8 z M18.4 18.4 l-3.4 -1.6 l1.8 -1.8 z M5.6 18.4 l1.6 -3.4 l1.8 1.8 z" fill="currentColor" opacity=".6"/>`,
-  shrapnel: `<path d="M3 20 L14 9" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="M13 4 l6 0 l0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/><path d="M15 12 c2.5 -1.6 5 -1.2 6.4 0.4 c-2.2 1.4 -4.6 1.2 -6.4 -0.4 z" fill="currentColor"/><path d="M11 16 c1 2.2 0.4 4.6 -1.2 6 c-1.2 -2 -1 -4.2 1.2 -6 z" fill="currentColor"/><circle cx="16" cy="17" r="1.6" fill="currentColor"/><circle cx="8" cy="12" r="1.2" fill="currentColor" opacity=".7"/>`,
-  arrowRain: `<path d="M6 2 L3 11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 11 l-0.4 3.4 l2.6 -1.8" fill="currentColor"/><path d="M12 5 L9 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 14 l-0.4 3.4 l2.6 -1.8" fill="currentColor"/><path d="M18 2 L15 11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 11 l-0.4 3.4 l2.6 -1.8" fill="currentColor"/><path d="M3 20.5 h18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".5"/>`,
-  piercer: `<path d="M2 21 L21 4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M21 2 l1.6 3.4 l-3.4 0.4 z" fill="currentColor"/><path d="M7 16 l-3 3 M10 13 l-3 0.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" opacity=".7"/><path d="M4 9 L20 4.6" stroke="currentColor" stroke-width="1" stroke-dasharray="2.6 2.6" opacity=".45"/>`,
-  // ---- v2.8.3 신규 2종 (소서리스) ----
-  // 파열 — 가운데서 터지는 눈송이(여섯 갈래 파편)
-  frostBurst: `<circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M12 2 v6 M12 16 v6 M2 12 h6 M16 12 h6 M4.9 4.9 l4.2 4.2 M14.9 14.9 l4.2 4.2 M19.1 4.9 l-4.2 4.2 M9.1 14.9 l-4.2 4.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M9.4 4.2 l2.6 1.9 l-0.6 -3.1 z M14.6 19.8 l-2.6 -1.9 l0.6 3.1 z M4.2 9.4 l1.9 2.6 l-3.1 -0.6 z M19.8 14.6 l-1.9 -2.6 l3.1 0.6 z" fill="currentColor" opacity=".85"/>`,
-  // 히드라 — 세 갈래 목이 솟은 불씨뱀 탑
-  hydra: `<path d="M5 20.6 c0 -1.9 3.1 -2.9 7 -2.9 s7 1 7 2.9" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M12 17.8 c-2.2 0 -3.5 -1.8 -3.5 -4.2 c0 -2.4 1.3 -4 3.5 -4 c2.2 0 3.5 1.6 3.5 4 c0 2.4 -1.3 4.2 -3.5 4.2 z" fill="currentColor" opacity=".85"/><path d="M9.9 13.4 C8 11.2 7.1 8.9 7.5 5.7 M12 13.1 V4.9 M14.1 13.4 C16 11.2 16.9 8.9 16.5 5.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7.5 5.4 l-2.3 2.5 l3.2 -0.1 z M12 4.6 l-1.7 2.7 h3.4 z M16.5 5.4 l2.3 2.5 l-3.2 -0.1 z" fill="currentColor"/>`,
+// 디아블로 서바이버 — PHASE I · 통일 아이콘 시스템 (다크 판타지 룬 각인)
+//
+//  · 32×32 그리드 · 2.3px 주선 + 채움 실루엣 + 1.5px 디테일의 한 가지 화법
+//  · 모든 아이콘은 "먹선(ink)" 레이어를 먼저 깔아 어떤 배경에서도 윤곽이 서게 한다
+//  · 일반 무기 18 + 초월 무기 18 + 패시브 6 + 직업 3 + 도전과제 20 + 금전/경험치 2
+//    + 영구 강화 3 + 스테이지 3 = 73종
+//  · 초월 아이콘 = 같은 무기의 몸통(도형 그대로) + 각성 형태(추가 모티프) + 공통 각성 테두리(금빛 룬환)
+//    → 같은 계열임이 실루엣으로 읽히고, 금빛 룬환·광휘·추가 형태로 한눈에 초월임이 구분된다
+//
+// 외부 이미지·폰트·이모지에 기대지 않는다. 전부 인라인 SVG 경로다.
+
+const INK = '#070504';
+const GOLD = '#ffe2a4';
+const GOLD_HI = '#fff6d8';
+
+// ---------- 기본 도형 ----------
+const S = (d, w = 2.3, o = 1, tr = '') => ({ d, w, o, tr });
+const F = (d, o = 1, tr = '') => ({ d, f: 1, o, tr });
+const D = (d, w = 1.5, o = 0.62, tr = '') => ({ d, w, o, tr, tone: 'detail' });
+const G = (d, w = 1.25, o = 0.9, da = '', tr = '') => ({ d, w, o, c: 'gold', da, tr });
+const DS = (d, w = 1.4, o = 0.7, da = '2 4') => ({ d, w, o, da });
+const GF = (d, o = 1, tr = '') => ({ d, f: 1, o, c: 'gold', tr });
+
+const rot = (a, x, y) => `rotate(${a} ${x} ${y})`;
+const dia = (x, y, r = 2.2) => `M${x} ${y - r} L${x + r} ${y} L${x} ${y + r} L${x - r} ${y} Z`;
+const circ = (x, y, r) =>
+  `M${x - r} ${y} a${r} ${r} 0 1 0 ${r * 2} 0 a${r} ${r} 0 1 0 ${-r * 2} 0`;
+const disc = (x, y, r) =>
+  `M${x - r} ${y} a${r} ${r} 0 1 0 ${r * 2} 0 a${r} ${r} 0 1 0 ${-r * 2} 0 Z`;
+
+// 화살 — tip(촉) 기준. angle 0 = 오른쪽 위, 135 = 아래
+function arrow(tx, ty, angle = 0) {
+  const tr = angle ? rot(angle, tx, ty) : '';
+  return [
+    S(`M${tx} ${ty} L${tx - 13.8} ${ty + 13.8}`, 2.35, 1, tr),
+    F(`M${tx} ${ty} L${tx - 6.9} ${ty + 1.9} L${tx - 1.9} ${ty + 6.9} Z`, 1, tr),
+    D(`M${tx - 11.1} ${ty + 11.1} l-3.3 0.9 M${tx - 11.1} ${ty + 11.1} l-0.9 3.3`, 1.6, 0.72, tr),
+  ];
+}
+
+// 뾰족한 결정/파편 — (x,y) 중심, angle 회전, 길이 len, 폭 wid
+function shard(x, y, angle = 0, len = 6, wid = 2.4) {
+  const tr = rot(angle, x, y);
+  return F(`M${x} ${y - len} L${x + wid} ${y + len * 0.45} L${x} ${y + len * 0.15} L${x - wid} ${y + len * 0.45} Z`, 1, tr);
+}
+
+// 재잘한 불꽃 — (x,y) 아래끝, height h
+function flame(x, y, h = 8, angle = 0) {
+  const tr = angle ? rot(angle, x, y) : '';
+  return [
+    S(`M${x} ${y} C${x - 4.4} ${y - h * 0.45} ${x - 1.2} ${y - h * 0.72} ${x} ${y - h} C${x + 1.4} ${y - h * 0.66} ${x + 4.4} ${y - h * 0.42} ${x} ${y} Z`, 2.1, 1, tr),
+    F(`M${x} ${y - 1.2} C${x - 1.8} ${y - h * 0.38} ${x - 0.5} ${y - h * 0.55} ${x} ${y - h * 0.66} C${x + 0.8} ${y - h * 0.5} ${x + 1.8} ${y - h * 0.32} ${x} ${y - 1.2} Z`, 0.85, tr),
+  ];
+}
+
+// 해골 — (x,y) 중심, s 배율
+function skull(x, y, s = 1) {
+  const p = (v) => +(v * s).toFixed(2);
+  return [
+    S(`M${x + p(-6)} ${y + p(4.4)} L${x + p(-6)} ${y + p(1.2)} A${p(6)} ${p(6)} 0 0 1 ${x + p(6)} ${y + p(1.2)} L${x + p(6)} ${y + p(4.4)} L${x + p(4)} ${y + p(6.4)} L${x + p(4)} ${y + p(8.2)} L${x + p(-4)} ${y + p(8.2)} L${x + p(-4)} ${y + p(6.4)} Z`, 2.1 * Math.min(1.15, s), 1),
+    F(disc(x + p(-2.7), y + p(0.6), p(1.55)), 1),
+    F(disc(x + p(2.7), y + p(0.6), p(1.55)), 1),
+    D(`M${x + p(-1.6)} ${y + p(6.3)} v${p(1.9)} M${x + p(1.6)} ${y + p(6.3)} v${p(1.9)}`, 1.4 * Math.min(1.2, s), 0.85),
+  ];
+}
+
+// ---------- 일반 무기 18종 (몸통) ----------
+const W = {};
+
+W.multiShot = [
+  ...arrow(25.6, 6.4, 0),
+  ...arrow(29.2, 16.6, 40),
+  ...arrow(21.4, 27.4, 84),
+  S('M4.6 28.2 L10 22.8', 2.5, 0.95),
+  F(dia(4.6, 28.2, 2.1), 1),
+];
+
+W.lightningFury = [
+  S('M4.4 28.2 L25.6 6.2', 2.6, 1),
+  F('M25.8 2.6 L29.2 8.6 L23.2 8.9 Z', 1),
+  F('M20.4 5.2 L21.6 10.4 L16.6 8.8 Z', 0.9),
+  S('M7.2 25.4 l-2.6 0.8 M8.9 23.7 l-0.8 2.6', 1.7, 0.7),
+  F('M9.4 8.6 L4.2 15.6 L8.4 15.6 L5.8 23.6 L13.6 14 L9.4 14 L12.2 8.6 Z', 1),
+];
+
+W.returningChakram = [
+  S(circ(16, 16, 6.6), 2.2, 0.9),
+  F(disc(16, 16, 1.9), 1),
+  F('M16 2.4 L20.3 6.9 L16 8.8 L11.7 6.9 Z', 1),
+  F('M29.6 16 L25.1 20.3 L23.2 16 L25.1 11.7 Z', 1),
+  F('M16 29.6 L11.7 25.1 L16 23.2 L20.3 25.1 Z', 1),
+  F('M2.4 16 L6.9 11.7 L8.8 16 L6.9 20.3 Z', 1),
+  D('M8.2 8.2 l3.2 1.3 M23.8 8.2 l-1.3 3.2 M23.8 23.8 l-3.2 -1.3 M8.2 23.8 l1.3 -3.2', 1.5, 0.55),
+];
+
+W.shardburst = [
+  F(disc(16, 16, 3.4), 1),
+  ...Array.from({ length: 6 }, (_, i) => shard(16 + Math.cos((i * Math.PI) / 3) * 9.4, 16 + Math.sin((i * Math.PI) / 3) * 9.4, (i * 60 + 90) % 360, 5.6, 2.8)),
+  ...Array.from({ length: 6 }, (_, i) => shard(16 + Math.cos((i * 60 + 30) * Math.PI / 180) * 12.8, 16 + Math.sin((i * 60 + 30) * Math.PI / 180) * 12.8, (i * 60 + 60) % 360, 2.8, 1.35)),
+  DS(circ(16, 16, 6.2), 1.3, 0.45, '1.8 3.4'),
+];
+
+W.arrowstorm = [
+  ...arrow(8.4, 24.6, 135),
+  ...arrow(15.6, 28.4, 135),
+  ...arrow(22.8, 23.4, 135),
+  ...arrow(26.4, 14.6, 158),
+  S('M3.4 8.2 C6.4 5.2 11 4.8 14.2 7.2 C18.4 4.6 24.2 5.4 27.4 9', 2.1, 0.95),
+  D('M4.6 10.8 C8 8.8 11.2 9.2 13.4 10.8', 1.5, 0.55),
+];
+
+W.piercer = [
+  S('M3.4 28.8 L27.2 5', 3.0, 1),
+  F('M27 1.6 L31 6.4 L25.6 7.4 L23.4 4.6 Z', 1),
+  S('M19.4 11 L24 15.6', 2.6, 0.95),
+  S('M5.6 23.8 l-3.2 3.2 M8.8 20.6 l-3.2 0.8 M11.8 17.6 l-0.8 3.2', 1.8, 0.6),
+  S('M29 3.2 L31.2 2', 1.8, 0.7),
+  F(dia(27.6, 8.6, 1.2), 0.8),
+];
+
+W.frozenOrb = [
+  S(circ(16, 15.4, 6.8), 2.4, 1),
+  D('M12.4 12.4 A4.8 4.8 0 0 1 18.6 10', 1.8, 0.85),
+  F(dia(16, 15.4, 2.6), 0.95),
+  // 궤도를 감싼 네 갈래 고드름 — 안쪽이 잘려도 냉기로 읽힌다
+  F('M14.6 8.4 L17.4 8.4 L16 2.2 Z', 1),
+  F('M14.6 22.4 L17.4 22.4 L16 28.6 Z', 1),
+  F('M9.4 14 L9.4 16.8 L3.2 15.4 Z', 1),
+  F('M22.6 14 L22.6 16.8 L28.8 15.4 Z', 1),
+  S('M6.6 7 L4.6 4.8 M25.4 7 L27.4 4.8', 1.6, 0.6),
+  F(dia(8.2, 24.6, 1.3), 0.85),
+  F(dia(23.8, 24.6, 1.3), 0.85),
+];
+
+// 회전 결정 — 중심에서 바깥으로 뻗는 뾰족한 조각(초월·냉기 계열에서 쓴다)
+function tip(x, y, angle, len = 4, wid = 1.9, o = 1) {
+  const d = `M0 ${-len} L${wid} 0 L0 ${len * 0.35} L${-wid} 0 Z`;
+  return { d, f: 1, o, tr: `translate(${x} ${y}) rotate(${angle})` };
+}
+
+W.blizzard = [
+  tip(8.6, 10.4, 16, 6.6, 2.9),
+  tip(16.6, 6.6, 0, 7.4, 3.1),
+  tip(23.6, 9.6, -14, 6.2, 2.7),
+  tip(13.2, 20.6, 8, 5.4, 2.3),
+  tip(21.4, 22.4, -10, 4.8, 2.1, 0.9),
+  S('M3.2 27.2 C7.4 24 11.4 29 15.8 26 C19.6 23.4 23.4 24.4 26.4 27', 1.8, 0.7),
+  F(dia(5.6, 16.4, 1.2), 0.8),
+  F(dia(28.2, 20.2, 1.2), 0.7),
+  F(dia(7.4, 4.4, 1.1), 0.6),
+];
+
+W.chainLightning = [
+  F('M20.6 1.6 L6.8 17 L14.4 17 L9.6 30.6 L25.2 13.6 L17 13.6 L22.8 1.6 Z', 1),
+  S('M17.6 7.2 L26.8 4.6 L29.4 10.2', 2.1, 0.9),
+  S('M13.4 21.4 L6.4 26.6 L3.8 21.8', 2.1, 0.85),
+  F(disc(28.4, 12.4, 2.2), 1),
+  F(disc(3.4, 19.4, 2.0), 1),
+  D('M22.4 7 l2.6 -2 M8.6 24.6 l-2.4 1.6', 1.5, 0.6),
+];
+
+W.meteor = [
+  F(disc(12.4, 19.4, 6.8), 1),
+  { d: disc(10.6, 17.4, 1.8), f: 1, o: 0.3, c: 'ink' },
+  { d: disc(14.8, 21.6, 1.4), f: 1, o: 1, c: 'ink' },
+  { d: disc(9.4, 21.8, 1.1), f: 1, o: 1, c: 'ink' },
+  F('M17.4 15.4 L30.4 2.6 L24.4 16.8 Z', 1),
+  F('M15.4 12.4 L25.4 1.6 L20.4 12.4 Z', 0.8),
+  F('M21.4 20.4 L30.4 12.4 L27.4 21.4 Z', 0.7),
+  ...flame(29.6, 6.2, 5.4, 40),
+  F(dia(25.2, 6.4, 1.2), 0.9),
+];
+
+W.frostburst = [
+  F(disc(16, 16, 2.6), 1),
+  ...Array.from({ length: 6 }, (_, i) => {
+    const a = (i * 60 - 90) * (Math.PI / 180);
+    const x = 16 + Math.cos(a) * 8.8;
+    const y = 16 + Math.sin(a) * 8.8;
+    return S(`M16 16 L${x.toFixed(2)} ${y.toFixed(2)}`, 2.1, 1);
+  }),
+  ...Array.from({ length: 6 }, (_, i) => tip(16 + Math.cos((i * 60 - 90) * Math.PI / 180) * 11.6, 16 + Math.sin((i * 60 - 90) * Math.PI / 180) * 11.6, i * 60 - 90, 2.6, 1.5)),
+  ...Array.from({ length: 6 }, (_, i) => {
+    const a = (i * 60 - 60) * (Math.PI / 180);
+    const x = 16 + Math.cos(a) * 6.2;
+    const y = 16 + Math.sin(a) * 6.2;
+    return D(`M${x.toFixed(2)} ${y.toFixed(2)} l${(Math.cos(a + 1.2) * 2.6).toFixed(2)} ${(Math.sin(a + 1.2) * 2.6).toFixed(2)}`, 1.4, 0.6);
+  }),
+];
+
+W.emberWyrm = [
+  S('M3.6 28.6 C4 24.2 9 22.6 16 22.6 C23 22.6 28 24.2 28.4 28.6', 2.3, 1),
+  // 세 목 — 굵은 곡선으로 S자를 그려 뱀처럼 보이게
+  S('M11 23.6 C8.2 20.6 8.6 16 10.6 11.4', 3.0, 1),
+  S('M16 23 C14.4 19 14.4 14.6 16 9.4', 3.2, 1),
+  S('M21 23.6 C23.8 20.6 23.4 16 21.4 11.4', 3.0, 1),
+  // 세 머리 — 뾰족한 주둥이 + 눈
+  F('M10.6 12.4 L6 7.2 L12.8 7.6 Z', 1),
+  F('M16 10.4 L12.8 3.8 L19.2 4.2 Z', 1),
+  F('M21.4 12.4 L26 7.2 L19.2 7.6 Z', 1),
+  { d: disc(10.4, 9.4, 0.75), f: 1, o: 1, c: 'ink' },
+  { d: disc(16, 6.6, 0.8), f: 1, o: 1, c: 'ink' },
+  { d: disc(21.6, 9.4, 0.75), f: 1, o: 1, c: 'ink' },
+  ...flame(16, 2.4, 3.8),
+  F(dia(16, 17.4, 1.4), 0.9),
+  D('M9.8 26.4 C12.6 27.4 19.4 27.4 22.2 26.4', 1.5, 0.5),
+];
+
+W.whirlwind = [
+  // 세 개의 굵은 회전 칼날 — 중심에서 바깥으로 감기는 초승달
+  F('M16.4 15.4 C21.4 8 29.4 8.4 29.2 15.8 C25 13.2 21 14.4 18.6 19.2 Z', 1),
+  F('M16.4 15.4 C21.4 8 29.4 8.4 29.2 15.8 C25 13.2 21 14.4 18.6 19.2 Z', 1, 'rotate(120 16 16)'),
+  F('M16.4 15.4 C21.4 8 29.4 8.4 29.2 15.8 C25 13.2 21 14.4 18.6 19.2 Z', 1, 'rotate(240 16 16)'),
+  F(disc(16, 16, 2.4), 1),
+  DS(circ(16, 16, 6.4), 1.4, 0.45, '1.6 3'),
+  F(dia(27.6, 6.6, 1.2), 0.8),
+];
+
+W.doubleThrow = [
+  // 두 자루의 도끼 — 교차
+  S('M7.6 27.8 L19.4 15.4', 2.5, 1),
+  F('M18.6 6.2 C24.6 6.6 28.4 10.8 28.6 16.4 C23.6 16.8 19.4 14.2 17.6 9.6 C17.4 8 17.8 7 18.6 6.2 Z', 1),
+  F('M9.2 3.6 C13 4.2 15.2 6.8 15.2 10.6 C11.6 10.4 8.8 8.4 7.6 5.2 C8 4.4 8.6 3.9 9.2 3.6 Z', 0.9),
+  S('M24.4 28 L12.6 15.6', 2.3, 0.9),
+  F('M13.4 18.6 C8.2 18.2 5 14.6 4.6 9.6 C8.8 9.2 12.4 11.4 14.2 15.4 C14.4 16.8 14 17.8 13.4 18.6 Z', 0.95),
+  D('M19.8 12.2 C21.8 12.6 23.4 12.6 25.4 12.2', 1.5, 0.5),
+];
+
+W.hammerOfAncients = [
+  S('M11 29 L17.4 13.4', 3.8, 1),
+  S('M15 14.6 C12.8 12 13.2 9.2 15.8 7', 2.2, 0.8),
+  F('M5.4 1.8 L26.6 1.8 C28.4 1.8 29.6 3 29.6 4.8 L29.6 10 C29.6 11.8 28.4 13 26.6 13 L5.4 13 C3.6 13 2.4 11.8 2.4 10 L2.4 4.8 C2.4 3 3.6 1.8 5.4 1.8 Z', 1),
+  { d: dia(9.2, 7.4, 1.5), f: 1, o: 1, c: 'ink' },
+  { d: dia(16, 7.4, 1.5), f: 1, o: 1, c: 'ink' },
+  { d: dia(22.8, 7.4, 1.5), f: 1, o: 1, c: 'ink' },
+  S('M2.6 4.6 L2.6 10.4 M29.4 4.6 L29.4 10.4', 1.3, 0.5),
+  S('M3.6 26.8 C8 30 12.6 30.8 16.6 30.4', 1.9, 0.7),
+  F(dia(16.6, 29.2, 1.6), 0.7),
+];
+
+W.seismicSlam = [
+  S('M2.4 25.8 L29.6 25.8', 2.6, 1),
+  // 중심에서 갈라져 나가는 지각 균열
+  S('M16 25.4 L14.2 20.4 L17.6 17 L14.8 12.4 L17.4 7.4', 2.8, 1),
+  S('M14.6 20.6 L8.4 17.4 L5.4 12.6', 2.2, 0.9),
+  S('M17.4 17.2 L23.6 15.2 L27 10.8', 2.2, 0.9),
+  S('M15 12.6 L9.6 9.6', 1.7, 0.7),
+  F('M16 17.4 L20.4 19.6 L17 22.6 L12.4 20.2 Z', 0.35),
+  // 떨어진 돌덩이
+  F('M4.4 22.8 L7.4 21.4 L8.8 24.6 L5.6 25.2 Z', 0.85),
+  F('M25 21 L28.2 20.4 L28.8 24 L25.4 24.4 Z', 0.85),
+  F(dia(16, 4, 1.6), 0.7),
+];
+
+W.decisiveStrike = [
+  S('M3.6 27.8 C10 21 16 14 21.4 4.6', 2.9, 1),
+  S('M3.2 18.6 C9 14.4 14.6 10.2 20.6 4.4', 1.7, 0.65),
+  S('M22 4.4 L28.6 3.2', 2.2, 0.9),
+  F('M24.8 12.6 L30.2 11.2 L28.4 16.4 Z', 0.9),
+  F(dia(19.4, 18.6, 1.2), 0.8),
+  D('M8.6 24.6 l2.6 2.2 M12.6 20.6 l2.6 2.2', 1.4, 0.5),
+];
+
+W.groundStomp = [
+  S('M10.4 3.4 L10.4 12.6 L6.8 17.8 L6.8 23.4 L20.8 23.4 C24.4 23.4 27 20.8 27 17.2 L27 15.2 C27 13 25.2 11.2 23 11.2 L18 11.2 L14.6 3.8 Z', 2.4, 1),
+  S('M6.8 19.4 L27 19.4', 1.8, 0.65),
+  S('M9.4 23.4 L9.4 26', 1.6, 0.6),
+  S('M2.2 24.6 C6.6 27.4 11.4 28 16 27.6 C20.6 28 25.4 27.4 29.8 24.6', 2.1, 0.9),
+  S('M3.8 20.6 C6.4 17.6 10.2 16.4 14 17', 1.6, 0.6),
+  S('M28.2 20.6 C25.6 17.6 21.8 16.4 18 17', 1.6, 0.6),
+  S('M6 29.6 L9 27.6 M26 29.6 L23 27.6', 1.4, 0.55),
+];
+
+// ---------- 초월 추가 모티프 (같은 몸통 위에 얹는 각성 형태) ----------
+const EVO = {};
+
+EVO.multiShot = [
+  ...arrow(31.4, 27.4, 120),
+  ...arrow(9.2, 3.2, -40),
+  S('M2.8 14.2 C6.6 6.6 15.6 3.6 23.6 7.4', 1.7, 0.85),
+  S('M28.2 25.2 C24.6 30.4 16.4 31.8 9.6 28.6', 1.6, 0.75),
+];
+
+EVO.lightningFury = [
+  S('M28.4 28.4 L7.2 6.4', 2.2, 0.9),
+  F('M3.8 3.4 L9.8 4.6 L6.2 9.6 Z', 0.95),
+  S('M23.2 4.4 L27 9.4 L24 10.6', 1.8, 0.85),
+  S('M8.8 27.6 L5 22.6 L8 21.4', 1.8, 0.85),
+  F(dia(16.4, 16.6, 1.5), 0.9),
+];
+
+EVO.returningChakram = [
+  F('M16 2.4 L20 6.4 L16 8 L12 6.4 Z', 1),
+  F('M29.6 16 L25.6 20 L24 16 L25.6 12 Z', 1),
+  F('M16 29.6 L12 25.6 L16 24 L20 25.6 Z', 1),
+  F('M2.4 16 L6.4 12 L8 16 L6.4 20 Z', 1),
+  F('M24 4.4 L27.6 8 L24.4 9.2 L22.4 6.6 Z', 0.85),
+  F('M8 27.6 L4.4 24 L7.6 22.8 L9.6 25.4 Z', 0.85),
+  S('M4.8 9.2 C7.4 5.6 11 3.4 15 2.8', 1.7, 0.8),
+  S('M27.2 22.8 C24.6 26.4 21 28.6 17 29.2', 1.7, 0.8),
+  D('M10.4 10.4 l-3.6 1.2 M21.6 21.6 l3.6 -1.2', 1.4, 0.55),
+];
+
+EVO.shardburst = [
+  ...Array.from({ length: 6 }, (_, i) => shard(16 + Math.cos((i * 60 + 30) * Math.PI / 180) * 13.2, 16 + Math.sin((i * 60 + 30) * Math.PI / 180) * 13.2, (i * 60 + 60) % 360, 4.4, 1.9)),
+  ...Array.from({ length: 6 }, (_, i) => S(`M${(16 + Math.cos((i * 60 + 30) * Math.PI / 180) * 6.4).toFixed(2)} ${(16 + Math.sin((i * 60 + 30) * Math.PI / 180) * 6.4).toFixed(2)} L${(16 + Math.cos((i * 60 + 30) * Math.PI / 180) * 10.4).toFixed(2)} ${(16 + Math.sin((i * 60 + 30) * Math.PI / 180) * 10.4).toFixed(2)}`, 1.4, 0.6)),
+];
+
+EVO.arrowstorm = [
+  ...arrow(4.4, 14.4, 158),
+  ...arrow(19.6, 14.6, 140),
+  S('M3.2 3.4 C7 1.2 11.4 1.6 14.4 4 M17.6 4 C21 1.2 26 1.6 29 4.4', 1.7, 0.75),
+];
+
+EVO.piercer = [
+  S('M6.8 29.6 L29.8 6.4', 2.1, 0.85),
+  F('M30.4 2.6 L32 7.4 L27.4 7.2 Z', 0.85),
+  S('M22.4 8.4 C25.6 4.4 28.2 3.6 30.6 4.4', 1.8, 0.85),
+  S('M20.4 10.4 C18 6.4 15.2 5.4 12.8 6', 1.8, 0.85),
+  D('M4.2 21.4 l-2.6 2.6 M7.4 18.2 l-2.6 0.4', 1.4, 0.55),
+];
+
+EVO.frozenOrb = [
+  DS(circ(16, 15.4, 10.4), 1.4, 0.6, '2.2 3.8'),
+  ...Array.from({ length: 6 }, (_, i) => tip(16 + Math.cos((i * 60 - 30) * Math.PI / 180) * 12.6, 15.4 + Math.sin((i * 60 - 30) * Math.PI / 180) * 12.6, i * 60 + 30, 2.4, 1.2)),
+  F(dia(16, 15.4, 1.5), 0.95),
+  D('M16 8.8 L13 12 L16 12.8 L19 12 Z', 1.2, 0.7),
+];
+
+EVO.blizzard = [
+  tip(6.6, 21.4, 28, 4.4, 1.9, 0.9),
+  tip(13.2, 24.4, 6, 4.8, 2.0, 0.9),
+  tip(20.6, 22.4, -8, 4.2, 1.8, 0.9),
+  tip(27.4, 18.4, -24, 3.6, 1.6, 0.9),
+  S('M2.8 27.6 C8.4 24.4 13 28.8 18.8 25.8 C23.2 23.6 26.4 25 28.8 26.4', 1.4, 0.5),
+];
+
+EVO.chainLightning = [
+  DS(circ(16, 16, 11.8), 1.4, 0.55, '2 4.2'),
+  S('M18.4 3.4 L23.6 13.4 L19.4 15.4', 1.8, 0.9),
+  S('M10.8 28.4 L6.6 19.4 L10.4 17.2', 1.8, 0.9),
+  F(disc(25.4, 17.4, 1.6), 0.9),
+  F(disc(7.2, 15.4, 1.6), 0.9),
+  F(dia(16, 2.6, 1.3), 0.9),
+];
+
+EVO.meteor = [
+  F(disc(9.4, 25.4, 3.0), 0.85),
+  S('M11.2 23.2 L17.4 17.2', 1.6, 0.8),
+  S('M6.2 21.2 L9.2 14.4', 1.4, 0.5),
+  ...flame(9.4, 22.4, 5.2, 200),
+  S('M18.4 8.6 C24 4.4 29.6 5.2 30.4 9.4', 1.7, 0.8),
+  ...flame(29.6, 6.2, 5.4, 30),
+  ...flame(5.4, 24.8, 4.6, 200),
+  F(dia(4.6, 18.2, 1.3), 0.85),
+  F(dia(27.8, 24.2, 1.2), 0.8),
+];
+
+EVO.frostburst = [
+  DS(circ(16, 16, 12.4), 1.4, 0.55, '2 4.2'),
+  ...Array.from({ length: 8 }, (_, i) => {
+    const a = (i * 45 - 90) * (Math.PI / 180);
+    return tip(16 + Math.cos(a) * 12.6, 16 + Math.sin(a) * 12.6, i * 45 - 90, 2.2, 1.15);
+  }),
+  F(dia(16, 16, 1.4), 0.95),
+];
+
+EVO.emberWyrm = [
+  F('M5.2 18.6 C2.6 15.8 2.6 11.4 5.6 8.8 L8 11.2 L7.4 18 Z', 0.9),
+  F('M26.8 18.6 C29.4 15.8 29.4 11.4 26.4 8.8 L24 11.2 L24.6 18 Z', 0.9),
+  S('M8.2 23.4 C6.6 18.2 8.4 12.6 12.2 8.6', 1.7, 0.85),
+  S('M23.8 23.4 C25.4 18.2 23.6 12.6 19.8 8.6', 1.7, 0.85),
+  ...flame(8.2, 7.4, 4.2, -18),
+  ...flame(23.8, 7.4, 4.2, 18),
+];
+
+EVO.whirlwind = [
+  S('M16 16 C20.8 10.4 27.4 12.6 27.6 18.4', 2.0, 0.9),
+  S('M16 16 C11.2 21.6 4.6 19.4 4.4 13.6', 2.0, 0.9),
+  DS(circ(16, 16, 11.4), 1.4, 0.55, '2.2 4'),
+  F('M24.4 26.4 L28.6 27.8 L25.6 30.2 Z', 0.85),
+  F('M7.6 5.6 L3.4 4.2 L6.4 1.8 Z', 0.85),
+];
+
+EVO.doubleThrow = [
+  S('M26.4 25.4 L14.2 8.4', 1.8, 0.8),
+  F('M15.2 14.2 C10.4 12.6 8 8.8 8.8 4.2 C13 5.8 15.6 9.4 15.8 13.4 Z', 0.85),
+  S('M5.6 6.4 L18 23.6', 1.8, 0.8),
+  F('M17 17.6 C21.8 19.2 24.2 23 23.4 27.6 C19.2 26 16.6 22.4 16.4 18.4 Z', 0.85),
+  DS(circ(16, 16, 12), 1.3, 0.5, '2 4.4'),
+];
+
+EVO.hammerOfAncients = [
+  F(dia(16, 16.8, 1.4), 0.9),
+  S('M3 4.6 C6.2 1.4 10 0.8 13.4 2.2', 1.7, 0.8),
+  S('M29 4.6 C25.8 1.4 22 0.8 18.6 2.2', 1.7, 0.8),
+  S('M4.4 24.4 C8.6 28.2 12.4 29.4 16 29', 1.6, 0.75),
+  S('M27.6 24.4 C23.4 28.2 19.6 29.4 16 29', 1.6, 0.75),
+  F(dia(16, 22.4, 1.2), 0.8),
+];
+
+EVO.seismicSlam = [
+  S('M5.4 29.2 C10.6 31 21.4 31 26.6 29.2', 1.5, 0.65),
+  S('M6.4 20.4 L2.8 16.4 L6.4 14.2', 1.6, 0.75),
+  S('M25.6 20.4 L29.2 16.4 L25.6 14.2', 1.6, 0.75),
+  F('M15.2 1.8 L18.4 6 L15 7.4 L12 3.8 Z', 0.85),
+  F(dia(22.4, 8.4, 1.2), 0.8),
+];
+
+EVO.decisiveStrike = [
+  S('M5.6 29.2 C12.8 24 18.6 16.8 23.2 8.2', 1.8, 0.8),
+  F('M30 2.4 L31.6 7.8 L26.6 6.6 Z', 0.9),
+  S('M2.8 10.4 C7.4 6.6 12.4 5.2 17.4 6.2', 1.7, 0.8),
+  S('M24.8 20.6 C27.6 19 29.4 16.8 30 14', 1.5, 0.6),
+  F(dia(24.6, 24.6, 1.2), 0.75),
+];
+
+EVO.groundStomp = [
+  S('M1.8 21.4 C7.4 24.8 12 25.6 16 25.2 C20 25.6 24.6 24.8 30.2 21.4', 1.5, 0.6),
+  S('M3.4 27.4 C8.2 30.2 12.6 31 16 30.6 C19.4 31 23.8 30.2 28.6 27.4', 1.3, 0.5),
+  S('M16 31 L13.4 27.4 M16 31 L18.6 27.4', 1.4, 0.55),
+  F('M9 23.4 L11.6 21.8 L12.8 24.8 L10 25.4 Z', 0.8),
+  F('M23 23.4 L20.4 21.8 L19.2 24.8 L22 25.4 Z', 0.8),
+  F(dia(16, 13.4, 1.4), 0.8),
+  S('M7.4 16.4 C8.6 15.4 9.6 15 10.8 14.8', 1.5, 0.6),
+];
+
+// 공통 각성 테두리 — 금빛 룬환 + 4룬 + 호광 + 불티
+const AWAKE = [
+  { d: disc(16, 16, 11.6), f: 1, o: 0.1, noInk: 1, frame: 1 },
+  { ...G(circ(16, 16, 13.5), 1.05, 0.78, '2.4 3.6'), frame: 1 },
+  { ...GF(dia(16, 2.6, 1.7), 0.95), frame: 1 },
+  { ...GF(dia(29.4, 16, 1.7), 0.95), frame: 1 },
+  { ...GF(dia(16, 29.4, 1.7), 0.95), frame: 1 },
+  { ...GF(dia(2.6, 16, 1.7), 0.95), frame: 1 },
+  { ...G('M23.6 4.8 A14.6 14.6 0 0 1 27.2 12', 1.8, 0.85), frame: 1 },
+  { ...G('M8.4 27.2 A14.6 14.6 0 0 1 4.8 20', 1.8, 0.85), frame: 1 },
+  { d: disc(25.4, 8.2, 1.25), f: 1, o: 0.95, c: 'gold', frame: 1 },
+  { d: disc(6.6, 23.8, 1.1), f: 1, o: 0.9, c: 'gold', frame: 1 },
+  { d: disc(24.2, 25.6, 0.9), f: 1, o: 0.8, c: 'gold', frame: 1 },
+];
+
+// ---------- 패시브 6종 ----------
+const P = {};
+
+P.attackPower = [
+  // 정면에서 본 주먹 — 손등 너클 네 개가 실루엣으로 읽힌다
+  F('M10.2 27.2 L10.2 16.4 C10.2 14.9 11.3 13.8 12.8 13.8 C14.3 13.8 15.4 14.9 15.4 16.4 L15.4 14.4 C15.4 12.9 16.5 11.8 18 11.8 C19.5 11.8 20.6 12.9 20.6 14.4 L20.6 15.2 C20.6 13.7 21.7 12.6 23.2 12.6 C24.7 12.6 25.8 13.7 25.8 15.2 L25.8 22.6 C25.8 26 23 28.4 19.4 28.4 L14.4 28.4 C12 28.4 10.2 28 10.2 27.2 Z', 1),
+  F('M10.2 18.6 C8 18 6.2 19.4 6.2 21.4 C6.2 23.4 8 24.8 10.4 24.2 Z', 1),
+  D('M15.4 16.6 C15.4 18 15.4 19.4 15.4 20.8 M20.6 15.4 C20.6 17 20.6 18.6 20.6 20.2', 1.5, 0.55),
+  S('M10.6 25.4 L25.2 25.4', 1.7, 0.6),
+  S('M2.6 15.4 L6.4 15.4 M2 20 L6 20 M3.2 24.6 L6.2 24.6', 2.1, 0.85),
+  F('M26.6 3.4 L31.4 2.2 L29.8 6.6 Z', 0.85),
+];
+
+P.attackSpeed = [
+  S('M7.2 3.6 L24.8 3.6 M7.2 28.4 L24.8 28.4', 2.4, 1),
+  F('M8.2 4.4 C8.2 10.2 16 12 16 16 C16 20 8.2 21.8 8.2 27.6 Z', 0.95),
+  F('M23.8 4.4 C23.8 10.2 16 12 16 16 C16 20 23.8 21.8 23.8 27.6 Z', 0.95),
+  S(circ(16, 16, 1.4), 1.2, 0.7),
+  S('M2.2 12.4 C4.4 9.4 5.4 6.4 5.2 3.4', 1.7, 0.8),
+  S('M29.8 12.4 C27.6 9.4 26.6 6.4 26.8 3.4', 1.7, 0.8),
+  S('M3 20.4 C5.2 18.6 6.2 16.6 6.2 14.6', 1.4, 0.55),
+  S('M29 20.4 C26.8 18.6 25.8 16.6 25.8 14.6', 1.4, 0.55),
+];
+
+P.moveSpeed = [
+  F('M8.6 4.2 L11.8 4.2 L11.8 13.4 L9 18 L9 25.4 L21.2 25.4 C24.2 25.4 26.4 23.2 26.4 20.2 L26.4 18.4 C26.4 16.4 24.8 14.8 22.8 14.8 L17.6 14.8 L14.6 5.4 L11.8 5.4 Z', 1),
+  S('M8.8 21 L26.6 21', 1.5, 0.55),
+  S('M4.4 8.4 C6.6 11.2 7.4 14.4 7 18', 1.8, 0.85),
+  S('M4 22.6 C5.8 20.4 6.8 18 6.9 15.6', 1.4, 0.55),
+  S('M2.6 15.4 L5 15.4 M2.8 19 L5.2 19', 1.4, 0.5),
+];
+
+P.magnet = [
+  S('M7.4 4.4 L7.4 14.6 C7.4 19.4 11.2 23 16 23 C20.8 23 24.6 19.4 24.6 14.6 L24.6 4.4', 3.4, 1),
+  S('M7.4 4.4 L12.4 4.4 L12.4 14.6 C12.4 16.8 14 18.4 16 18.4 C18 18.4 19.6 16.8 19.6 14.6 L19.6 4.4 L24.6 4.4', 1.4, 0.45),
+  S('M4.8 4.4 L7.4 4.4 M24.6 4.4 L27.2 4.4', 3.0, 0.85),
+  F(disc(16, 27.4, 2.2), 0.9),
+  D('M9.2 27 C11 28.4 13.4 28.8 15.6 28.2', 1.4, 0.5),
+];
+
+P.vitality = [
+  F('M16 27.6 C16 27.6 4.6 21.4 4.6 13.4 C4.6 9.4 7.6 6.6 11.2 6.6 C13.4 6.6 15.2 7.8 16 9.6 C16.8 7.8 18.6 6.6 20.8 6.6 C24.4 6.6 27.4 9.4 27.4 13.4 C27.4 21.4 16 27.6 16 27.6 Z', 1),
+  S('M7.2 15.4 L11.4 15.4 L13.4 11.4 L16.2 19.4 L18.4 15.4 L24.8 15.4', 1.8, 0.95),
+  D('M8.8 8.8 C10 7.8 11.4 7.4 12.8 7.6', 1.4, 0.45),
+];
+
+P.projectiles = [
+  // 세 갈래로 갈라지는 연사 — 촉 + 짧은 몸통 + 잔상
+  F('M16 2 L19.6 8 L16 6.8 L12.4 8 Z', 1),
+  S('M16 7 L16 13.6', 2.0, 0.95),
+  F('M9 10 L12.4 15.4 L9 14.4 L5.6 15.4 Z', 1),
+  S('M9 14.8 L9 20.4', 1.7, 0.8),
+  F('M23 10 L26.4 15.4 L23 14.4 L19.6 15.4 Z', 1),
+  S('M23 14.8 L23 20.4', 1.7, 0.8),
+  S('M4.2 23.6 C9 26.4 23 26.4 27.8 23.6', 1.8, 0.85),
+  F(dia(16, 24.4, 1.6), 0.9),
+  D('M6.4 6.2 L3.4 4 M25.6 6.2 L28.6 4', 1.4, 0.5),
+];
+
+// ---------- 직업 3종 ----------
+const CL = {};
+
+CL.amazon = [
+  // 크게 휜 활 — 몸통과 시위가 분리되어 실루엣이 활로 읽힌다
+  S('M9.2 2.6 C1.6 8.4 1.6 23.6 9.2 29.4', 2.7, 1),
+  S('M9.2 2.6 C14.8 8.4 14.8 23.6 9.2 29.4', 1.6, 0.55),
+  S('M9.2 2.6 L9.2 29.4', 1.4, 0.9),
+  S('M13 16 L28.4 16', 2.5, 1),
+  F('M28.2 12.6 L31.6 16 L28.2 19.4 Z', 1),
+  D('M24 13 l-2.6 3 M24 19 l-2.6 -3', 1.4, 0.5),
+  F(dia(9.2, 16, 1.6), 0.95),
+];
+
+CL.sorceress = [
+  S('M9.4 29.4 L19.2 10.6', 3.0, 1),
+  S('M15.4 16.4 L22.4 16.4', 1.7, 0.6),
+  F(disc(20.4, 7, 3.0), 1),
+  F('M20.4 1.4 L22.6 5.4 L20.4 4.6 L18.2 5.4 Z', 0.95),
+  F('M20.4 9.4 L22.6 11.4 L20.4 12.6 L18.2 11.4 Z', 0.8),
+  F('M14.8 7 L16.6 5.4 L16.4 8 Z', 0.8),
+  S('M5.6 7.4 C9.4 10.8 11.2 14.6 11.2 19.2', 1.6, 0.65),
+  S('M29.2 19.6 C25.4 21.6 23 24.2 22 28', 1.5, 0.55),
+  DS(circ(20.4, 7, 6.4), 1.3, 0.4, '1.8 3.6'),
+  F(dia(5.2, 4.6, 1.3), 0.8),
+];
+
+CL.barbarian = [
+  // 야만전사의 큰 외날 도끼 — 대각선 자루 끝의 넓은 날
+  S('M6.6 29.4 L22.4 7.4', 3.0, 1),
+  F('M21 3.4 C25.6 2.6 29.2 5 30 9 C27.6 13.4 23.4 14.2 19.6 11.8 C18.8 8.8 19.2 5.2 21 3.4 Z', 1),
+  F('M23 1.8 L25.2 0.8 L24.8 3.8 Z', 0.9),
+  F('M19.8 12.6 L16.6 15.8 L21.2 16 Z', 0.9),
+  { d: dia(14.4, 18.4, 1.5), f: 1, o: 1, c: 'ink' },
+  S('M3.6 27 L8.6 32', 2.4, 0.8),
+  D('M24.4 6.4 C26.6 5.2 28.6 5.2 30.2 6.2', 1.4, 0.5),
+];
+
+// ---------- 도전과제 20종 ----------
+const CH = {};
+
+CH.firstVictory = [
+  // 첫 승리 — 트로피 컵
+  F('M9 4 L23 4 L22.2 12.4 C22 16.4 19.4 18.8 16 18.8 C12.6 18.8 10 16.4 9.8 12.4 Z', 1),
+  S('M9.6 6 C5.2 6 3.4 8.8 4.4 12.2 C5.2 15 8 16 10.4 15', 2.1, 1),
+  S('M22.4 6 C26.8 6 28.6 8.8 27.6 12.2 C26.8 15 24 16 21.6 15', 2.1, 1),
+  S('M16 18.8 L16 23.4', 2.4, 1),
+  F('M11.6 23.4 L20.4 23.4 L22 28 L10 28 Z', 1),
+  F(dia(16, 9.6, 2.0), 0.95),
+  D('M12.6 6.4 L19.4 6.4', 1.3, 0.5),
+];
+
+CH.clearForest = [
+  S('M16 28.2 L16 15.8', 2.7, 1),
+  S('M16 21.4 L10.4 17.4 M16 18.6 L21.6 14.6', 2.0, 0.9),
+  S('M16 10.4 C11.4 10.4 8.6 13.2 8.6 17', 2.0, 0.9),
+  S('M16 8.4 C21.8 8.4 25 11.8 25 17.4', 2.0, 0.9),
+  D('M7 24.4 C10 23.2 12.4 23.6 14.4 24.8 M18 25.4 C20.4 24.2 23 24 25.4 25', 1.4, 0.5),
+  F(dia(25.4, 6.4, 2.2), 0.85),
+];
+
+CH.clearHell = [
+  S('M7.4 28.4 L7.4 14 C7.4 8.6 11.2 4.8 16 4.8 C20.8 4.8 24.6 8.6 24.6 14 L24.6 28.4', 2.6, 1),
+  S('M3.2 28.4 L28.8 28.4', 2.2, 1),
+  ...flame(16, 24.4, 10.4),
+  F('M11.4 28.4 L14 23.4 L18 23.4 L20.6 28.4 Z', 0.75),
+  D('M4.4 27 L7 25.4 M28 27 L25.4 25.4', 1.3, 0.5),
+];
+
+CH.clearCow = [
+  // 카우벨 — 목초지의 정복을 다른 실루엣으로
+  F('M11.4 10.4 L20.6 10.4 L23.6 22.4 C19 24.4 13 24.4 8.4 22.4 Z', 1),
+  S('M16 10.4 L16 7.4', 2.2, 1),
+  S(circ(16, 5.4, 2.4), 2.0, 1),
+  { d: disc(16, 27.4, 2.6), f: 1, o: 1 },
+  S('M16 24 L16 26', 2.0, 1),
+  S('M4.4 12.6 C2.6 14.6 2.6 18.4 4.4 20.4', 1.8, 0.8),
+  S('M27.6 12.6 C29.4 14.6 29.4 18.4 27.6 20.4', 1.8, 0.8),
+  D('M5.6 29.4 C7.6 27.8 9.4 27.4 11 28.4 M21 28.4 C22.6 27.4 24.4 27.8 26.4 29.4', 1.4, 0.5),
+];
+
+CH.allStages = [
+  S('M7 4.2 L7 28.4 M16 3 L16 27 M25 4.2 L25 28.4', 2.2, 1),
+  F('M7 5.2 L12.6 5.2 L12.6 11 L7 11 Z', 0.9),
+  F('M16 4 L21.6 4 L21.6 9.8 L16 9.8 Z', 0.9),
+  F('M25 5.2 L30.6 5.2 L30.6 11 L25 11 Z', 0.9),
+  S('M4.4 28.4 L28.6 28.4', 1.8, 0.8),
+  F(dia(16, 18, 1.6), 0.85),
+];
+
+CH.clearHard = [
+  F('M16 5.4 L27 9.2 L27 17 C27 23.4 22.2 27.8 16 30 C9.8 27.8 5 23.4 5 17 L5 9.2 Z', 1),
+  ...flame(16, 24.6, 13.4),
+  S('M8.4 13 L14.4 13 L12.4 17.4 L16.4 17.4', 1.6, 0.5),
+  S('M8 20 L23.8 20', 1.3, 0.4),
+];
+
+CH.clearHardAll = [
+  F('M16 12.6 L26.4 16 L26.4 21.6 C26.4 26.6 22 29.8 16 31.4 C10 29.8 5.6 26.6 5.6 21.6 L5.6 16 Z', 1),
+  // 세 난이도를 모두 넘은 표식 — 방패 위의 세 별
+  F(dia(16, 4.6, 2.2), 1),
+  F(dia(9.4, 8.2, 1.9), 0.95),
+  F(dia(22.6, 8.2, 1.9), 0.95),
+  S('M8.6 18.6 L14 18.6 M18.4 18.6 L23.4 18.6', 1.7, 0.6),
+  { d: dia(16, 23.4, 2.2), f: 1, o: 1, c: 'ink' },
+];
+
+CH.heroAmazon = [
+  S('M11 2.8 C4.2 8.6 4.2 23.4 11 29.2', 2.6, 1),
+  S('M11 2.8 C17 8.6 17 23.4 11 29.2', 1.6, 0.65),
+  S('M11 4.4 L11 27.6', 1.2, 0.75),
+  ...arrow(28, 4.6, 0),
+  F(dia(11, 16, 1.4), 0.85),
+  D('M6.4 16 L14 16', 1.4, 0.5),
+];
+
+CH.heroSorceress = [
+  S('M9.4 29 L19.8 7.8', 2.6, 1),
+  F('M21 1.8 L26.2 7 L21 12.2 L15.8 7 Z', 1),
+  F(dia(21, 7, 2.0), 0.85),
+  S('M5.4 7.4 C9.2 11.4 11 15.6 10.8 20.6', 1.5, 0.65),
+  S('M29.2 19 C25 21.2 22.4 24 21 28', 1.4, 0.55),
+  F(dia(5, 4.6, 1.2), 0.75),
+];
+
+CH.heroBarbarian = [
+  // 야만전사로 클리어 — 도끼와 월계관
+  S('M9.4 27 L23.4 7.4', 3.0, 1),
+  F('M22.2 4.6 C26.6 3.8 30.2 6 31 10 C28.6 14 24.2 14.8 20.6 12.4 C19.8 9.4 20.2 6.4 22.2 4.6 Z', 1),
+  F('M20.4 13.2 L17.4 16.4 L21.8 16.6 Z', 0.9),
+  S('M5.4 26.4 C2.6 22.6 2.6 17.6 5.2 14.4', 1.9, 0.85),
+  S('M11 29 C8.4 27.4 6.4 25.4 5.4 23', 1.6, 0.65),
+  F(dia(27, 20.2, 1.4), 0.85),
+  F(dia(5.6, 11.8, 1.2), 0.75),
+];
+
+CH.allHeroes = [
+  // 세 영웅의 길 — 서로 맞물린 세 고리
+  S(circ(10.8, 11.6, 6.6), 2.5, 1),
+  S(circ(21.2, 11.6, 6.6), 2.5, 1),
+  S(circ(16, 21, 6.6), 2.5, 1),
+  F(dia(16, 14.6, 1.9), 0.9),
+  S('M16 2.4 L16 4.4 M3.2 26.4 L5 25.4 M28.8 26.4 L27 25.4', 1.4, 0.5),
+];
+
+CH.evolveThree = [
+  S('M5 15.4 L16 6.4 L27 15.4', 2.4, 0.85),
+  S('M5 21.4 L16 12.4 L27 21.4', 2.4, 1),
+  S('M5 27.4 L16 18.4 L27 27.4', 2.4, 0.85),
+  F('M16 2 L18.4 5.2 L16 6.6 L13.6 5.2 Z', 1),
+  F(dia(16, 24, 1.3), 0.8),
+];
+
+CH.codexAllWeapons = [
+  S('M3.4 6.4 C7 4.6 11.4 4.8 14.6 6.8 L14.6 26.4 C11.4 24.4 7 24.2 3.4 26 Z', 2.1, 1),
+  S('M28.6 6.4 C25 4.6 20.6 4.8 17.4 6.8 L17.4 26.4 C20.6 24.4 25 24.2 28.6 26 Z', 2.1, 1),
+  S('M16 6 L16 26.4', 1.6, 0.6),
+  S('M10.4 3 L21.6 21.4', 2.2, 0.95),
+  F('M22 21.8 L25.4 27.8 L20.4 25.4 Z', 0.9),
+  S('M8.4 21.4 L12.4 24', 2.0, 0.9),
+];
+
+CH.codexAllEvolutions = [
+  S('M3.4 7 C7 5.2 11.4 5.4 14.6 7.4 L14.6 26.6 C11.4 24.6 7 24.4 3.4 26.2 Z', 2.0, 1),
+  S('M28.6 7 C25 5.2 20.6 5.4 17.4 7.4 L17.4 26.6 C20.6 24.6 25 24.4 28.6 26.2 Z', 2.0, 1),
+  S('M16 6.6 L16 26.6', 1.5, 0.55),
+  F('M16 1.8 L19.4 6 L16 7.6 L12.6 6 Z', 1),
+  DS(circ(16, 6, 5.8), 1.3, 0.55, '1.8 3.2'),
+  F(dia(24.6, 4.4, 1.2), 0.8),
+];
+
+CH.kill500 = [
+  ...skull(16, 11.4, 1.02),
+  S('M4.4 28 L12.4 20', 2.2, 0.85),
+  S('M6.8 18.6 L4.6 16.4', 1.6, 0.6),
+  F(dia(3.4, 14, 1.3), 0.8),
+];
+
+CH.kill1000 = [
+  ...skull(16, 10.2, 0.94),
+  S('M5.6 28.6 L26.4 19.4', 2.3, 0.9),
+  S('M5.4 19.4 L26.6 28.6', 2.3, 0.9),
+  F(dia(29, 17.4, 1.6), 0.95),
+  F(dia(29, 30.6, 1.6), 0.95),
+];
+
+CH.bossDiablo = [
+  F('M16 6.2 C21.4 6.2 25.4 10.2 25.4 16 C25.4 21.8 21.4 26 16 26 C10.6 26 6.6 21.8 6.6 16 C6.6 10.2 10.6 6.2 16 6.2 Z', 1),
+  S('M6.8 12.6 C3.4 10.6 1.8 7.2 2.6 2.6 C6.4 4.4 8.4 7 9 10.6', 2.4, 1),
+  S('M25.2 12.6 C28.6 10.6 30.2 7.2 29.4 2.6 C25.6 4.4 23.6 7 23 10.6', 2.4, 1),
+  F('M10.2 14 L14.2 14 L14.2 17.4 L10.2 17.4 Z', 0.9),
+  F('M17.8 14 L21.8 14 L21.8 17.4 L17.8 17.4 Z', 0.9),
+  F('M10.8 21.4 L14.4 19.4 L14.4 23.4 Z', 0.9),
+  F('M21.2 21.4 L17.6 19.4 L17.6 23.4 Z', 0.9),
+  D('M16 18 L16 21', 1.4, 0.5),
+];
+
+CH.bossCowKing = [
+  F('M10.8 13.4 C10.8 9.6 13 7.4 16 7.4 C19 7.4 21.2 9.6 21.2 13.4 L21.2 18.6 C21.2 23.2 18.8 26.2 16 26.2 C13.2 26.2 10.8 23.2 10.8 18.6 Z', 0.98),
+  S('M10.4 12.4 C6.2 10.2 4 6.8 4.4 2.6 C9 3.6 11.8 6.2 12.8 10.4', 2.3, 1),
+  S('M21.6 12.4 C25.8 10.2 28 6.8 27.6 2.6 C23 3.6 20.2 6.2 19.2 10.4', 2.3, 1),
+  F('M11.4 2.6 L13.4 5.4 L15.6 2.4 L17.8 5.4 L19.8 2.6 L20.2 7 L11 7 Z', 0.95),
+  F(disc(13.2, 13.6, 1.45), 0.9),
+  F(disc(18.8, 13.6, 1.45), 0.9),
+  D('M14.2 21.6 C15.2 22.6 16.8 22.6 17.8 21.6', 1.4, 0.65),
+];
+
+CH.bossAll = [
+  F('M4.4 20.4 L6.4 7.6 L11 12.4 L14 3.4 L17 12.4 L21.6 7.6 L23.6 20.4 Z', 1),
+  S('M4.4 23.6 L27.6 23.6', 2.3, 1),
+  F(dia(14, 17.4, 1.8), 0.95),
+  F(dia(20.4, 8.4, 1.2), 0.8),
+  F(dia(8.6, 27.4, 1.2), 0.8),
+  F(dia(14, 28.4, 1.4), 0.9),
+  F(dia(19.4, 27.4, 1.2), 0.8),
+  F(dia(24.2, 28.2, 1.0), 0.7),
+];
+
+CH.zeroUpgradeWin = [
+  // 맨몸의 승리 — 치켜든 주먹과 월계관
+  F('M12.6 29 L14.6 19.6 L19.4 19.6 L21.4 29 Z', 1),
+  F('M10 11.4 C10 9.8 11.2 8.6 12.8 8.6 L12.8 7.4 C12.8 5.8 14 4.6 15.6 4.6 C17.2 4.6 18.4 5.8 18.4 7.4 L18.4 7.2 C18.4 5.6 19.6 4.4 21.2 4.4 C22.8 4.4 24 5.6 24 7.2 L24 14.6 C24 19 21 22.4 16.8 22.4 C12.4 22.4 10 19.2 10 14.8 Z', 1),
+  F('M10 12.4 C8 11.8 6.4 13.2 6.4 15 C6.4 16.8 8 18.2 10.2 17.6 Z', 1),
+  D('M12.8 9 C12.8 11 12.8 13 12.8 15 M18.4 7.6 C18.4 10 18.4 12.4 18.4 15', 1.4, 0.55),
+  S('M12.4 20 L21 20', 1.7, 0.6),
+  S('M5.2 28.2 C2.6 24.4 2.6 19.4 5.2 16.2', 1.9, 0.85),
+  S('M27 28.2 C29.6 24.4 29.6 19.4 27 16.2', 1.9, 0.85),
+  F(dia(4.6, 14, 1.3), 0.8),
+  F(dia(27.4, 14, 1.3), 0.8),
+];
+
+// ---------- 금전 · 경험치 ----------
+const CUR = {};
+
+CUR.gold = [
+  S(circ(16, 16, 9.4), 2.4, 1),
+  S(circ(16, 16, 6.2), 1.5, 0.6),
+  F(dia(16, 16, 3.2), 0.95),
+  S('M16 8.4 L16 11.4 M16 20.6 L16 23.6', 1.5, 0.55),
+  F(dia(26.4, 5.6, 1.5), 0.9),
+  F(dia(5.4, 26.2, 1.2), 0.8),
+  D('M7.4 8.8 C9 7.2 10.8 6.2 12.8 5.8', 1.4, 0.5),
+];
+
+CUR.xp = [
+  F('M16 2.6 L24.2 10 L16 21.6 L7.8 10 Z', 1),
+  S('M7.8 10 L24.2 10 M16 2.6 L16 21.6 M11.8 6.2 L20.2 6.2', 1.3, 0.55),
+  DS(circ(16, 16.8, 11.2), 1.3, 0.6, '2 3.6'),
+  F(dia(26.6, 25.4, 1.6), 0.95),
+  F(dia(5.6, 24.6, 1.2), 0.8),
+];
+
+// ---------- 영구 강화 3종 ----------
+const UP = {};
+
+UP.atk = [
+  // 강화 — 교차한 두 검과 그 사이의 불꽃
+  S('M5.4 27.4 L26.6 5.4', 2.6, 1),
+  F('M26.4 2.4 L30 6 L24.6 7 Z', 1),
+  S('M26.6 27.4 L5.4 5.4', 2.6, 1),
+  F('M5.6 2.4 L2 6 L7.4 7 Z', 1),
+  S('M9.6 21.4 L12.6 24.4 M22.4 21.4 L19.4 24.4', 2.2, 0.9),
+  ...flame(16, 22.4, 9.4),
+  F(dia(16, 26.6, 1.4), 0.8),
+];
+
+UP.def = [
+  F('M16 2.8 L27 6.6 L27 15.6 C27 22.8 22.2 27.8 16 30.2 C9.8 27.8 5 22.8 5 15.6 L5 6.6 Z', 1),
+  S('M16 8.4 L16 23.4 M10 13.4 L22 13.4', 2.2, 0.95),
+  F(dia(16, 18, 2.0), 0.9),
+  D('M8.8 10.6 C11 9.6 13.4 9 16 9', 1.3, 0.45),
+  F(dia(7.4, 20.4, 1.2), 0.7),
+  F(dia(24.6, 20.4, 1.2), 0.7),
+];
+
+UP.hp = [
+  S('M16 3 L26.6 7 L26.6 15.4 C26.6 22.2 22 27.2 16 29.6 C10 27.2 5.4 22.2 5.4 15.4 L5.4 7 Z', 2.1, 0.9),
+  F('M16 24.4 C16 24.4 8.4 20.2 8.4 15 C8.4 12.4 10.4 10.6 12.6 10.6 C14 10.6 15.2 11.4 16 12.6 C16.8 11.4 18 10.6 19.4 10.6 C21.6 10.6 23.6 12.4 23.6 15 C23.6 20.2 16 24.4 16 24.4 Z', 1),
+  S('M10.6 16.2 L13.2 16.2 L14.4 13.8 L16.2 18.8 L17.4 16.2 L21.4 16.2', 1.4, 0.85),
+];
+
+// ---------- 스테이지 3종 ----------
+const ST = {};
+
+ST.forest = [
+  S('M16 29 L16 14.4', 3.0, 1),
+  S('M16 20.4 L9.4 15.4 M16 17 L22.8 11.6 M16 23 L10.2 22 M16 13.4 L20.8 9.4', 2.0, 0.9),
+  S('M16 9.4 C13 9.4 11 11.2 10.6 14 C8.6 14.6 7.6 16.4 8.2 18.2', 1.8, 0.8),
+  S('M16 7 C19.6 7 22 9.2 22.2 12.6 C24 13.4 24.8 15 24.2 16.8', 1.8, 0.8),
+  D('M4.8 26.4 C8 24.8 11 25 13.4 26.4 M18.6 26.6 C21 25.2 24.2 25 27.2 26.6', 1.4, 0.45),
+  F(dia(25.4, 5.2, 2.2), 0.85),
+];
+
+ST.hell = [
+  // 지옥 성채 — 세 탑이 솟은 성벽(도전과제의 단일 성문과 구분)
+  F('M4.4 28.4 L4.4 12.4 L10.4 12.4 L10.4 28.4 Z', 0.85),
+  F('M11.6 28.4 L11.6 8.4 L20.4 8.4 L20.4 28.4 Z', 0.9),
+  F('M21.6 28.4 L21.6 12.4 L27.6 12.4 L27.6 28.4 Z', 0.85),
+  F('M4.4 12.4 L6 12.4 L6 10 L7.6 10 L7.6 12.4 L9 12.4 L9 10 L10.4 10 L10.4 12.4 Z', 0.9),
+  F('M21.6 12.4 L23.2 12.4 L23.2 10 L24.8 10 L24.8 12.4 L26.2 12.4 L26.2 10 L27.6 10 L27.6 12.4 Z', 0.9),
+  F('M11.6 8.4 L13.4 8.4 L13.4 5.6 L15.2 5.6 L15.2 8.4 L16.8 8.4 L16.8 5.6 L18.6 5.6 L18.6 8.4 L20.4 8.4 Z', 0.95),
+  { d: 'M14.4 28.4 L14.4 22.4 C14.4 20.4 15.2 19.4 16 19.4 C16.8 19.4 17.6 20.4 17.6 22.4 L17.6 28.4 Z', f: 1, o: 1, c: 'ink' },
+  ...flame(16, 27.6, 7.4),
+  S('M2.4 28.4 L29.6 28.4', 2.2, 1),
+  S('M3.4 23.4 L6.6 21.6 M28.6 23.4 L25.4 21.6', 1.4, 0.5),
+];
+
+ST.cow = [
+  S('M10 13.6 C6.2 11.4 4.2 8 4.6 3.4 C9.4 4.4 12.2 7 13.2 11.2', 2.4, 1),
+  S('M22 13.6 C25.8 11.4 27.8 8 27.4 3.4 C22.6 4.4 19.8 7 18.8 11.2', 2.4, 1),
+  F('M11.2 13.8 C11.2 9.8 13.4 7.4 16 7.4 C18.6 7.4 20.8 9.8 20.8 13.8 L20.8 18 C20.8 22.8 18.4 26 16 26 C13.6 26 11.2 22.8 11.2 18 Z', 0.96),
+  F(disc(13.2, 13.4, 1.4), 0.9),
+  F(disc(18.8, 13.4, 1.4), 0.9),
+  D('M14.2 21.4 C15.2 22.4 16.8 22.4 17.8 21.4', 1.4, 0.6),
+  D('M5.4 29 C7.4 27.2 9.2 26.8 10.8 28 M21.2 28 C22.8 26.8 24.6 27.2 26.6 29', 1.4, 0.5),
+  F(dia(16, 2.2, 1.2), 0.7),
+];
+
+// ---------- UI 글리프 (73종 밖 · 버튼/지표용) ----------
+const U = {};
+
+U.pause = [S('M10.4 6.4 L10.4 25.6', 3.6, 1), S('M21.6 6.4 L21.6 25.6', 3.6, 1)];
+U.play = [F('M10 5.4 L26 16 L10 26.6 Z', 1)];
+U.sound = [
+  F('M6 12.4 L11 12.4 L17.4 6.6 L17.4 25.4 L11 19.6 L6 19.6 Z', 1),
+  S('M21 10.6 C24.4 13.4 24.4 18.6 21 21.4', 2.0, 0.9),
+  S('M24.4 7.4 C29.6 12 29.6 20 24.4 24.6', 1.6, 0.7),
+];
+U.mute = [
+  F('M6 12.4 L11 12.4 L17.4 6.6 L17.4 25.4 L11 19.6 L6 19.6 Z', 1),
+  S('M21 12 L27.6 21.4 M27.4 12 L20.8 21.4', 2.4, 1),
+];
+U.zoomIn = [
+  S(circ(14, 14, 8.4), 2.4, 1),
+  S('M20.2 20.4 L28.4 28.6', 3.0, 1),
+  S('M14 9.8 L14 18.2 M9.8 14 L18.2 14', 2.0, 0.95),
+];
+U.zoomOut = [
+  S(circ(14, 14, 8.4), 2.4, 1),
+  S('M20.2 20.4 L28.4 28.6', 3.0, 1),
+  S('M9.8 14 L18.2 14', 2.0, 0.95),
+];
+U.close = [S('M7.4 7.4 L24.6 24.6 M24.6 7.4 L7.4 24.6', 2.8, 1)];
+U.check = [S('M5.6 17 L13 24.2 L27 6.4', 3.2, 1)];
+U.lock = [
+  S('M8.4 14.2 L23.6 14.2 L23.6 27.6 L8.4 27.6 Z', 2.3, 1),
+  S('M11.4 14.2 L11.4 9.8 C11.4 7.2 13.4 5.2 16 5.2 C18.6 5.2 20.6 7.2 20.6 9.8 L20.6 14.2', 2.3, 1),
+  F(disc(16, 20.2, 1.9), 0.95),
+  S('M16 22 L16 25', 1.8, 0.8),
+];
+U.alert = [
+  S('M16 3.4 L29.4 27.4 L2.6 27.4 Z', 2.4, 1),
+  S('M16 11 L16 19.4', 2.6, 1),
+  F(disc(16, 23.4, 1.5), 1),
+];
+U.time = [
+  S('M8 4 L24 4 M8 28 L24 28', 2.4, 1),
+  S('M9.4 4.6 C9.4 11 16 12.6 16 16 C16 19.4 9.4 21 9.4 27.4', 1.8, 0.9),
+  S('M22.6 4.6 C22.6 11 16 12.6 16 16 C16 19.4 22.6 21 22.6 27.4', 1.8, 0.9),
+  F(dia(16, 16, 1.5), 0.9),
+];
+U.kill = [
+  S('M9.4 14.6 C9.4 9.4 12.4 6.4 16 6.4 C19.6 6.4 22.6 9.4 22.6 14.6 L22.6 19.6 L16 25.8 L9.4 19.6 Z', 2.1, 1),
+  F(disc(13.2, 13.4, 1.5), 0.9),
+  F(disc(18.8, 13.4, 1.5), 0.9),
+  D('M13.4 20 L13.4 22.4 M16 20 L16 23 M18.6 20 L18.6 22.4', 1.4, 0.7),
+];
+U.progress = [
+  S('M9.6 28.4 L9.6 4', 2.6, 1),
+  F('M10.6 5 L26.4 9.4 L10.6 13.8 Z', 1),
+  S('M4.4 28.4 L15 28.4', 2.0, 0.85),
+];
+U.cards = [
+  F('M7 7.6 L15.4 5 L18.6 18 L10.2 20.6 Z', 0.9),
+  F('M12.6 5.2 L21 4.2 L23.2 17.6 L14.6 19 Z', 0.8),
+  F('M18.4 7 L26.4 8.4 L23.6 21.4 L16 19.8 Z', 0.95),
+];
+U.awaken = [
+  DS(circ(16, 16, 12), 1.6, 0.8, '2.2 3.6'),
+  F('M16 3.4 L19 10.4 L26.6 16 L19 21.6 L16 28.6 L13 21.6 L5.4 16 L13 10.4 Z', 0.95),
+  F(dia(16, 16, 2.2), 0.9),
+];
+U.forge = [
+  S('M8.4 28 L20.4 10.4', 2.8, 1),
+  F('M18.6 3 L29 5 L28 12.4 L19 11.6 Z', 0.95),
+  S('M3.4 28.4 L15.4 28.4', 2.6, 0.9),
+  S('M12.4 22.4 L16.4 24 L14 27.4 Z', 1.6, 0.7),
+];
+U.plus = [S('M16 6 L16 26 M6 16 L26 16', 3.0, 1)];
+U.star = [F('M16 2.6 L19.8 11.4 L29.4 12.2 L22 18.6 L24.4 28 L16 22.8 L7.6 28 L10 18.6 L2.6 12.2 L12.2 11.4 Z', 1)];
+
+// ---------- 메타데이터 ----------
+
+export const WEAPON_IDS = [
+  'multiShot', 'lightningFury', 'returningChakram', 'shardburst', 'arrowstorm', 'piercer',
+  'frozenOrb', 'blizzard', 'chainLightning', 'meteor', 'frostburst', 'emberWyrm',
+  'whirlwind', 'doubleThrow', 'hammerOfAncients', 'seismicSlam', 'decisiveStrike', 'groundStomp',
+];
+export const PASSIVE_IDS = ['attackPower', 'attackSpeed', 'moveSpeed', 'magnet', 'vitality', 'projectiles'];
+export const CLASS_IDS = ['amazon', 'sorceress', 'barbarian'];
+export const CHALLENGE_IDS = [
+  'firstVictory', 'clearForest', 'clearHell', 'clearCow', 'allStages', 'clearHard', 'clearHardAll',
+  'heroAmazon', 'heroSorceress', 'heroBarbarian', 'allHeroes', 'evolveThree', 'codexAllWeapons',
+  'codexAllEvolutions', 'kill500', 'kill1000', 'bossDiablo', 'bossCowKing', 'bossAll', 'zeroUpgradeWin',
+];
+export const CURRENCY_IDS = ['gold', 'xp'];
+export const UPGRADE_IDS = ['atk', 'def', 'hp'];
+export const STAGE_IDS = ['forest', 'hell', 'cow'];
+
+const KIND_LABEL = {
+  weapon: '일반 무기',
+  evo: '초월 무기',
+  passive: '패시브',
+  class: '직업',
+  challenge: '도전과제',
+  currency: '금전·경험치',
+  upgrade: '영구 강화',
+  stage: '스테이지',
+  ui: 'UI',
 };
 
-export function iconSvg(name, color = 'currentColor', size = 24) {
-  const body = P[name] || P.plus;
-  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" style="color:${color}" aria-hidden="true">${body}</svg>`;
+// 73종 — 브리프의 18+18+6+3+20+2+3+3
+export const ICON_IDS = [
+  ...WEAPON_IDS.map((id) => `weapon.${id}`),
+  ...WEAPON_IDS.map((id) => `evo.${id}`),
+  ...PASSIVE_IDS.map((id) => `passive.${id}`),
+  ...CLASS_IDS.map((id) => `class.${id}`),
+  ...CHALLENGE_IDS.map((id) => `challenge.${id}`),
+  ...CURRENCY_IDS.map((id) => `currency.${id}`),
+  ...UPGRADE_IDS.map((id) => `upgrade.${id}`),
+  ...STAGE_IDS.map((id) => `stage.${id}`),
+];
+
+export const EVO_OF = Object.fromEntries(WEAPON_IDS.map((id) => [id, `evo.${id}`]));
+export const WEAPON_ICON = (id) => `weapon.${id}`;
+export const challengeIconId = (id) => `challenge.${id}`;
+
+// 이름 — 보고서·아이콘 시트·검증에서 쓴다 (게임 표기와 같은 이름)
+const WEAPON_NAME = {
+  multiShot: '멀티플 샷', lightningFury: '라이트닝 퓨리', returningChakram: '회전 표창', shardburst: '확산탄',
+  arrowstorm: '화살비', piercer: '관통 사격', frozenOrb: '프로즌 오브', blizzard: '블리자드',
+  chainLightning: '체인 라이트닝', meteor: '메테오', frostburst: '파열', emberWyrm: '히드라',
+  whirlwind: '휠윈드', doubleThrow: '더블 스로우', hammerOfAncients: '선조의 망치',
+  seismicSlam: '대지 강타', decisiveStrike: '결정타', groundStomp: '발 구르기',
+};
+const EVO_NAME = {
+  multiShot: '윈드포스 폭풍', lightningFury: '타이탄의 복수', returningChakram: '귀환하는 칼날', shardburst: '파쇄 폭풍',
+  arrowstorm: '하늘의 장송곡', piercer: '종말의 화살', frozenOrb: '영원한 겨울', blizzard: '절대영도',
+  chainLightning: '폭풍의 군주', meteor: '탈 라샤의 분노', frostburst: '빙하의 파열', emberWyrm: '쌍둥이 비늘',
+  whirlwind: '불멸왕의 선풍', doubleThrow: '쌍둥이 회오리', hammerOfAncients: '세 영웅의 심판',
+  seismicSlam: '갈라진 대지', decisiveStrike: '최후의 일격', groundStomp: '지진의 발',
+};
+const PASSIVE_NAME = {
+  attackPower: '분노', attackSpeed: '신속', moveSpeed: '질풍', magnet: '영혼 자석', vitality: '불굴', projectiles: '연사',
+};
+const CLASS_NAME = { amazon: '아마존', sorceress: '소서리스', barbarian: '바바리안' };
+const STAGE_NAME = { forest: '어둠의 숲', hell: '지옥 성채', cow: '카우 목초지' };
+const UPGRADE_NAME = { atk: '공격력', def: '방어력', hp: '체력' };
+
+// 아이콘 시트/검증용 기본 색 — 실제 화면은 각자 의미 색을 넘긴다
+const DEFAULT_COLOR = {
+  'weapon.multiShot': '#9be08a', 'weapon.lightningFury': '#c9b6ff', 'weapon.returningChakram': '#7fe6d0',
+  'weapon.shardburst': '#ffd06a', 'weapon.arrowstorm': '#b9e0ff', 'weapon.piercer': '#ffe9a0',
+  'weapon.frozenOrb': '#8fd8ff', 'weapon.blizzard': '#b9e8ff', 'weapon.chainLightning': '#b9a6ff',
+  'weapon.meteor': '#ff8a52', 'weapon.frostburst': '#a8e4ff', 'weapon.emberWyrm': '#ffb066',
+  'weapon.whirlwind': '#ffa04d', 'weapon.doubleThrow': '#ffc06a', 'weapon.hammerOfAncients': '#ffb35c',
+  'weapon.seismicSlam': '#c9965a', 'weapon.decisiveStrike': '#ff6a4a', 'weapon.groundStomp': '#ffab6b',
+};
+
+function evoColorOf(weaponId) {
+  const base = DEFAULT_COLOR[`weapon.${weaponId}`] || '#ffd9a0';
+  // 초월은 한 단계 밝고 금빛이 섞인 색 — 각성 테두리와 함께 "금빛 초월"로 읽힌다
+  return blend(base, '#ffe6b0', 0.45);
+}
+function blend(hex, hex2, t) {
+  const a = hex.replace('#', '');
+  const b = hex2.replace('#', '');
+  const ch = (i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t);
+  return '#' + [0, 2, 4].map((i) => ch(i).toString(16).padStart(2, '0')).join('');
+}
+
+export const ICON_META = {};
+for (const id of WEAPON_IDS) {
+  ICON_META[`weapon.${id}`] = { id: `weapon.${id}`, kind: 'weapon', kindLabel: KIND_LABEL.weapon, weaponId: id, name: WEAPON_NAME[id], color: DEFAULT_COLOR[`weapon.${id}`] };
+  ICON_META[`evo.${id}`] = { id: `evo.${id}`, kind: 'evo', kindLabel: KIND_LABEL.evo, weaponId: id, base: `weapon.${id}`, name: EVO_NAME[id], color: evoColorOf(id) };
+}
+for (const id of PASSIVE_IDS) {
+  ICON_META[`passive.${id}`] = { id: `passive.${id}`, kind: 'passive', kindLabel: KIND_LABEL.passive, passiveId: id, name: PASSIVE_NAME[id], color: { attackPower: '#ff7a5c', attackSpeed: '#ffd166', moveSpeed: '#8ee0c0', magnet: '#7fc8ff', vitality: '#ff6b8a', projectiles: '#c9b6ff' }[id] };
+}
+for (const id of CLASS_IDS) {
+  ICON_META[`class.${id}`] = { id: `class.${id}`, kind: 'class', kindLabel: KIND_LABEL.class, heroId: id, name: CLASS_NAME[id], color: { amazon: '#9be08a', sorceress: '#7fc8ff', barbarian: '#ffa04d' }[id] };
+}
+const CH_COLOR = {
+  firstVictory: '#ffd97a', clearForest: '#8ee0a0', clearHell: '#ff8a5c', clearCow: '#c8e070', allStages: '#ffcf7a',
+  clearHard: '#ff9a6a', clearHardAll: '#ffb070', heroAmazon: '#9be08a', heroSorceress: '#8fd8ff', heroBarbarian: '#ffa04d',
+  allHeroes: '#ffdca8', evolveThree: '#c9a6ff', codexAllWeapons: '#e8d6b0', codexAllEvolutions: '#ffe2a4',
+  kill500: '#ff8f7a', kill1000: '#ff7a5c', bossDiablo: '#ff6a4a', bossCowKing: '#d8e08a', bossAll: '#ffd06a',
+  zeroUpgradeWin: '#9be0c8',
+};
+const CH_NAME = {
+  firstVictory: '첫 승리', clearForest: '어둠의 숲 정복', clearHell: '지옥 성채 정복', clearCow: '카우 목초지 정복',
+  allStages: '세 전장의 지배자', clearHard: '지옥의 심장을 넘어', clearHardAll: '어려움 전장 정복',
+  heroAmazon: '바람의 사냥꾼', heroSorceress: '얼음의 현자', heroBarbarian: '분노의 전사',
+  allHeroes: '세 영웅의 길', evolveThree: '삼중 초월', codexAllWeapons: '무기 수집가',
+  codexAllEvolutions: '초월의 대가', kill500: '학살자', kill1000: '지옥의 학살',
+  bossDiablo: '공포의 군주 격파', bossCowKing: '목초지의 폭군 격파', bossAll: '여섯 군주 사냥',
+  zeroUpgradeWin: '맨몸의 승리',
+};
+for (const id of CHALLENGE_IDS) {
+  ICON_META[`challenge.${id}`] = { id: `challenge.${id}`, kind: 'challenge', kindLabel: KIND_LABEL.challenge, challengeId: id, name: CH_NAME[id], color: CH_COLOR[id] };
+}
+ICON_META['currency.gold'] = { id: 'currency.gold', kind: 'currency', kindLabel: KIND_LABEL.currency, name: '금전', color: '#ffd166' };
+ICON_META['currency.xp'] = { id: 'currency.xp', kind: 'currency', kindLabel: KIND_LABEL.currency, name: '경험치', color: '#b9a6ff' };
+for (const id of UPGRADE_IDS) {
+  ICON_META[`upgrade.${id}`] = { id: `upgrade.${id}`, kind: 'upgrade', kindLabel: KIND_LABEL.upgrade, name: UPGRADE_NAME[id], color: { atk: '#ff9a5c', def: '#7fc8ff', hp: '#7dff9b' }[id] };
+}
+for (const id of STAGE_IDS) {
+  ICON_META[`stage.${id}`] = { id: `stage.${id}`, kind: 'stage', kindLabel: KIND_LABEL.stage, stageId: id, name: STAGE_NAME[id], color: { forest: '#9adf8e', hell: '#ff8a52', cow: '#c8df7a' }[id] };
+}
+
+// ---------- 렌더 ----------
+const ART = {};
+for (const id of WEAPON_IDS) ART[`weapon.${id}`] = W[id];
+for (const id of WEAPON_IDS) ART[`evo.${id}`] = [...W[id], ...(EVO[id] || []), ...AWAKE];
+for (const id of PASSIVE_IDS) ART[`passive.${id}`] = P[id];
+for (const id of CLASS_IDS) ART[`class.${id}`] = CL[id];
+for (const id of CHALLENGE_IDS) ART[`challenge.${id}`] = CH[id];
+ART['currency.gold'] = CUR.gold;
+ART['currency.xp'] = CUR.xp;
+for (const id of UPGRADE_IDS) ART[`upgrade.${id}`] = UP[id];
+for (const id of STAGE_IDS) ART[`stage.${id}`] = ST[id];
+for (const [k, v] of Object.entries(U)) ART[`ui.${k}`] = v;
+
+export const UI_ICON_IDS = Object.keys(U).map((k) => `ui.${k}`);
+export const ALL_ICON_IDS = [...ICON_IDS, ...UI_ICON_IDS];
+
+// 옛 이름(데이터·기존 호출) → 새 정식 아이디
+const ALIAS = {
+  fanArrow: 'weapon.multiShot', javelin: 'weapon.lightningFury', chakram: 'weapon.returningChakram',
+  shrapnel: 'weapon.shardburst', arrowRain: 'weapon.arrowstorm', piercer: 'weapon.piercer',
+  orb: 'weapon.frozenOrb', blizzard: 'weapon.blizzard', bolt: 'weapon.chainLightning', meteor: 'weapon.meteor',
+  frostBurst: 'weapon.frostburst', hydra: 'weapon.emberWyrm', whirl: 'weapon.whirlwind', axe: 'weapon.doubleThrow',
+  maul: 'weapon.hammerOfAncients', quake: 'weapon.seismicSlam', cleave: 'weapon.decisiveStrike', stomp: 'weapon.groundStomp',
+  fist: 'passive.attackPower', hourglass: 'passive.attackSpeed', boot: 'passive.moveSpeed', magnet: 'passive.magnet',
+  heart: 'passive.vitality', plus: 'passive.projectiles', coin: 'currency.gold', lock: 'ui.lock',
+};
+export const iconIdOf = (name) => (name && (ART[name] ? name : ALIAS[name])) || null;
+
+function primSvg(p, mode) {
+  if (!p || typeof p.d !== 'string') return '';
+  if (mode === 'ink' && p.noInk) return '';
+  const tr = p.tr ? ` transform="${p.tr}"` : '';
+  const da = p.da ? ` stroke-dasharray="${p.da}"` : '';
+  if (mode === 'ink') {
+    const w = (p.w != null ? p.w : p.f ? 1.4 : 2.3) + 2.1;
+    return `<path d="${p.d}" fill="${p.f ? INK : 'none'}" stroke="${INK}" stroke-width="${w.toFixed(2)}" opacity="${((p.o != null ? p.o : 1) * 0.92).toFixed(2)}"${da}${tr}/>`;
+  }
+  const col = p.c === 'gold' ? GOLD : p.c === 'ink' ? INK : 'currentColor';
+  return `<path d="${p.d}" fill="${p.f ? col : 'none'}" stroke="${p.c === 'none' ? 'none' : col}" stroke-width="${p.w != null ? p.w : p.f ? 0 : 2.3}" opacity="${p.o != null ? p.o : 1}"${da}${tr}/>`;
+}
+
+/**
+ * 아이콘 SVG 한 개를 만든다.
+ * @param {string} name 정식 아이디(weapon.multiShot …) 또는 옛 이름(fanArrow …)
+ * @param {string} color currentColor 대신 쓸 색
+ * @param {number} size px
+ * @param {{evo?:boolean, className?:string}} opts
+ */
+function svgOf(realId, color, size, opts = {}, bodyOnly = false) {
+  const list = ART[realId] || ART['ui.plus'];
+  const isEvo = realId.startsWith('evo.');
+  const cls = 'ds-ico' + (opts.className ? ' ' + opts.className : '') + (isEvo ? ' ds-ico-evo' : '');
+  const bodyList = isEvo ? list.filter((p) => !p.frame) : list;
+  const frameList = isEvo && !bodyOnly ? list.filter((p) => p.frame) : [];
+  const wrap = (arr) => arr.map((p) => primSvg(p, 'ink')).join('') + arr.map((p) => primSvg(p, 'art')).join('');
+  // 초월은 몸통을 0.93배로 조여 룬환과의 사이를 띄운다 — 작은 칸에서도 테두리와 형태가 분리된다
+  const bodySvg = isEvo && !bodyOnly ? `<g transform="translate(1.12 1.12) scale(0.93)">${wrap(bodyList)}</g>` : wrap(bodyList);
+  const frameSvg = frameList.length ? wrap(frameList) : '';
+  const style = color ? ` style="color:${color}"` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 32 32" width="${size}" height="${size}"${style} aria-hidden="true" focusable="false" data-icon="${realId}"${opts.evo ? ' data-evo="1"' : ''}${opts.fallback ? ' data-fallback="1"' : ''}><g fill="none" stroke-linecap="round" stroke-linejoin="round">${bodySvg}${frameSvg}</g></svg>`;
+}
+
+/**
+ * 아이콘 SVG 한 개를 만든다.
+ * @param {string} name 정식 아이디(weapon.multiShot …) 또는 옛 이름(fanArrow …)
+ * @param {string} color currentColor 대신 쓸 색
+ * @param {number} size px
+ * @param {{evo?:boolean, className?:string}} opts
+ */
+export function iconSvg(name, color = 'currentColor', size = 24, opts = {}) {
+  const id = iconIdOf(name);
+  const realId = id || 'ui.plus';
+  return svgOf(realId, color, size, { ...opts, fallback: !id }, false);
+}
+
+/** 몸통만(초월의 룬환·광휘 제외) — 검증에서 일반↔초월 연관성을 픽셀로 비교할 때 쓴다 */
+export function iconBodySvg(name, color = 'currentColor', size = 24) {
+  const id = iconIdOf(name);
+  return svgOf(id || 'ui.plus', color, size, {}, true);
+}
+
+/** 무기 아이콘 — evo=true면 같은 몸통의 초월 형태 */
+export function weaponIconSvg(weaponId, evo = false, color = 'currentColor', size = 24) {
+  if (!WEAPON_IDS.includes(weaponId)) return iconSvg('ui.plus', color, size);
+  return iconSvg(evo ? `evo.${weaponId}` : `weapon.${weaponId}`, color, size, { evo });
+}
+
+/** 초월 무기 아이콘 (편의) */
+export const evoIconSvg = (weaponId, color = 'currentColor', size = 24) => weaponIconSvg(weaponId, true, color, size);
+
+/** 도전과제 아이콘 */
+export function challengeIconSvg(challengeId, color = 'currentColor', size = 20) {
+  return iconSvg(`challenge.${challengeId}`, color, size);
+}
+
+/** 아이콘의 도형 서명 — 검증(고유성·일반↔초월 포함관계)용 */
+export function iconSignature(name) {
+  const id = iconIdOf(name);
+  if (!id) return null;
+  return ART[id].map((p) => `${p.d}|${p.w != null ? p.w : ''}|${p.tr || ''}|${p.f ? 'f' : 's'}`).join(';');
+}
+export function iconPrims(name) {
+  const id = iconIdOf(name);
+  return id ? ART[id] : null;
 }
