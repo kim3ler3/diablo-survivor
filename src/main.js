@@ -7,8 +7,10 @@ import { Renderer } from './render.js';
 import { Game } from './game.js';
 import { DEATH_HOLD } from './sprites.js';
 import { Audio } from './audio.js';
-import { WEAPON_ART, FX } from './fx.js';
+import { WEAPON_ART, FX, reseedFxRand } from './fx.js';
 import { iconSvg, weaponIconSvg, ICON_META } from './icons.js';
+// PHASE J — 그래픽 품질 3단계(낮음·보통·높음) 정의·저장
+import { QUALITY_INFO, QUALITY_LEVELS, normalizeQuality, readQuality, writeQuality } from './quality.js';
 import * as Account from './account.js';
 
 const $ = (s) => document.querySelector(s);
@@ -52,6 +54,8 @@ const escapeHtml = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const renderer = new Renderer(canvas);
+// PHASE J — 저장된 그래픽 품질을 첫 프레임 전에 적용한다(기본 '보통' = 기존 연출 그대로).
+let qualityLevel = renderer.setQuality(readQuality());
 let game = new Game(renderer, {});
 // v2.7 — 예전에 저장된 직업 선택이 있으면 존중하되, 비활성 직업이면 활성 직업으로 fallback
 const HERO_STORE_KEY = 'diablo-survivor-hero';
@@ -1371,6 +1375,61 @@ function setShakePct(pct) {
   return game.fxPrefs.shakePct;
 }
 
+// ---------- 그래픽 품질 설정 (PHASE J) ----------
+//  낮음·보통·높음 3단계 · 일시정지 화면에서 고르고 localStorage 에 저장한다.
+//  index.html(메뉴 구조·레이아웃 계약)은 건드리지 않고 여기서 DOM 을 붙인다 — 화면 구조는 PHASE I 그대로.
+let qualityUi = null;
+function ensureQualityUi() {
+  if (qualityUi) return qualityUi;
+  const host = document.querySelector('#modal-pause .pause-card');
+  if (!host) return null;
+  const box = document.createElement('div');
+  box.className = 'dmg-setting quality-setting';
+  box.id = 'quality-setting';
+  const btns = QUALITY_LEVELS.map(
+    (id) => `<button type="button" class="dmg-mode-btn" data-quality="${id}" aria-pressed="false">${QUALITY_INFO[id].name}</button>`
+  ).join('');
+  box.innerHTML = `
+    <div class="dmg-setting-head">
+      <span>그래픽 품질</span>
+      <small id="quality-desc">${QUALITY_INFO[qualityLevel].desc}</small>
+    </div>
+    <div id="quality-btns" class="dmg-mode-btns quality-btns" role="group" aria-label="그래픽 품질">${btns}</div>
+    <p class="quality-note" id="quality-note">전투 판정·난이도는 어느 단계에서나 같다 · 자동 저장</p>`;
+  // 화면 흔들림 설정 바로 뒤에 놓는다(같은 '설정' 묶음)
+  const shakeBox = host.querySelector('.shake-setting');
+  if (shakeBox && shakeBox.parentNode === host) shakeBox.insertAdjacentElement('afterend', box);
+  else host.insertBefore(box, host.querySelector('.pause-buttons'));
+  box.querySelectorAll('.dmg-mode-btn').forEach((el) => {
+    el.addEventListener('click', () => setQualityLevel(el.dataset.quality));
+  });
+  qualityUi = box;
+  return box;
+}
+
+function syncQualitySetting() {
+  const box = ensureQualityUi();
+  if (!box) return;
+  box.querySelectorAll('#quality-btns .dmg-mode-btn').forEach((el) => {
+    const on = el.dataset.quality === qualityLevel;
+    el.classList.toggle('sel', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const desc = box.querySelector('#quality-desc');
+  if (desc) desc.textContent = QUALITY_INFO[qualityLevel].desc;
+}
+
+function setQualityLevel(level) {
+  const v = normalizeQuality(level);
+  qualityLevel = renderer.setQuality(v);
+  writeQuality(qualityLevel);
+  syncQualitySetting();
+  try {
+    Audio.play('click');
+  } catch {}
+  return qualityLevel;
+}
+
 // ---------- 사운드 설정 (PHASE H) ----------
 //  배경음·효과음 음량(0~100%)과 음소거를 각각 저장한다. 실제 음량은 Audio 가 버스 게인으로 적용한다.
 function audioPct(v) {
@@ -2108,6 +2167,7 @@ function doPause() {
   syncDmgMode();
   syncShakeSetting();
   syncAudioSettings();
+  syncQualitySetting();
 }
 function doResume() {
   game.resume();
@@ -2440,6 +2500,8 @@ async function boot() {
     // PHASE E — 무기 아트 사양(디버그 빌드 전용 · 스크린샷/검증이 표식을 직접 그려 확인한다)
     art: WEAPON_ART,
     fxConst: FX,
+    // PHASE J — 연출 난수 재시드(검증이 품질별 '연출 스트림까지 동일'을 확인한다)
+    reseedFx: (seed) => reseedFxRand(seed),
     keys,
     audio: Audio,
     // PHASE H — 사운드 설정 UI(검증·스크린샷용)
@@ -2642,6 +2704,30 @@ async function boot() {
     window.__ds.challengeState = () => Account.challenges();
     window.__ds.codexState = () => Account.codex();
     window.__ds.reward = (input) => Account.settleRun(input);
+    // PHASE J — 그래픽 품질(검증·성능 측정용)
+    window.__ds.quality = {
+      get: () => qualityLevel,
+      set: (level) => setQualityLevel(level),
+      levels: QUALITY_LEVELS.slice(),
+      info: QUALITY_INFO,
+      ui: () => {
+        const box = document.querySelector('#quality-setting');
+        if (!box) return null;
+        return {
+          exists: true,
+          current: qualityLevel,
+          desc: (box.querySelector('#quality-desc') || {}).textContent || '',
+          buttons: [...box.querySelectorAll('#quality-btns .dmg-mode-btn')].map((el) => ({
+            level: el.dataset.quality,
+            label: el.textContent.trim(),
+            sel: el.classList.contains('sel'),
+            pressed: el.getAttribute('aria-pressed'),
+          })),
+        };
+      },
+      sync: () => syncQualitySetting(),
+      stored: () => readQuality(),
+    };
   }
   loadingEl.classList.add('done');
   setTimeout(() => loadingEl.remove(), 600);

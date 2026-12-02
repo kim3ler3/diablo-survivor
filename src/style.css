@@ -4417,3 +4417,48 @@ body[data-lowhp='1'] .fx-lowhp {
 .ch-mark {
   color: inherit;
 }
+
+/* PHASE J — 그래픽 품질 3단계(낮음 · 보통 · 높음) */
+.quality-setting .dmg-setting-head {
+  margin-bottom: 6px;
+  align-items: baseline;
+}
+.quality-setting .dmg-setting-head span {
+  white-space: nowrap;
+}
+.quality-setting .dmg-setting-head small {
+  flex: 1 1 auto;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quality-btns {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.quality-btns .dmg-mode-btn {
+  position: relative;
+  padding-right: 6px;
+  padding-left: 6px;
+  letter-spacing: -0.2px;
+}
+.quality-btns .dmg-mode-btn.sel::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 14px;
+  height: 2px;
+  margin-left: -7px;
+  border-radius: 2px;
+  background: var(--gold, #d9a441);
+  opacity: 0.85;
+}
+.quality-note {
+  margin: 7px 0 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #8d7f6b;
+  letter-spacing: -0.1px;
+}

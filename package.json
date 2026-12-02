@@ -58,7 +58,10 @@
     "verify:project3:h": "node scripts/verify-project3-phase-h.mjs",
     "verify:project3:i": "node scripts/verify-project3-phase-i.mjs",
     "shot:project3:i": "node scripts/shot-project3-phase-i.mjs",
-    "shot:project3:i:sheet": "node scripts/shot-phase-i-icons.mjs"
+    "shot:project3:i:sheet": "node scripts/shot-phase-i-icons.mjs",
+    "verify:project3:j": "node scripts/verify-project3-phase-j.mjs",
+    "perf:project3:j": "node scripts/perf-project3-phase-j.mjs",
+    "shot:project3:j": "node scripts/shot-project3-phase-j.mjs"
   },
   "devDependencies": {
     "vite": "^7.1.3"

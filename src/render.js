@@ -5,6 +5,8 @@ import { FX, WEAPON_FX, WEAPON_ART, ALLY_STYLE, ENEMY_STYLE, STATUS_FX, EVO_LAYE
 import { SPRITE_BODY, SPRITE_DRAW_H, SHEET_FPS, heroSheets, frameRect, ATTACK_HOLD, HIT_HOLD, mobSheets, bossSheets, enemyFrameAt, ENEMY_SHEET_FPS } from './sprites.js';
 // PHASE G — 전장(바이옴) 3종 정의(바닥 재질·장식·조명·파티클). 그리기 전용 데이터.
 import { biomeFor } from './biomes.js';
+// PHASE J — 그래픽 품질 3단계(낮음·보통·높음). 그리기 예산만 바꾼다(전투 시뮬레이션 무관).
+import { QUALITY_DEFAULT, profileFor, strideFor, normalizeQuality } from './quality.js';
 
 const TAU = Math.PI * 2;
 // import.meta.env 는 Vite 빌드에서만 채워진다 — Node 검증 스크립트에서도 모듈을 읽을 수 있게 가드한다
@@ -76,6 +78,65 @@ export function assetUrl(p) {
   return BASE + p;
 }
 
+// ---------- PHASE J: 프리렌더 스프라이트 아틀라스 ----------
+//  같은 도형을 화면에 수십 번 그리는 것은 "경로 생성 + 래스터화"를 수십 번 하는 일이다.
+//  월드 좌표 크기(w×h)를 S배 해상도로 한 번만 그려 두고, 그릴 때는 drawImage 한 번으로 찍는다.
+//  (S=4 → 4배 슈퍼샘플링을 bilinear 로 줄여 그리므로 직접 그린 것과 육안 차이가 없다 — 검증 C절에서 픽셀 차이를 실측한다)
+const SPRITE_ATLAS = new Map();
+const SPRITE_ATLAS_MAX = 48;
+
+function bakeSprite(key, w, h, s, drawFn) {
+  const hit = SPRITE_ATLAS.get(key);
+  if (hit) return hit;
+  if (SPRITE_ATLAS.size >= SPRITE_ATLAS_MAX) {
+    // 가장 오래된 것부터 버린다(Map 은 삽입 순서 유지)
+    const first = SPRITE_ATLAS.keys().next().value;
+    SPRITE_ATLAS.delete(first);
+  }
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * s));
+  c.height = Math.max(1, Math.round(h * s));
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.scale(s, s);
+  g.translate(w / 2, h / 2);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  drawFn(g);
+  const spr = { c, w, h, s };
+  SPRITE_ATLAS.set(key, spr);
+  return spr;
+}
+
+// 보석 — 세 가지 색 × (광채 포함 / 광채 없음) = 최대 6칸을 한 번씩만 래스터한다.
+//   예전: 보석마다 [lighter 전환 + 광채 블릿 + 알파 복원 + source-over 복원 + 경로 5회 + fill + stroke] = 상태 변경 6회 + 래스터 2회
+//   지금: drawImage 1회(광채+몸통이 이미 한 장에 구워져 있다). 화면에 보석이 100개면 차이가 그대로 100배다.
+function gemSprite(color, glow = true) {
+  const key = 'gem|' + color + (glow ? '|g' : '|f');
+  return bakeSprite(key, 42, 42, 3, (g) => {
+    if (glow) {
+      // 광채는 원래 규칙 그대로(가산 합성 0.55) 한 장에 구워 둔다. 바닥이 어두우므로
+      //  source-over 로 다시 찍어도 밝기 차이는 1/255 수준이다(검증 C절에서 픽셀 차이 실측).
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.55;
+      g.drawImage(glowSprite(color, 96), -20, -20, 40, 40);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = color;
+    g.strokeStyle = 'rgba(255,255,255,0.8)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(0, -7);
+    g.lineTo(5.5, 0);
+    g.lineTo(0, 7);
+    g.lineTo(-5.5, 0);
+    g.closePath();
+    g.fill();
+    g.stroke();
+  });
+}
+
 function loadImage(src) {
   if (IMAGES.has(src)) return IMAGES.get(src);
   const p = new Promise((resolve) => {
@@ -94,6 +155,7 @@ function loadImage(src) {
 export class Renderer {
   constructor(canvas) {
     this._gradCache = new Map();
+    this.artLayerMap = new Map();
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.dpr = 1;
@@ -125,6 +187,74 @@ export class Renderer {
     this.geomOut = null;
     this.lastGeom = [];
     this.lastFxAudit = null;
+    // PHASE J — 그래픽 품질(낮음·보통·높음). 기본은 '보통' = PHASE I 까지의 연출 그대로.
+    this._quality = QUALITY_DEFAULT;
+    this.q = profileFor(this._quality);
+    this.qualityLog = { set: 0, level: QUALITY_DEFAULT };
+    // 프레임 단위 그리기 진단(검증·성능 측정용). recordDraw 를 켤 때만 집계한다.
+    this.recordDraw = false;
+    this.drawAudit = null;
+    this._skipSet = new Set();
+    this._particleBuckets = new Map();
+    this._bucketOrder = [];
+  }
+
+  // ---------- PHASE J: 품질 설정 ----------
+  // 그리기 예산만 바꿔다. game/weapons/fx/data 는 이 값을 모르므로 전투 결과는 바꿔지지 않는다.
+  setQuality(level) {
+    const v = normalizeQuality(level);
+    this._quality = v;
+    this.q = profileFor(v);
+    this.qualityLog.set++;
+    this.qualityLog.level = v;
+    // 품질에 따라 캐시를 버리지 않는다(같은 스프라이트를 다시 쓴다). 굵직한 것만 정리한다.
+    this.boundCaches();
+    return v;
+  }
+
+  quality() {
+    return this._quality;
+  }
+
+  // 캐시 상한 — 생성형 캐시가 무한히 자라지 않게 한다(가장 오래된 것부터 버림).
+  boundCaches() {
+    const trim = (map, max) => {
+      while (map.size > max) {
+        const k = map.keys().next().value;
+        map.delete(k);
+      }
+    };
+    trim(this.propCache, 96);
+    trim(this.macroCache, 16);
+    trim(this.floorCache, 6);
+    trim(GLOWS, 24);
+    trim(ART_SPRITES, 160);
+    trim(SPRITE_ATLAS, SPRITE_ATLAS_MAX);
+    if (this.artLayerMap.size > 240) this.artLayerMap.clear();
+  }
+
+  // 캐시·메모리 현황(검증·보고용)
+  cacheStats() {
+    const bytes = (c) => (c && c.width && c.height ? c.width * c.height * 4 : 0);
+    let glowBytes = 0;
+    for (const c of GLOWS.values()) glowBytes += bytes(c);
+    let sprBytes = 0;
+    for (const s of SPRITE_ATLAS.values()) sprBytes += bytes(s && s.c);
+    let propBytes = 0;
+    for (const v of this.propCache.values()) propBytes += bytes(v && v.c);
+    let macroBytes = 0;
+    for (const c of this.macroCache.values()) macroBytes += bytes(c);
+    return {
+      images: IMAGES.size,
+      glows: GLOWS.size,
+      spriteAtlas: SPRITE_ATLAS.size,
+      artSprites: ART_SPRITES.size,
+      spriteCache: this.spriteCache.size,
+      propCache: this.propCache.size,
+      macroCache: this.macroCache.size,
+      floorCache: this.floorCache.size,
+      estBytes: glowBytes + sprBytes + propBytes + macroBytes,
+    };
   }
 
   /** 판정 반경 = 그리는 반경을 검증할 수 있게, 피해를 주는 도형을 그릴 때 좌표·반경을 남긴다 */
@@ -1422,6 +1552,8 @@ export class Renderer {
     for (let cy = cy0; cy <= cy1; cy++) {
       for (let cx = cx0; cx <= cx1; cx++) {
         if (hash2(cx, cy, seed) > 0.7) continue;
+        // QUALITY — 낮음은 납작 디테일을 절반만 깔아 바닥 래스터를 줄인다(해시로 골라 결정적)
+        if (this.q.groundDetails < 1 && hash2(cx, cy, seed + 41) > this.q.groundDetails) continue;
         const x = cx * CELL + (0.1 + 0.8 * hash2(cx, cy, seed + 5)) * CELL;
         const y = cy * CELL + (0.1 + 0.8 * hash2(cx, cy, seed + 9)) * CELL;
         if ((x - px) * (x - px) + (y - py) * (y - py) < 150 * 150) continue;
@@ -1883,6 +2015,10 @@ export class Renderer {
     this.t += dt;
     // v2.8.6 — 검증 모드에서만 피해 도형의 기하를 기록한다(일반 실행에서는 null → 비용 0)
     this.geomOut = this.recordGeom ? [] : null;
+    // PHASE J — 그리기 진단(검증·성능 리포트용). recordDraw 를 켤 때만 계수한다.
+    if (this.recordDraw) {
+      this.drawAudit = { particlesTotal: 0, particlesDrawn: 0, effectsTotal: 0, effectsDrawn: 0, textsTotal: 0, textsDrawn: 0, gems: 0, projectiles: 0, shadowBlur: 0, shadowBlurUsed: 0 };
+    } else this.drawAudit = null;
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.fillStyle = '#070504';
@@ -1918,13 +2054,13 @@ export class Renderer {
 
     // PHASE G — 배경(장식) 레이어는 전부 gameplay(위험 범위·보석·투사체·캐릭터)보다 먼저 그린다.
     this.drawStageGround(ctx, game, view); // groundMacro · flatDetail · stageProps
-    this.drawWorldDecor(ctx, game, view); // lightPools
+    if (this.q.lightPools) this.drawWorldDecor(ctx, game, view); // lightPools
     layer('mist');
-    this.drawStageMist(ctx, game, view);
+    if (this.q.mist) this.drawStageMist(ctx, game, view);
     layer('backgroundGrade');
-    this.drawBackgroundGrade(ctx, game, view);
+    if (this.q.grade) this.drawBackgroundGrade(ctx, game, view);
     layer('ambient');
-    this.drawAmbient(ctx, game, view, dt);
+    if (this.q.ambient > 0) this.drawAmbient(ctx, game, view, dt);
     layer('hazards');
     this.drawDust(ctx, game, view);
     this.drawHazards(ctx, game, view);
@@ -1961,8 +2097,9 @@ export class Renderer {
     this.drawScreenFx(ctx, game);
     this.drawBossAlert(ctx, game);
     this.drawBanner(ctx, game, dt);
-    this.drawOffscreenMarkers(ctx, game);
+    if (this.q.markers) this.drawOffscreenMarkers(ctx, game);
     this.lastGeom = this.geomOut || [];
+    if (this.recordDraw) this.lastDrawAudit = this.drawAudit;
   }
 
   newAmbientParticle(kind, view, b) {
@@ -1996,8 +2133,11 @@ export class Renderer {
     if (this.ambient.length > target + 8) this.ambient.length = target + 8;
     const pad = 24;
     ctx.save();
+    // QUALITY — 그리는 비율만 줄인다(위치 갱신·재활용은 전부 그대로 → 난수 소비 순서 불변)
+    const stride = strideFor(this.q.ambient);
     // ① 보통 합성 — 낙엽·재·겨(어두운 부스러기)
-    for (const p of this.ambient) {
+    for (let i = 0; i < this.ambient.length; i++) {
+      const p = this.ambient[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.rot += p.spin * dt;
@@ -2008,6 +2148,7 @@ export class Renderer {
         if (p.vy < 0) p.y = view.y + view.h + 10;
         else p.y = view.y - 10;
       }
+      if (stride > 1 && i % stride) continue;
       if (p.kind === 'leaf' || p.kind === 'chaff') {
         ctx.fillStyle = `rgba(${p.col},${p.a})`;
         ctx.save();
@@ -2026,8 +2167,10 @@ export class Renderer {
     }
     // ② 불빛 합성 — 포자·불씨·먼지
     ctx.globalCompositeOperation = 'lighter';
-    for (const p of this.ambient) {
+    for (let i = 0; i < this.ambient.length; i++) {
+      const p = this.ambient[i];
       if (p.kind === 'leaf' || p.kind === 'chaff' || p.kind === 'ash') continue;
+      if (stride > 1 && i % stride) continue;
       const fade = p.kind === 'ember' ? 1 : 0.85;
       ctx.fillStyle = `rgba(${p.col},${p.a * fade})`;
       if (p.kind === 'ember') {
@@ -2037,6 +2180,14 @@ export class Renderer {
       } else {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, TAU);
+        ctx.fill();
+      }
+      // 높음 — 불빛을 한 겹 더(넓고 옅은 헤일로). 위치·색은 같은 입자에서 파생(난수 없음)
+      if (this.q.ambientMirror && i % 2 === 0) {
+        const off = Math.sin(this.t * 0.9 + i) * 2.2;
+        ctx.fillStyle = `rgba(${p.col},${p.a * 0.34})`;
+        ctx.beginPath();
+        ctx.arc(p.x + off, p.y - off, p.r * 2.4, 0, TAU);
         ctx.fill();
       }
     }
@@ -3082,30 +3233,80 @@ export class Renderer {
         const col = g.xp >= 3 ? '#ffd166' : g.xp >= 2 ? '#b98cff' : '#6fe6ff';
         ctx.save();
         ctx.translate(g.x, g.y + bob);
-        if (this.gemGlow !== false) {
+        // PHASE J — 광채까지 한 장에 구운 아틀라스에서 drawImage 한 번(상태 전환·경로 생성 0)
+        const spr = this.q.gemSprite ? gemSprite(col, this.q.gemGlow) : null;
+        if (spr) {
+          ctx.drawImage(spr.c, -spr.w / 2, -spr.h / 2, spr.w, spr.h);
+          // 높음 — 광휘를 한 겹 더 넣게(보석이 바닥에서 떠 보인다)
+          if (this.q.extraHalo) {
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = 0.18;
+            ctx.drawImage(glowSprite(col, 96), -34, -34, 68, 68);
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = 'source-over';
+          }
+        } else if (this.q.gemGlow) {
           ctx.globalCompositeOperation = 'lighter';
           ctx.globalAlpha = 0.55;
           ctx.drawImage(glowSprite(col, 96), -20, -20, 40, 40);
           ctx.globalAlpha = 1;
           ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = col;
+          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, -7);
+          ctx.lineTo(5.5, 0);
+          ctx.lineTo(0, 7);
+          ctx.lineTo(-5.5, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = col;
+          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, -7);
+          ctx.lineTo(5.5, 0);
+          ctx.lineTo(0, 7);
+          ctx.lineTo(-5.5, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
         }
-        ctx.fillStyle = col;
-        ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(0, -7);
-        ctx.lineTo(5.5, 0);
-        ctx.lineTo(0, 7);
-        ctx.lineTo(-5.5, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        // 높음 — 보석 위 반짝임(시간 기반·난수 없음)
+        if (this.q.gemSparkle) {
+          const ph = this.t * 1.7 + (g.x + g.y) * 0.037;
+          ctx.globalCompositeOperation = 'lighter';
+          for (let i = 0; i < 2; i++) {
+            const a = ph + i * 2.1;
+            const rr = 6 + Math.sin(ph * 1.3 + i) * 1.5;
+            const sx = Math.cos(a) * rr;
+            const sy = Math.sin(a) * rr * 0.7;
+            const s = 1.4 + Math.sin(ph * 2.3 + i) * 0.5;
+            ctx.globalAlpha = 0.5 + 0.35 * Math.sin(ph * 3 + i);
+            ctx.fillStyle = '#fffdf0';
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - s * 1.6);
+            ctx.lineTo(sx + s, sy);
+            ctx.lineTo(sx, sy + s * 1.6);
+            ctx.lineTo(sx - s, sy);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = 'source-over';
+        }
         ctx.restore();
+        if (this.drawAudit) this.drawAudit.gems++;
       } else if (g.type === 'meat') {
         ctx.save();
         ctx.translate(g.x, g.y + bob);
-        ctx.shadowColor = '#ff5a6a';
-        ctx.shadowBlur = 12;
+        if (this.q.pickupGlow) {
+          ctx.shadowColor = '#ff5a6a';
+          ctx.shadowBlur = 12;
+        }
         ctx.fillStyle = '#a8262f';
         ctx.beginPath();
         ctx.ellipse(0, 0, 11, 8, -0.4, 0, TAU);
@@ -3120,8 +3321,10 @@ export class Renderer {
       } else if (g.type === 'magnet') {
         ctx.save();
         ctx.translate(g.x, g.y + bob);
-        ctx.shadowColor = '#6fd8ff';
-        ctx.shadowBlur = 14;
+        if (this.q.pickupGlow) {
+          ctx.shadowColor = '#6fd8ff';
+          ctx.shadowBlur = 14;
+        }
         ctx.strokeStyle = '#8fe4ff';
         ctx.lineWidth = 5;
         ctx.lineCap = 'round';
@@ -3140,8 +3343,10 @@ export class Renderer {
       } else if (g.type === 'bomb') {
         ctx.save();
         ctx.translate(g.x, g.y + bob);
-        ctx.shadowColor = '#ffb347';
-        ctx.shadowBlur = 16;
+        if (this.q.pickupGlow) {
+          ctx.shadowColor = '#ffb347';
+          ctx.shadowBlur = 16;
+        }
         ctx.fillStyle = '#141414';
         ctx.beginPath();
         ctx.arc(0, 0, 10, 0, TAU);
@@ -3165,11 +3370,17 @@ export class Renderer {
         const pulse = 0.6 + Math.sin(this.t * 5) * 0.25;
         ctx.save();
         ctx.translate(g.x, g.y + bob * 0.5);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.55 * pulse;
-        ctx.drawImage(glowSprite('#ffd26b', 160), -52, -58, 104, 104);
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = 'source-over';
+        if (this.q.pickupGlow) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.55 * pulse;
+          ctx.drawImage(glowSprite('#ffd26b', 160), -52, -58, 104, 104);
+          if (this.q.extraHalo) {
+            ctx.globalAlpha = 0.18 * pulse;
+            ctx.drawImage(glowSprite('#ffd26b', 160), -78, -84, 156, 156);
+          }
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = 'source-over';
+        }
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
         ctx.beginPath();
         ctx.ellipse(0, 12, 20, 7, 0, 0, TAU);
@@ -3195,27 +3406,38 @@ export class Renderer {
   drawProjectiles(ctx, game, view) {
     // 진영 표시(검증용) — 플레이어 공격은 'ally' 한 겹으로 기록한다
     this.vis('projectileLayer', 'ally', 0, 0, null, { side: 'ally', count: game.projectiles.length });
+    const lod = game.projectiles.length > 48;
+    // QUALITY — 낮음은 투사체 장식(궤적 아트)을 절반만 그린다. 탄의 본체·판정은 100% 그대로.
+    const artStride = strideFor(this.q.projectileArt);
+    const audit = this.drawAudit;
+    let pIdx = 0;
     for (const pr of game.projectiles) {
       if (!this.inView(view, pr.x, pr.y, 60)) continue;
+      if (audit) audit.projectiles++;
+      pIdx++;
       if (pr.trail && pr.trail.length > 1) {
+        // QUALITY — 잔상 길이를 줄인다(낮음 0.55배). 점 사이를 건너뛰지 않고 '짧게' 잘라 냅다.
+        const tlen = pr.trail.length;
+        const useLen = this.q.trails >= 1 ? tlen : Math.max(2, Math.ceil(tlen * this.q.trails));
+        const start = tlen - useLen;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        for (let i = 0; i < pr.trail.length; i++) {
+        for (let i = start; i < tlen; i++) {
           const t = pr.trail[i];
-          const a = (i / pr.trail.length) * 0.55;
+          const a = ((i - start + 1) / useLen) * 0.55;
           ctx.fillStyle = hexA(pr.color || '#9ff', a);
           ctx.beginPath();
-          ctx.arc(t.x, t.y, pr.r * (i / pr.trail.length) * 0.9, 0, TAU);
+          ctx.arc(t.x, t.y, pr.r * ((i - start + 1) / useLen) * 0.9, 0, TAU);
           ctx.fill();
         }
         ctx.restore();
       }
       // PHASE E — 무기별 궤적·표식 레이어(투사체 뒤). 화면이 빽빽하면(lod) 겹 수를 줄인다.
-      this.drawWeaponArtOnProjectile(ctx, pr, this.t, game.projectiles.length > 48);
+      if (artStride && (!artStride || pIdx % artStride === 0)) this.drawWeaponArtOnProjectile(ctx, pr, this.t, lod, !this.q.projectileSigil);
       ctx.save();
       ctx.translate(pr.x, pr.y);
       // v2.8.6 — 초월 투사체는 크기·바깥 고리·룬으로 '한 겹 더' 보인다(일반과 같은 무기라도 바로 구분)
-      if (pr.evo) {
+      if (pr.evo && this.q.evoFlare) {
         ctx.save();
         ctx.scale(EVO_LAYER.sizeMul, EVO_LAYER.sizeMul);
         ctx.globalCompositeOperation = 'lighter';
@@ -3887,6 +4109,7 @@ export class Renderer {
   }
 
   drawShadow(ctx, x, y, w, h = 0.34) {
+    if (!this.q.shadows) return;
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.beginPath();
     ctx.ellipse(x, y, w, w * h, 0, 0, TAU);
@@ -4624,8 +4847,12 @@ export class Renderer {
   drawDust(ctx, game, view) {
     const list = game.particles;
     if (!list || !list.length) return;
+    const stride = strideFor(this.q.dust);
+    if (!stride) return;
     ctx.save();
-    for (const pt of list) {
+    for (let i = 0; i < list.length; i++) {
+      if (stride > 1 && i % stride) continue;
+      const pt = list[i];
       if (pt.type !== 'dust') continue;
       if (!this.inView(view, pt.x, pt.y, 50)) continue;
       const k = clamp(pt.t / pt.life, 0, 1);
@@ -4646,9 +4873,17 @@ export class Renderer {
   drawParticles(ctx, game, view) {
     const list = game.particles;
     if (!list || !list.length) return;
+    const audit = this.drawAudit;
+    if (audit) audit.particlesTotal += list.length;
+    const stride = strideFor(this.q.particles);
+    if (!stride) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const pt of list) {
+    let drawn = 0;
+    for (let i = 0; i < list.length; i++) {
+      // QUALITY — 그리는 개수만 줄인다(파티클 생성·감쇠는 game.js 가 이미 진행했다)
+      if (stride > 1 && i % stride) continue;
+      const pt = list[i];
       if (pt.type === 'dust') continue;
       if (!this.inView(view, pt.x, pt.y, 60)) continue;
       const k = clamp(pt.t / pt.life, 0, 1);
@@ -4656,18 +4891,26 @@ export class Renderer {
       if (a <= 0.01) continue;
       ctx.globalAlpha = a * (pt.a || 0.9);
       ctx.fillStyle = pt.color;
-      ctx.save();
-      ctx.translate(pt.x, pt.y);
-      ctx.rotate(pt.ang || 0);
       if (pt.type === 'shard') {
-        ctx.fillRect(-pt.len * 0.5, -pt.r * 0.5, pt.len, pt.r);
+        // 파편은 회전한 직사각형 — 변환은 이 경우에만 건다(원은 좌표로 바로 그린다)
+        const ang = pt.ang || 0;
+        if (ang) {
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(ang);
+          ctx.fillRect(-pt.len * 0.5, -pt.r * 0.5, pt.len, pt.r);
+          ctx.restore();
+        } else {
+          ctx.fillRect(pt.x - pt.len * 0.5, pt.y - pt.r * 0.5, pt.len, pt.r);
+        }
       } else {
         ctx.beginPath();
-        ctx.arc(0, 0, pt.r * (1 + k * 0.6), 0, TAU);
+        ctx.arc(pt.x, pt.y, pt.r * (1 + k * 0.6), 0, TAU);
         ctx.fill();
       }
-      ctx.restore();
+      drawn++;
     }
+    if (audit) audit.particlesDrawn += drawn;
     ctx.globalAlpha = 1;
     ctx.restore();
   }
@@ -4675,22 +4918,28 @@ export class Renderer {
   drawEffects(ctx, game, view) {
     const list = game.effects;
     if (!list || !list.length) return;
-    // ---------- v2.8.6 PHASE E: 연출 예산 ----------
-    // ① 한 프레임에 그리는 개체 수를 FX.effectBudget 으로 제한(낮은 우선순위부터 생략)
-    // ② 플레이어 중심을 덮는 큰 이펙트는 불투명도를 낮춰 시야를 가리지 않게 한다
-    const skip = new Set();
+    // ---------- v2.8.6 PHASE E: 연출 예산 / PHASE J: 품질별 예산 ----------
+    // ① 한 프레임에 그리는 개체 수를 품질 예산(낮음 44 · 보통 120 · 높음 120) 으로 제한(낮은 우선순위부터 생략)
+    // ② 플레이어 중심을 덮는 큰 이펙트는 불투명도를 낮춰 시야를 가리지 않는다
+    const BUDGET = this.q.effectBudget;
+    const lowCap = Math.round(BUDGET * this.q.effectLowFrac);
+    // 프레임마다 Set 을 새로 만들지 않는다(GC 압력) — 비우고 다시 쓴다
+    const skip = this._skipSet;
+    skip.clear();
+    const audit = this.drawAudit;
+    if (audit) audit.effectsTotal += list.length;
     let kept = 0;
     let expl = 0;
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i];
       const low = e.type === 'spark' || e.type === 'dust';
-      if (kept >= FX.effectBudget || (low && kept >= Math.round(FX.effectBudget * 0.7))) {
+      if (kept >= BUDGET || (low && kept >= lowCap)) {
         skip.add(e);
         continue;
       }
-      // 폭발은 반경이 커서 여러 개가 겹치면 화면을 덮는다 — 한 프레임에 3개까지만 그린다
+      // 폭발은 반경이 커서 여러 개가 겹치면 화면을 덮는다 — 품질별 상한(보통 3 · 낮음 2)
       if (e.type === 'explosion') {
-        if (expl >= 3) {
+        if (expl >= this.q.explosionCap) {
           skip.add(e);
           continue;
         }
@@ -4701,8 +4950,10 @@ export class Renderer {
     let maxCenter = 0;
     const px = game.player ? game.player.x : null;
     const py = game.player ? game.player.y : null;
+    let drawnCount = 0;
     for (const e of list) {
       if (skip.has(e)) continue;
+      drawnCount++;
       if (e.x !== undefined && !this.inView(view, e.x, e.y, (e.radius || 200) + 80)) continue;
       // 예약 효과(연속 강타) — delay 전에는 그리지 않는다
       if (e.delay && e.t < e.delay) continue;
@@ -5315,7 +5566,8 @@ export class Renderer {
       }
     }
     // 검증용 진단(가독성): 그린 개수·생략 개수·중심 최대 불투명도
-    this.lastFxAudit = { total: list.length, drawn: kept, skipped: skip.size, centerAlpha: +maxCenter.toFixed(3) };
+    this.lastFxAudit = { total: list.length, drawn: kept, skipped: skip.size, centerAlpha: +maxCenter.toFixed(3), budget: BUDGET, level: this._quality };
+    if (audit) audit.effectsDrawn += drawnCount;
   }
 
   // ---------- v2.8.6 PHASE E: 무기별 시전 표식 ----------
@@ -5563,11 +5815,17 @@ export class Renderer {
    * 궤적 레이어 1겹을 굽는다 — 원점은 용지의 (W-12, H/2), 진행 방향 +x.
    * 레이어 종류 15종: fan · ribbon · twin · spiral · flake · bolt · arc · shard · dust · smoke · ring · rain · crack · lance · comet
    */
-  trailSprite(L, color, lod) {
+  trailSprite(L, color, lod, sx = 1) {
     const W = 132;
     const H = 64;
-    const key = `tr|${L.k}|${L.len}|${L.w}|${L.a}|${L.n}|${L.spread}|${L.twist}|${L.seg}|${L.amp}|${L.gap}|${L.sweep}|${color}|${lod ? 1 : 0}`;
-    const spr = artSprite(key, W, H, (g) => {
+    // PHASE J — "크게 구워 두고 매번 줄여 찍기"를 버린다.
+    //  예전: 132×64 스프라이트를 투사체마다 19×64 로 축소 블릿(픽셀당 재샘플링).
+    //  지금: 그리는 크기 그대로 구워 1:1 블릿 — 투사체 400기에서 래스터 비용이 크게 줄어든다.
+    const w = Math.max(8, Math.round(W * sx));
+    const h = H;
+    const key = `tr|${L.k}|${L.len}|${L.w}|${L.a}|${L.n}|${L.spread}|${L.twist}|${L.seg}|${L.amp}|${L.gap}|${L.sweep}|${color}|${lod ? 1 : 0}|${sx.toFixed(3)}`;
+    const spr = artSprite(key, w, h, (g) => {
+      g.scale(sx, 1);
       g.translate(W - 12, H / 2);
       this.drawTrailOps(g, L, color, 0, lod);
     });
@@ -5755,7 +6013,7 @@ export class Renderer {
    * 투사체 1개에 무기 아트를 입힌다(투사체 뒤에 그려 실루엣을 가리지 않는다).
    * evo 면 궤적 2겹 이상 + 잔상(echo) + 큰 표식 → 일반과 한눈에 구분된다.
    */
-  drawWeaponArtOnProjectile(ctx, pr, tSec, lod) {
+  drawWeaponArtOnProjectile(ctx, pr, tSec, lod, noSigil) {
     const art = WEAPON_ART[pr.src];
     if (!art) return;
     const evo = !!pr.evo;
@@ -5766,16 +6024,9 @@ export class Renderer {
     ctx.translate(pr.x, pr.y);
     ctx.rotate(pr.angle || 0);
     ctx.globalCompositeOperation = 'lighter';
-    for (const L of layers) {
-      // 투사체 궤적은 짧게 — 여러 발이 겹칠 때 선이 그물처럼 엮이지 않도록 길이·가닥을 줄인다.
-      const Lp = { ...L, len: (L.len || 24) * 0.62, n: Math.min(3, L.n || 3), a: (L.a || 0.28) * 0.82 };
-      const spr = this.trailSprite(Lp, col, lod);
-      if (!spr) continue;
-      const sx = (Lp.len || 24) / 120;
-      const W = 132;
-      const H = 64;
-      ctx.drawImage(spr, -(W - 12) * sx, -H / 2, W * sx, H);
-    }
+    // QUALITY — 낮음은 투사체 아트를 일부만 그린다(화면에 탄이 수백 개일 때 가장 비싼 축)
+    const artSpr = this.artLayerSprite(pr, lod);
+    if (artSpr) ctx.drawImage(artSpr.spr, -(artSpr.w - 12 * artSpr.sx), -artSpr.h / 2, artSpr.w, artSpr.h);
     ctx.restore();
     const echo = evo && !lod ? art.evo.echo || 0 : 0;
     if (echo > 0) {
@@ -5798,11 +6049,64 @@ export class Renderer {
     ctx.translate(pr.x, pr.y);
     // 투사체 위 표식은 '도형 + 방사살'만 — 눈금·고리를 두르면 작은 탄이 '빛나는 구슬'로 보여
     // 적 탄과 헷갈린다(아트디렉션 §6: 밝은 부분은 촉·충돌점에만).
-    const ps = spec.sigil;
-    const simple = { shape: ps.shape, n: Math.min(5, ps.n || 0), r0: ps.r0, r1: ps.r1, spin: ps.spin, ticks: 0, ring: 0, glyphScale: 0.95 };
-    this.drawSigilSpec(ctx, simple, pr.r * (evo ? 1.5 : 1.25), tSec, col, evo ? 0.2 : 0.14);
+    if (!noSigil) {
+      const ps = spec.sigil;
+      const simple = { shape: ps.shape, n: Math.min(5, ps.n || 0), r0: ps.r0, r1: ps.r1, spin: ps.spin, ticks: 0, ring: 0, glyphScale: 0.95 };
+      this.drawSigilSpec(ctx, simple, pr.r * (evo ? 1.5 : 1.25), tSec, col, evo ? 0.2 : 0.14);
+    }
     ctx.restore();
     if (this.geomOut) this.vis('weaponArt', pr.src, pr.x, pr.y, pr.r, { trail: layers.length, echo, evo, sigil: spec.sigil.shape });
+    }
+
+  /**
+   * PHASE J — 한 무기의 모든 궤적 레이어를 **한 장의 스프라이트로** 구워 둔다.
+   *  · 레이어는 모두 'lighter'(가산) 합성이라 합쳐 구우면 결과가 수학적으로 같다(더하기는 순서·묶음 무관).
+   *  · 투사체 400기에서 blit 이 800회에서 400회로 준다 — 소프트웨어 래스터에서 가장 큰 축.
+   *  · 예전에는 투사체 × 레이어마다 `{...L}` 객체 + 13항 문자열 키를 만들었다(프레임당 수백 개 쓰레기). 이제 한 번만 만든다.
+   */
+  artLayerSprite(pr, lod) {
+    const evo = !!pr.evo;
+    const key = pr.src + '|' + (evo ? 1 : 0) + '|' + (lod ? 1 : 0) + '|' + (pr.color || '');
+    const hit = this.artLayerMap.get(key);
+    if (hit !== undefined) return hit;
+    const art = WEAPON_ART[pr.src];
+    if (!art) {
+      this.artLayerMap.set(key, null);
+      return null;
+    }
+    const spec = evo ? art.evo : art;
+    const layers = spec.trail || [];
+    const col = pr.color || '#ffe9b0';
+    const list = [];
+    let maxSx = 0;
+    for (const L of layers) {
+      const Lp = { ...L, len: (L.len || 24) * 0.62, n: Math.min(3, L.n || 3), a: (L.a || 0.28) * 0.82 };
+      const sx = (Lp.len || 24) / 120;
+      if (sx > maxSx) maxSx = sx;
+      list.push({ Lp, sx });
+    }
+    let out = null;
+    if (list.length && maxSx > 0) {
+      const W = 132;
+      const H = 64;
+      const w = Math.max(8, Math.round(W * maxSx));
+      const cs = w / (W * maxSx); // 캔버스 배율(반올림 보정)
+      const key2 = key + '|' + w + '|' + lod;
+      const spr = artSprite(key2, w, H, (g) => {
+        g.scale(cs, 1);
+        for (const it of list) {
+          g.save();
+          g.scale(it.sx, 1);
+          g.translate(W - 12, H / 2);
+          this.drawTrailOps(g, it.Lp, col, 0, lod);
+          g.restore();
+        }
+      });
+      if (spr) out = { spr, sx: maxSx, w, h: H };
+    }
+    if (this.artLayerMap.size > 240) this.artLayerMap.clear();
+    this.artLayerMap.set(key, out);
+    return out;
   }
 
   /** 시전 표식 위에 얹는 무기 표식 — 초월은 두 겹(표식 + 강화 호)으로 시전이 커진다 */
@@ -6433,6 +6737,11 @@ export class Renderer {
     // 하단 보스 체력바(HUD)가 떠 있으면 그 띠에는 피해 숫자를 그리지 않는다
     if (game.boss && !game.boss.dead) bands.push([this.h - 104, this.h]);
     const edge = 70;
+    // QUALITY — 한 프레임에 그리는 피해 숫자 상한(낮음 48 · 보통 120 · 높음 160).
+    //   숫자 객체는 그대로 있고 '그리는 개수'만 줄어든다(피해 계산·병합 무관).
+    const cap = this.q.textCap;
+    let drawnCount = 0;
+    if (this.drawAudit) this.drawAudit.textsTotal += list.length;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
@@ -6452,9 +6761,11 @@ export class Renderer {
           }
         }
         if (hidden) continue;
+        if (drawnCount >= cap) continue;
         const k = clamp(t.t / t.life, 0, 1);
         const a = k < 0.72 ? 1 : 1 - (k - 0.72) / 0.28;
         if (a <= 0.02) continue;
+        drawnCount++;
         ctx.globalAlpha = clamp(a, 0, 1);
         if (kind === 'normal') {
           const pop = 1 + Math.max(0, 0.16 - k * 1.0);
@@ -6474,15 +6785,21 @@ export class Renderer {
           ctx.lineWidth = 6.2 * Math.min(1.6, inv);
           ctx.strokeStyle = 'rgba(46,14,0,0.92)';
           ctx.strokeText(t.v, t.x, t.y);
-          const g = ctx.createLinearGradient(0, t.y - size * 0.8, 0, t.y + size * 0.2);
-          g.addColorStop(0, '#fffbd2');
-          g.addColorStop(0.42, '#ffd23f');
-          g.addColorStop(1, '#ff7a14');
-          ctx.fillStyle = g;
-          ctx.shadowColor = 'rgba(255,140,30,0.95)';
-          ctx.shadowBlur = 14 * Math.min(1.6, inv);
-          ctx.fillText(t.v, t.x, t.y);
-          ctx.shadowBlur = 0;
+          if (this.q.textGlow) {
+            const g = ctx.createLinearGradient(0, t.y - size * 0.8, 0, t.y + size * 0.2);
+            g.addColorStop(0, '#fffbd2');
+            g.addColorStop(0.42, '#ffd23f');
+            g.addColorStop(1, '#ff7a14');
+            ctx.fillStyle = g;
+            ctx.shadowColor = 'rgba(255,140,30,0.95)';
+            ctx.shadowBlur = 14 * Math.min(1.6, inv);
+            ctx.fillText(t.v, t.x, t.y);
+            ctx.shadowBlur = 0;
+          } else {
+            // 낮음 — 그라디언트·shadowBlur 없이 단색(가독성은 유지)
+            ctx.fillStyle = '#ffd23f';
+            ctx.fillText(t.v, t.x, t.y);
+          }
           ctx.globalAlpha = clamp(a, 0, 1) * 0.55;
           ctx.fillStyle = '#fffdf0';
           ctx.fillText(t.v, t.x, t.y - 1.6);
@@ -6495,9 +6812,11 @@ export class Renderer {
           const c = t.color || '#ffd08a';
           ctx.font = `900 ${size}px "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif`;
           // 스킬 색 두꺼운 광채 위에 흰 코어 — 금색 그라디언트 치명타와 확실히 갈린다
-          ctx.lineWidth = 10 * Math.min(1.6, inv);
-          ctx.strokeStyle = hexA(c, 0.62);
-          ctx.strokeText(t.v, t.x, t.y);
+          if (this.q.textGlow) {
+            ctx.lineWidth = 10 * Math.min(1.6, inv);
+            ctx.strokeStyle = hexA(c, 0.62);
+            ctx.strokeText(t.v, t.x, t.y);
+          }
           ctx.lineWidth = 2.6 * Math.min(1.6, inv);
           ctx.strokeStyle = 'rgba(22,6,0,0.9)';
           ctx.strokeText(t.v, t.x, t.y);
@@ -6516,17 +6835,22 @@ export class Renderer {
         ctx.lineWidth = 5 * Math.min(1.6, inv);
         ctx.strokeStyle = 'rgba(30,4,40,0.94)';
         ctx.strokeText(label, t.x, t.y);
-        const bg = ctx.createLinearGradient(0, t.y - size * 0.8, 0, t.y + size * 0.2);
-        bg.addColorStop(0, '#fff4ff');
-        bg.addColorStop(0.5, '#f0b8ff');
-        bg.addColorStop(1, '#b06bff');
-        ctx.fillStyle = bg;
-        ctx.shadowColor = 'rgba(190,110,255,0.95)';
-        ctx.shadowBlur = 12 * Math.min(1.6, inv);
+        const bg = this.q.textGlow ? ctx.createLinearGradient(0, t.y - size * 0.8, 0, t.y + size * 0.2) : null;
+        if (bg) {
+          bg.addColorStop(0, '#fff4ff');
+          bg.addColorStop(0.5, '#f0b8ff');
+          bg.addColorStop(1, '#b06bff');
+          ctx.fillStyle = bg;
+          ctx.shadowColor = 'rgba(190,110,255,0.95)';
+          ctx.shadowBlur = 12 * Math.min(1.6, inv);
+        } else {
+          ctx.fillStyle = '#f0b8ff';
+        }
         ctx.fillText(label, t.x, t.y);
         ctx.shadowBlur = 0;
       }
     }
+    if (this.drawAudit) this.drawAudit.textsDrawn += drawnCount;
     ctx.restore();
   }
 
