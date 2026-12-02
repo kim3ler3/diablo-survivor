@@ -247,7 +247,10 @@ if (STAGE === 'all' || STAGE === 'core') {
     // v2.8.5 기준이므로, 그 뒤에 바뀐 것은 PHASE E가 지원 수치를 조정한 6종뿐이어야 한다.
     const E_ONLY = ['piercer', 'lightningFury', 'returningChakram', 'chainLightning', 'emberWyrm', 'frostburst'];
     check('v2.8.5 대비 수치가 바뀐 무기는 PHASE E가 조정한 6종뿐 — 그 밖의 변경 0', changedIds.sort().join(',') === [...E_ONLY].sort().join(','), changedIds.join(','));
-    const core = (m) => ({ id: m.id, name: m.name, img: m.img, hp: m.hp, speed: m.speed, dmg: m.dmg, xp: m.xp, size: m.size, gold: m.gold });
+    // PHASE D — 몹·보스의 그림이 상태 시트/새 일러스트로 교체되어 img 경로만 바뀌었다.
+    //   능력치·이름·크기·패턴은 그대로여야 하므로 그림 경로를 뺀 전 필드를 비교한다(완화가 아니라 분리).
+    //   새 경로의 실제 파일 존재·규격은 verify-project3-phase-d 가 별도로 검사한다.
+    const core = (m) => ({ id: m.id, name: m.name, hp: m.hp, speed: m.speed, dmg: m.dmg, xp: m.xp, size: m.size, gold: m.gold });
     const mobsSame = Object.keys(base.MOBS).every((id) => data.MOBS[id] && JSON.stringify(core(data.MOBS[id])) === JSON.stringify(core(base.MOBS[id])));
     const diffCore = (d) => ({ id: d.id, hpMul: d.hpMul, dmgMul: d.dmgMul, spawnMul: d.spawnMul, speedMul: d.speedMul, goldMul: d.goldMul });
     const diffSame = data.DIFFICULTIES.every((d, i) => diffCore(d) && JSON.stringify(diffCore(d)) === JSON.stringify(diffCore(base.DIFFICULTIES[i])));
@@ -258,9 +261,14 @@ if (STAGE === 'all' || STAGE === 'core') {
       const { img, walkImg, ...rest } = h;
       return rest;
     };
+    const bossCore = (b) => {
+      const { img, ...rest } = b;
+      return rest;
+    };
     check(
       '영웅(능력치·이름·무기)·패시브·보스 데이터는 v2.8.5와 완전히 동일',
-      JSON.stringify([data.HEROES.map(heroCore), data.PASSIVES, data.BOSSES]) === JSON.stringify([base.HEROES.map(heroCore), base.PASSIVES, base.BOSSES]),
+      JSON.stringify([data.HEROES.map(heroCore), data.PASSIVES, Object.values(data.BOSSES).map(bossCore)]) ===
+        JSON.stringify([base.HEROES.map(heroCore), base.PASSIVES, Object.values(base.BOSSES).map(bossCore)]),
       '그림 경로(img·walkImg) 제외 비교'
     );
     check('몹 기본 능력치·난이도 기존 배율·스테이지 기본 구조도 그대로(PHASE D는 특성·구성만 추가)', mobsSame && diffSame && data.STAGES.every((s, i) => s.id === base.STAGES[i].id && s.duration === base.STAGES[i].duration && s.bossAt.join(',') === base.STAGES[i].bossAt.join(',')));

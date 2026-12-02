@@ -111,7 +111,9 @@ check('PHASE D/E로 수치가 바뀐 무기는 정확히 12종(D 10 + E 지원 2
 check('무기 30종 · 초월 18종 · 슬롯 무기3/패시브6 · HUD 9칸 유지', Object.keys(dataMod.WEAPONS).length === 30 && dataMod.ACTIVE_WEAPON_IDS.every((id) => dataMod.WEAPONS[id].evo) && dataMod.MAX_WEAPONS === 3 && dataMod.MAX_PASSIVES === 6 && dataMod.MAX_WEAPONS + dataMod.MAX_PASSIVES === 9);
 // PHASE D — 몹·스테이지·난이도는 구조가 의도적으로 바뀌었다. 기본값만 골라 v2.8.3과 비교한다.
 {
-  const core = (m) => ({ id: m.id, name: m.name, img: m.img, hp: m.hp, speed: m.speed, dmg: m.dmg, xp: m.xp, size: m.size, gold: m.gold });
+  // PHASE D — 몹 10종의 그림이 상태 시트로 교체되어 img 경로만 바뀌었다. 능력치·이름·크기·특성은 그대로다.
+  //   그림 경로를 뺀 전 필드를 비교한다(분리이지 완화가 아니다 — 새 경로는 verify-project3-phase-d 가 파일 존재까지 확인한다).
+  const core = (m) => ({ id: m.id, name: m.name, hp: m.hp, speed: m.speed, dmg: m.dmg, xp: m.xp, size: m.size, gold: m.gold });
   const mobsSame = Object.keys(prev.MOBS).every((id) => dataMod.MOBS[id] && JSON.stringify(core(dataMod.MOBS[id])) === JSON.stringify(core(prev.MOBS[id]))) && Object.keys(dataMod.MOBS).length === 10;
   const diffCore = (d) => ({ id: d.id, hpMul: d.hpMul, dmgMul: d.dmgMul, spawnMul: d.spawnMul, speedMul: d.speedMul, goldMul: d.goldMul });
   const diffSame = dataMod.DIFFICULTIES.every((d, i) => prev.DIFFICULTIES[i] && JSON.stringify(diffCore(d)) === JSON.stringify(diffCore(prev.DIFFICULTIES[i])));
@@ -119,9 +121,12 @@ check('무기 30종 · 초월 18종 · 슬롯 무기3/패시브6 · HUD 9칸 유
   // PHASE C — 직업 그래픽 리뉴얼로 영웅의 그림 경로(img·walkImg)만 새 자산으로 바뀌었다.
   //   수치·이름·무기·패시브·보스는 그대로여야 하므로 그림 경로를 뺀 전 필드를 비교한다(분리이지 완화가 아니다).
   const heroCore = (h) => { const { img, walkImg, ...rest } = h; return rest; };
+  // PHASE D — 보스 6종도 그림이 새 일러스트/시트로 바뀌었다(패턴·수치·이름·칭호는 불변). img 만 뺀다.
+  const bossCore = (b) => { const { img, ...rest } = b; return rest; };
   check(
     '보스 6 · 영웅(능력치) · 패시브 수치가 v2.8.3과 완전 일치',
-    JSON.stringify([dataMod.BOSSES, dataMod.HEROES.map(heroCore), dataMod.PASSIVES]) === JSON.stringify([prev.BOSSES, prev.HEROES.map(heroCore), prev.PASSIVES]),
+    JSON.stringify([Object.values(dataMod.BOSSES).map(bossCore), dataMod.HEROES.map(heroCore), dataMod.PASSIVES]) ===
+      JSON.stringify([Object.values(prev.BOSSES).map(bossCore), prev.HEROES.map(heroCore), prev.PASSIVES]),
     '그림 경로(img·walkImg) 제외 비교'
   );
   check('몹 10종 기본 능력치 · 난이도 기존 배율 · 스테이지 3종 기본 구조가 v2.8.3과 일치(PHASE D는 특성·구성만 추가)', mobsSame && diffSame && stageSame);

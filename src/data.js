@@ -851,16 +851,16 @@ export const MAX_PASSIVES = PASSIVE_IDS.length; // 6 (패시브 종류 수 = 슬
 //   brute   느리고 단단하며 넉백을 덜 받는다
 // 수치는 모두 '그 몹의 기본값에 대한 배율/초'이며 난이도·시간 배율은 기존 경로에서 그대로 곱해진다.
 export const MOBS = {
-  fallen: { id: 'fallen', name: '폴른', img: 'assets/mob-fallen.png', hp: 15, speed: 66, dmg: 6, xp: 1, size: 44, gold: 1, trait: 'pack', packMin: 2, packMax: 4 },
-  goatman: { id: 'goatman', name: '고트맨', img: 'assets/mob-goatman.png', hp: 23, speed: 74, dmg: 7, xp: 1, size: 48, gold: 1, trait: 'charger', charge: { cd: 4.6, range: 320, wind: 0.34, dur: 0.3, mul: 3.0 } },
-  skeleton: { id: 'skeleton', name: '해골', img: 'assets/mob-skeleton.png', hp: 19, speed: 58, dmg: 6, xp: 1, size: 46, gold: 1, trait: 'shooter', shot: { cd: 3.8, range: 340, keep: 205, speed: 280, mul: 0.3, count: 1, spread: 0, color: '#e6dfc6', boltR: 7 } },
-  zombie: { id: 'zombie', name: '좀비', img: 'assets/mob-zombie.png', hp: 40, speed: 44, dmg: 9, xp: 2, size: 52, gold: 2, trait: 'brute', knockResist: 0.5 },
-  flayer: { id: 'flayer', name: '플레이어', img: 'assets/mob-flayer.png', hp: 26, speed: 88, dmg: 8, xp: 1, size: 44, gold: 1, trait: 'charger', charge: { cd: 2.8, range: 250, wind: 0.22, dur: 0.22, mul: 3.4 } },
-  venomlord: { id: 'venomlord', name: '독군주', img: 'assets/mob-venomlord.png', hp: 52, speed: 50, dmg: 11, xp: 2, size: 56, gold: 2, trait: 'shooter', shot: { cd: 4.4, range: 380, keep: 235, speed: 230, mul: 0.22, count: 2, spread: 0.22, color: '#8de08a', boltR: 8, slow: 0.3, slowDur: 1.2 } },
-  deathlord: { id: 'deathlord', name: '죽음군주', img: 'assets/mob-deathlord.png', hp: 72, speed: 56, dmg: 13, xp: 3, size: 60, gold: 3, trait: 'shooter', shot: { cd: 4.8, range: 430, keep: 270, speed: 230, mul: 0.2, count: 2, spread: 0.34, color: '#b98cff', boltR: 9, slow: 0.22, slowDur: 1.0 } },
-  scarab: { id: 'scarab', name: '스카라브', img: 'assets/mob-scarab.png', hp: 22, speed: 96, dmg: 6, xp: 1, size: 38, gold: 1, trait: 'pack', packMin: 3, packMax: 5 },
-  cow: { id: 'cow', name: '카우', img: 'assets/mob-cow.png', hp: 44, speed: 62, dmg: 9, xp: 2, size: 52, gold: 2, trait: 'brute', knockResist: 0.35 },
-  cowChampion: { id: 'cowChampion', name: '카우 투사', img: 'assets/mob-cow-champion.png', hp: 108, speed: 54, dmg: 15, xp: 4, size: 66, gold: 4, trait: 'charger', charge: { cd: 5.2, range: 380, wind: 0.46, dur: 0.34, mul: 2.7 } },
+  fallen: { id: 'fallen', name: '폴른', img: 'assets/mob/fallen-walk.webp', hp: 15, speed: 66, dmg: 6, xp: 1, size: 44, gold: 1, trait: 'pack', packMin: 2, packMax: 4 },
+  goatman: { id: 'goatman', name: '고트맨', img: 'assets/mob/goatman-walk.webp', hp: 23, speed: 74, dmg: 7, xp: 1, size: 48, gold: 1, trait: 'charger', charge: { cd: 4.6, range: 320, wind: 0.34, dur: 0.3, mul: 3.0 } },
+  skeleton: { id: 'skeleton', name: '해골', img: 'assets/mob/skeleton-walk.webp', hp: 19, speed: 58, dmg: 6, xp: 1, size: 46, gold: 1, trait: 'shooter', shot: { cd: 3.8, range: 340, keep: 205, speed: 280, mul: 0.3, count: 1, spread: 0, color: '#e6dfc6', boltR: 7 } },
+  zombie: { id: 'zombie', name: '좀비', img: 'assets/mob/zombie-walk.webp', hp: 40, speed: 44, dmg: 9, xp: 2, size: 52, gold: 2, trait: 'brute', knockResist: 0.5 },
+  flayer: { id: 'flayer', name: '플레이어', img: 'assets/mob/flayer-walk.webp', hp: 26, speed: 88, dmg: 8, xp: 1, size: 44, gold: 1, trait: 'charger', charge: { cd: 2.8, range: 250, wind: 0.22, dur: 0.22, mul: 3.4 } },
+  venomlord: { id: 'venomlord', name: '독군주', img: 'assets/mob/venomlord-walk.webp', hp: 52, speed: 50, dmg: 11, xp: 2, size: 56, gold: 2, trait: 'shooter', shot: { cd: 4.4, range: 380, keep: 235, speed: 230, mul: 0.22, count: 2, spread: 0.22, color: '#8de08a', boltR: 8, slow: 0.3, slowDur: 1.2 } },
+  deathlord: { id: 'deathlord', name: '죽음군주', img: 'assets/mob/deathlord-walk.webp', hp: 72, speed: 56, dmg: 13, xp: 3, size: 60, gold: 3, trait: 'shooter', shot: { cd: 4.8, range: 430, keep: 270, speed: 230, mul: 0.2, count: 2, spread: 0.34, color: '#b98cff', boltR: 9, slow: 0.22, slowDur: 1.0 } },
+  scarab: { id: 'scarab', name: '스카라브', img: 'assets/mob/scarab-walk.webp', hp: 22, speed: 96, dmg: 6, xp: 1, size: 38, gold: 1, trait: 'pack', packMin: 3, packMax: 5 },
+  cow: { id: 'cow', name: '카우', img: 'assets/mob/cow-walk.webp', hp: 44, speed: 62, dmg: 9, xp: 2, size: 52, gold: 2, trait: 'brute', knockResist: 0.35 },
+  cowChampion: { id: 'cowChampion', name: '카우 투사', img: 'assets/mob/cowChampion-walk.webp', hp: 108, speed: 54, dmg: 15, xp: 4, size: 66, gold: 4, trait: 'charger', charge: { cd: 5.2, range: 380, wind: 0.46, dur: 0.34, mul: 2.7 } },
 };
 
 /** 몹 정의에서 특성 설정을 안전하게 꺼낸다(특성이 없으면 null) */
@@ -874,7 +874,7 @@ export const mobTrait = (def) => (def && def.trait ? def.trait : null);
 //   gap = 다음 공격까지 추격 시간
 export const BOSSES = {
   andariel: {
-    id: 'andariel', name: '안다리엘', title: '고통의 여왕', img: 'assets/boss-andariel.png',
+    id: 'andariel', name: '안다리엘', title: '고통의 여왕', img: 'assets/boss/andariel.webp',
     hp: 2200, speed: 62, dmg: 20, size: 148, xp: 40, gold: 60,
     style: '역병의 장판',
     pattern: {
@@ -886,7 +886,7 @@ export const BOSSES = {
     },
   },
   duriel: {
-    id: 'duriel', name: '듀리엘', title: '고통의 군주', img: 'assets/boss-duriel.png',
+    id: 'duriel', name: '듀리엘', title: '고통의 군주', img: 'assets/boss/duriel.webp',
     hp: 2800, speed: 56, dmg: 24, size: 156, xp: 50, gold: 80,
     style: '고통의 돌진',
     pattern: {
@@ -898,7 +898,7 @@ export const BOSSES = {
     },
   },
   diablo: {
-    id: 'diablo', name: '디아블로', title: '공포의 군주', img: 'assets/boss-diablo.png',
+    id: 'diablo', name: '디아블로', title: '공포의 군주', img: 'assets/boss/diablo.webp',
     hp: 4200, speed: 58, dmg: 28, size: 172, xp: 90, gold: 150,
     style: '공포의 탄막',
     pattern: {
@@ -910,7 +910,7 @@ export const BOSSES = {
     },
   },
   cowKing: {
-    id: 'cowKing', name: '카우 킹', title: '목초지의 폭군', img: 'assets/boss-cow-king.png',
+    id: 'cowKing', name: '카우 킹', title: '목초지의 폭군', img: 'assets/boss/cowKing.webp',
     hp: 3800, speed: 60, dmg: 26, size: 164, xp: 80, gold: 130,
     style: '대지 강타',
     pattern: {
@@ -922,7 +922,7 @@ export const BOSSES = {
     },
   },
   mephisto: {
-    id: 'mephisto', name: '메피스토', title: '증오의 군주', img: 'assets/boss-mephisto.png',
+    id: 'mephisto', name: '메피스토', title: '증오의 군주', img: 'assets/boss/mephisto.webp',
     hp: 2600, speed: 60, dmg: 22, size: 152, xp: 55, gold: 90,
     style: '증오의 저격',
     pattern: {
@@ -934,7 +934,7 @@ export const BOSSES = {
     },
   },
   baal: {
-    id: 'baal', name: '바알', title: '파괴의 군주', img: 'assets/boss-baal.png',
+    id: 'baal', name: '바알', title: '파괴의 군주', img: 'assets/boss/baal.webp',
     hp: 3000, speed: 54, dmg: 25, size: 160, xp: 60, gold: 100,
     style: '파괴의 군세',
     pattern: {
@@ -963,7 +963,7 @@ export const STAGES = [
     desc: '뒤틀린 고목과 안개가 깔린 숲. 폴른 무리가 떼로 몰려오고, 해골 궁수가 뒤에서 쏜다.',
     duration: 180,
     floor: 'forest',
-    art: 'assets/boss-andariel.png',
+    art: 'assets/boss/andariel.webp',
     tint: '#1b2a1c',
     fog: 'rgba(22,38,24,0.55)',
     mobs: ['fallen', 'goatman', 'skeleton', 'zombie'],
@@ -999,7 +999,7 @@ export const STAGES = [
     desc: '용암이 흐르는 성채. 플레이어가 파고들고 독군주·죽음군주가 탄을 뿌린다 — 사방에서 날아오는 것을 피해야 한다.',
     duration: 180,
     floor: 'hell',
-    art: 'assets/boss-mephisto.png',
+    art: 'assets/boss/mephisto.webp',
     tint: '#2b1712',
     fog: 'rgba(46,16,10,0.55)',
     mobs: ['flayer', 'venomlord', 'deathlord', 'skeleton'],
@@ -1032,7 +1032,7 @@ export const STAGES = [
     desc: '초록 목초지에 피가 뿌려진 카우의 땅. 묵직한 카우 떼와 스카라브 소용돌이가 앞을 막는다.',
     duration: 180,
     floor: 'cow',
-    art: 'assets/boss-cow-king.png',
+    art: 'assets/boss/cowKing.webp',
     tint: '#26301a',
     fog: 'rgba(30,44,20,0.5)',
     mobs: ['cow', 'cowChampion', 'goatman', 'scarab'],

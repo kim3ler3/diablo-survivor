@@ -117,6 +117,8 @@ export class Game {
     this.telegraphs = [];
     this.hazards = [];
     this.corpses = [];
+    // PHASE D(그래픽) — 사망 시트 연출 목록(시각 전용, 최대 24개)
+    this.deathFx = [];
     this.zoom = this.zoomTarget;
     this.texts = [];
     if (this.textIndex) this.textIndex.clear();
@@ -366,6 +368,14 @@ export class Game {
       const e = this.effects[i];
       e.t += dt * 0.35;
       if (e.t >= e.life) this.effects.splice(i, 1);
+    }
+    // 사망 연출은 결과 화면 뒤에서도 끝까지 재생된다(마지막 프레임에서 알파 소거)
+    if (this.deathFx && this.deathFx.length) {
+      for (let i = this.deathFx.length - 1; i >= 0; i--) {
+        const d = this.deathFx[i];
+        d.t += dt;
+        if (d.t >= d.dur) this.deathFx.splice(i, 1);
+      }
     }
   }
 
@@ -840,6 +850,12 @@ export class Game {
       bob: Math.random() * TAU,
       spawnT: 0.35,
       dead: false,
+      // PHASE D(그래픽) — 상태 시트용 시각 타이머. 판정·이동·피해 계산에는 쓰이지 않는다.
+      animT: (this.time * 0.37 + def.size * 0.11) % 2.4,
+      hurtT: 0,
+      hurtDur: 0.26,
+      atkAnimT: 0,
+      atkAnimDur: 0.34,
       // PHASE D — 몹 특성 상태(특성이 없으면 모두 0/null 로 남아 기존 동작과 같다)
       dash: null,
       dashT: 0,
@@ -954,6 +970,11 @@ export class Game {
       bob: Math.random() * TAU,
       spawnT: 1.2,
       dead: false,
+      animT: (this.time * 0.29 + def.size * 0.07) % 2.4,
+      hurtT: 0,
+      hurtDur: 0.3,
+      atkAnimT: 0,
+      atkAnimDur: 0.4,
       bossIndex: idx,
       isFinal: opts.isFinal !== undefined ? opts.isFinal : this.finalPhase || idx >= (this.stage?.bossAt?.length || 3) - 1,
       // v2.5 패턴 상태 머신
@@ -1009,6 +1030,10 @@ export class Game {
       e.spawnT = Math.max(0, e.spawnT - dt);
       e.flash = Math.max(0, e.flash - dt);
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      // PHASE D(그래픽) — 상태 시트 타이머(시각 전용)
+      e.animT = (e.animT || 0) + dt;
+      if (e.hurtT > 0) e.hurtT = Math.max(0, e.hurtT - dt);
+      if (e.atkAnimT > 0) e.atkAnimT = Math.max(0, e.atkAnimT - dt);
       // v2.8.6 — 빙결 표시(빙결/기절을 화면에서 구분하기 위한 시각 전용 타이머)
       if (e.freezeT > 0) e.freezeT = Math.max(0, e.freezeT - dt);
       // 독 도트
@@ -1078,6 +1103,8 @@ export class Game {
         if (e.chargeCd <= 0 && d < (cfg.range || 320) && d > 60) {
           e.chargeWind = cfg.wind || 0.32;
           e.chargeCd = (cfg.cd || 4.5) * rand(0.85, 1.25);
+          e.atkAnimT = e.chargeWind;
+          e.atkAnimDur = e.chargeWind;
         }
       }
       if (trait === 'shooter') {
@@ -1100,6 +1127,8 @@ export class Game {
       e.atkT -= dt;
       if (d < e.r + p.r + 2 && e.atkT <= 0) {
         e.atkT = 0.85;
+        e.atkAnimT = 0.32;
+        e.atkAnimDur = 0.32;
         this.hurtPlayer(e.dmg, e);
       }
       let gx = (e.x / cell) | 0;
@@ -1213,17 +1242,37 @@ export class Game {
     const rgb = hexRgb(atk.color || '#ff8a5c');
     switch (atk.kind) {
       case 'charge':
-        b.tell = { kind: 'line', angle: ang, len: atk.len || 600, width: atk.width || 86, color: atk.color || '#ff8a5c', rgb, warn: atk.warn || 0.9 };
+        // PHASE D — 예고는 '실제로 부딪히는 넓이·거리'와 정확히 같다.
+        //   부딪히는 폭 = 2×(보스 판정 반경 + 플레이어 반경 + 10) · 이동 거리 = 속도 × 발동 시간
+        b.tell = {
+          kind: 'line',
+          angle: ang,
+          len: Math.round((atk.speed || 700) * (atk.active || 0.5)),
+          width: Math.round((b.r + p.r + 10) * 2),
+          color: atk.color || '#ff8a5c',
+          rgb,
+          warn: atk.warn || 0.9,
+        };
         Audio.play('warn');
         break;
       case 'volley':
-        b.tell = { kind: 'fan', angle: ang, arc: atk.spread || 0.6, len: 640, color: atk.color || '#a8b6ff', rgb, warn: atk.warn || 0.85 };
+        // 탄막은 '면'이 아니라 '조준선'이다 — 채운 부채꼴 대신 조준 콘(테두리만)으로 그린다.
+        b.tell = { kind: 'fan', angle: ang, arc: atk.spread || 0.6, len: Math.round((atk.bulletSpeed || 330) * 0.9), color: atk.color || '#a8b6ff', rgb, warn: atk.warn || 0.85 };
         break;
       case 'barrage':
-        b.tell = { kind: 'ring', radius: b.size * 1.5 + 90, color: atk.color || '#ff7a3a', rgb, warn: atk.warn || 0.9 };
+        // 사방 탄막은 시작점(보스 몸)에서 터진다 — 예고는 '총구 반경'만 표시하고 바깥 안전지대를 약속하지 않는다.
+        b.tell = { kind: 'muzzle', radius: Math.round(b.r + (atk.bulletR || 10) + 8), color: atk.color || '#ff7a3a', rgb, warn: atk.warn || 0.9 };
         break;
       case 'nova':
-        b.tell = { kind: 'ring', radius: (atk.maxR || 320) * 0.82, color: atk.color || '#ff8a45', rgb, warn: atk.warn || 0.8 };
+        // 확산 파동의 실제 피해 = 반경 r0~maxR 를 지나가는 띠(band). 예고도 같은 안팎 반경으로 그린다.
+        b.tell = {
+          kind: 'ring',
+          radius: Math.round((atk.maxR || 320) + (atk.band || 52) / 2),
+          inner: Math.max(0, Math.round(b.r * 0.85 - (atk.band || 52) / 2)),
+          color: atk.color || '#ff8a45',
+          rgb,
+          warn: atk.warn || 0.8,
+        };
         break;
       case 'summon':
         b.tell = { kind: 'summon', radius: atk.radius || 110, color: atk.color || '#b06bff', rgb, warn: atk.warn || 0.95 };
@@ -1426,6 +1475,8 @@ export class Game {
       });
     }
     this.effects.push({ type: 'spark', x: e.x, y: e.y - e.size * 0.25, t: 0, life: 0.18, color: cfg.color || '#e6dfc6', n: 3, tx: e.x, ty: e.y });
+    e.atkAnimT = 0.36;
+    e.atkAnimDur = 0.36;
     return n;
   }
   fireEnemyBullet(spec) {
@@ -1770,6 +1821,9 @@ export class Game {
     e.hp -= final;
     e.flash = 0.12;
     e.hitFlash = 0.08;
+    // PHASE D(그래픽) — 피격 자세(2프레임)를 0.26초 보여 준다. 연속 피격에도 자세가 끊기지 않게 갱신만 한다.
+    e.hurtT = Math.max(e.hurtT || 0, 0.26);
+    e.hurtDur = 0.26;
     // 피격 방향 — 투사체가 준 방향이 있으면 그대로, 아니면 공격자(플레이어) 반대 방향
     const dir = opts.dir !== undefined ? opts.dir : Math.atan2(e.y - this.player.y, e.x - this.player.x);
     e.hitDir = dir;
@@ -1877,9 +1931,32 @@ export class Game {
     return true;
   }
 
+  /** 사망 연출 레코드 — 개체 판정과 무관한 그리기 전용 목록 */
+  spawnDeathFx(e) {
+    if (!e || !e.def) return;
+    const boss = !!e.boss;
+    const fx = {
+      id: e.def.id,
+      boss,
+      x: e.x,
+      y: e.y,
+      size: e.size,
+      dir: Math.cos(e.angle || 0) < 0 ? -1 : 1,
+      t: 0,
+      // 몹 0.6초 · 정예 0.8초 · 보스 1.5초 (사망 시트 4프레임 = fps 6.7 / 5 / 2.7)
+      fps: boss ? 2.7 : e.elite ? 5 : 6.7,
+      dur: boss ? 1.5 : e.elite ? 0.8 : 0.6,
+    };
+    this.deathFx.push(fx);
+    if (this.deathFx.length > 24) this.deathFx.shift();
+  }
+
   killEnemy(e) {
     if (e.dead) return;
     e.dead = true;
+    // PHASE D(그래픽) — 사망 시트(4프레임)를 그 자리에서 재생한다. 개체는 기존처럼 즉시 배열에서 빠지므로
+    // (경험치·충돌·판정에 영향 없음) 화면에는 시체 연출만 남는다.
+    this.spawnDeathFx(e);
     if (e.lastHitSrc && this.dmgBy[e.lastHitSrc]) this.dmgBy[e.lastHitSrc].kills++;
     this.kills++;
     this.stats.killed++;

@@ -2,7 +2,7 @@
 import { HEROES, WEAPONS, MOBS, BOSSES, WORLD } from './data.js';
 import { weaponStats, orbitLayout } from './weapons.js';
 import { FX, WEAPON_FX, ALLY_STYLE, ENEMY_STYLE, STATUS_FX, EVO_LAYER } from './fx.js';
-import { SPRITE_BODY, SPRITE_DRAW_H, SHEET_FPS, heroSheets, frameRect, ATTACK_HOLD, HIT_HOLD } from './sprites.js';
+import { SPRITE_BODY, SPRITE_DRAW_H, SHEET_FPS, heroSheets, frameRect, ATTACK_HOLD, HIT_HOLD, mobSheets, bossSheets, enemyFrameAt, ENEMY_SHEET_FPS } from './sprites.js';
 
 const TAU = Math.PI * 2;
 // import.meta.env 는 Vite 빌드에서만 채워진다 — Node 검증 스크립트에서도 모듈을 읽을 수 있게 가드한다
@@ -129,10 +129,21 @@ export class Renderer {
         walkList.push(src);
       }
     }
+    // PHASE D — 몹 10종은 걷기 시트로 바로 그린다(첫 화면부터 필요). 공격·피격·사망 시트 30장과
+    //           보스 4상태 시트 24장은 유휴 시간에 이어 받는다(첫 보스는 60초에 나온다).
+    //           보스 단일 일러스트(도감·스테이지 선택)만 첫 로드에 포함한다.
+    for (const m of Object.values(MOBS)) {
+      const bag = mobSheets(m.id);
+      if (bag) primary.push(bag.walk.src);
+      if (bag) extra.push(bag.attack.src, bag.hit.src, bag.death.src);
+    }
+    for (const b of Object.values(BOSSES)) {
+      const bag = bossSheets(b.id);
+      if (bag) extra.push(bag.idle.src, bag.attack.src, bag.hit.src, bag.death.src);
+    }
     const list = [
       ...HEROES.map((h) => h.img),
       ...primary,
-      ...Object.values(MOBS).map((m) => m.img),
       ...Object.values(BOSSES).map((m) => m.img),
     ];
     let done = 0;
@@ -202,7 +213,7 @@ export class Renderer {
     const key = 'sheet|' + sheet.src + '|' + f + '|' + q + '|' + this.dpr;
     let sp = this.spriteCache.get(key);
     if (sp !== undefined) return sp;
-    const s = q / SPRITE_BODY; // 시트 단위 → 화면 단위(몸높이 224 기준)
+    const s = q / (sheet.body || SPRITE_BODY); // 시트 단위 → 화면 단위(시트마다 몸높이 기준이 다르다)
     const wCss = sheet.cw * s;
     const hCss = sheet.ch * s;
     const c = document.createElement('canvas');
@@ -1822,56 +1833,104 @@ export class Renderer {
       ctx.fill();
       this.vis('bossTell', 'boss', b.x, b.y, len);
     } else if (tell.kind === 'fan') {
+      // 조준 콘 — '면'을 채우지 않는다. 탄은 이 각도 안으로 날아가고, 피해는 탄이 지나간 자리에서만 생긴다.
       const arc = tell.arc || 0.6;
-      const len = (tell.len || 640) * (0.4 + 0.6 * k);
+      const len = (tell.len || 640) * (0.45 + 0.55 * k);
       const a0 = tell.angle - arc / 2;
       const a1 = tell.angle + arc / 2;
-      ctx.fillStyle = `rgba(${rgb},0.14)`;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, len, a0, a1);
-      ctx.closePath();
-      ctx.fill();
       ctx.strokeStyle = `rgba(${rgb},${pulse})`;
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([10, 8]);
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([12, 9]);
       ctx.beginPath();
-      ctx.moveTo(0, 0);
       ctx.arc(0, 0, len, a0, a1);
-      ctx.closePath();
       ctx.stroke();
       ctx.setLineDash([]);
-      // 부채살 — 방사 방향 보조선
       for (let i = 0; i <= 4; i++) {
         const a = a0 + (arc * i) / 4;
-        ctx.strokeStyle = `rgba(${rgb},${0.35 + 0.2 * k})`;
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = `rgba(${rgb},${0.3 + 0.22 * k})`;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash(i === 2 ? [] : [6, 10]);
         ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * b.r * 0.4, Math.sin(a) * b.r * 0.4);
+        ctx.moveTo(Math.cos(a) * b.r * 0.5, Math.sin(a) * b.r * 0.5);
         ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
         ctx.stroke();
       }
-      this.vis('bossTell', 'boss', b.x, b.y, len, { arc });
-    } else if (tell.kind === 'ring') {
-      const r = tell.radius || 300;
-      this.drawHazardHatch(ctx, 0, 0, r, this.t);
-      ctx.fillStyle = `rgba(${rgb},${0.1 + 0.16 * k})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * k, 0, TAU);
-      ctx.fill();
-      ctx.strokeStyle = `rgba(${rgb},${pulse})`;
-      ctx.lineWidth = 4;
-      ctx.setLineDash([14, 10]);
-      ctx.beginPath();
-      ctx.arc(0, 0, r, this.t * 1.2, this.t * 1.2 + TAU);
-      ctx.stroke();
       ctx.setLineDash([]);
-      ctx.strokeStyle = `rgba(255,240,220,${0.35 + 0.35 * k})`;
+      // 중앙 조준선 끝의 표적 고리(발사 방향이 고정되었다는 신호)
+      const tx = Math.cos(tell.angle) * len;
+      const ty = Math.sin(tell.angle) * len;
+      ctx.strokeStyle = `rgba(255,235,235,${0.4 + 0.35 * k})`;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, r * (0.96 - 0.06 * k), 0, TAU);
+      ctx.arc(tx, ty, 9 + 3 * k, 0, TAU);
+      ctx.moveTo(tx - 14, ty);
+      ctx.lineTo(tx - 5, ty);
+      ctx.moveTo(tx + 5, ty);
+      ctx.lineTo(tx + 14, ty);
+      ctx.moveTo(tx, ty - 14);
+      ctx.lineTo(tx, ty - 5);
+      ctx.moveTo(tx, ty + 5);
+      ctx.lineTo(tx, ty + 14);
       ctx.stroke();
-      this.vis('bossTell', 'boss', b.x, b.y, r);
+      this.vis('bossTell', 'boss', b.x, b.y, len, { arc, kind: 'fan' });
+    } else if (tell.kind === 'muzzle') {
+      // 사방 탄막 — 시작점(보스 몸)의 총구만 표시한다. 바깥을 '안전지대'로 약속하지 않는다.
+      const r = tell.radius || 60;
+      ctx.fillStyle = `rgba(${rgb},${0.08 + 0.12 * k})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${rgb},${pulse})`;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([8, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (0.7 + 0.3 * k), 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // 8방향 총구 눈금 — 탄이 사방으로 나간다는 것만 알린다
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + this.t * 0.5;
+        ctx.strokeStyle = `rgba(255,240,220,${0.3 + 0.4 * k})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        ctx.lineTo(Math.cos(a) * (r + 10 + 6 * k), Math.sin(a) * (r + 10 + 6 * k));
+        ctx.stroke();
+      }
+      this.vis('bossTell', 'boss', b.x, b.y, r, { kind: 'muzzle' });
+    } else if (tell.kind === 'ring') {
+      // 확산 파동 — 위험은 '띠'다. 안쪽 반경(inner)부터 바깥 반경까지를 함께 그린다(채운 원 = 전체 피해 아님)
+      const r = tell.radius || 300;
+      const ri = Math.max(0, tell.inner || 0);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      if (ri > 0) ctx.arc(0, 0, ri, 0, TAU, true);
+      ctx.clip('evenodd');
+      this.drawHazardHatch(ctx, 0, 0, r, this.t);
+      ctx.restore();
+      // 바깥 테두리(적 위협 단일색) — 남은 시간만큼 밝아진다
+      ctx.strokeStyle = hexA(ENEMY_STYLE.rim, pulse);
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.stroke();
+      // 남은 시간 게이지 — 테두리 위를 도는 호
+      ctx.strokeStyle = 'rgba(255,235,235,0.85)';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k));
+      ctx.stroke();
+      if (ri > 0) {
+        ctx.strokeStyle = 'rgba(255,240,220,0.45)';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([7, 9]);
+        ctx.beginPath();
+        ctx.arc(0, 0, ri, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      this.vis('bossTell', 'boss', b.x, b.y, r, { inner: ri, kind: 'ring' });
     } else if (tell.kind === 'summon') {
       const r = tell.radius || 110;
       ctx.fillStyle = `rgba(${rgb},${0.1 + 0.18 * k})`;
@@ -2749,15 +2808,40 @@ export class Renderer {
     for (const b of game.barriers) {
       if (this.inView(view, b.x, b.y, b.r + 60)) push(b.y, 'rock', null, b);
     }
+    // 사망 연출 — 죽은 개체는 배열에서 즉시 빠지지만, 사망 시트는 y 순서에 맞춰 자리에 남는다
+    if (game.deathFx) {
+      for (const d of game.deathFx) {
+        if (this.inView(view, d.x, d.y, d.size)) push(d.y, 'corpse', d, null);
+      }
+    }
     list.sort((a, b) => a.y - b.y);
     for (const it of list) {
       if (it.kind === 'enemy') this.drawEnemy(ctx, it.e, game);
+      else if (it.kind === 'corpse') this.drawDeathFx(ctx, it.e);
       else if (it.kind === 'rock') {
         if (!it.b._spr) it.b._spr = this.makeRockSprite(it.b, game.stage);
         const spr = it.b._spr;
         ctx.drawImage(spr.c, it.b.x - spr.w / 2, it.b.y - spr.h * 0.62, spr.w, spr.h);
       } else this.drawPlayer(ctx, game);
     }
+  }
+
+  /** 사망 시트 재생 — 몹은 0.6초, 보스는 1.5초에 걸쳐 4프레임을 다 보여 주고 마지막 프레임에서 사라진다 */
+  drawDeathFx(ctx, d) {
+    const bag = d.boss ? bossSheets(d.id) : mobSheets(d.id);
+    const sheet = bag && bag.death;
+    if (!sheet) return;
+    const frame = Math.min(sheet.n - 1, Math.floor(d.t * (d.fps || 9)));
+    const h = d.size * (d.boss ? 1.0 : 1.05);
+    const sp = this.getSheetSprite(sheet, frame, h);
+    if (!sp) return;
+    const k = clamp(d.t / d.dur, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = k > 0.7 ? clamp((1 - k) / 0.3, 0, 1) : 1;
+    ctx.translate(d.x, d.y + d.size * 0.26);
+    ctx.scale(d.dir || 1, 1);
+    ctx.drawImage(sp.c, -sp.ax, -sp.foot, sp.w, sp.h);
+    ctx.restore();
   }
 
   drawShadow(ctx, x, y, w, h = 0.34) {
@@ -2824,26 +2908,257 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** 몹·보스의 표시 상태 — 우선순위: 사망 > 피격 > 공격 > 걷기(보스는 대기) */
+  enemyState(e) {
+    if (e.dead) return 'death';
+    if ((e.hurtT || 0) > 0.02) return 'hit';
+    if (e.boss) {
+      if (e.ai === 'telegraph' || e.ai === 'active') return 'attack';
+      return 'idle';
+    }
+    if ((e.atkAnimT || 0) > 0.02) return 'attack';
+    return 'walk';
+  }
+
+  /** 상태 시트에서 그릴 프레임 — 공격·피격은 타이머 진행도에 맞춰 순서대로, 걷기는 위상 순환 */
+  enemyFrame(e, bag, state) {
+    if (!bag) return 0;
+    const sheet = bag[state] || bag.walk || bag.idle;
+    if (!sheet) return 0;
+    if (state === 'attack') {
+      // 보스는 전조(준비) 2프레임 → 발동 2프레임으로 나눠 쓴다
+      if (e.boss) {
+        const cur = e.cur || {};
+        if (e.ai === 'telegraph') {
+          const k = 1 - clamp(e.aiT / (cur.warn || 1), 0, 1);
+          return k < 0.55 ? 0 : 1;
+        }
+        const k = 1 - clamp(e.aiT / (cur.active || 0.2), 0, 1);
+        return 2 + (k < 0.5 ? 0 : 1);
+      }
+      const dur = e.atkAnimDur || 0.34;
+      const k = 1 - clamp((e.atkAnimT || 0) / dur, 0, 1);
+      return Math.min(sheet.n - 1, Math.floor(k * sheet.n));
+    }
+    if (state === 'hit') {
+      const dur = e.hurtDur || 0.26;
+      const k = 1 - clamp((e.hurtT || 0) / dur, 0, 1);
+      return Math.min(sheet.n - 1, Math.floor(k * sheet.n));
+    }
+    return enemyFrameAt(sheet, state, e.animT || 0);
+  }
+
+  /**
+   * 몹 역할별 '지면 예고' — 공격이 오기 전에 무엇이 올지 바닥에서 먼저 읽히게 한다.
+   *   charger  돌진 직선(실제 돌진 판정 폭과 같은 폭)
+   *   shooter  조준선(탄이 날아갈 방향) + 사격 직전 손의 불씨
+   * 색은 적 위협 단일색(ENEMY_STYLE.rim)만 쓴다 — 아군 공격(점선·청록)과 섞이지 않는다.
+   */
+  drawEnemyTell(ctx, e, game) {
+    const size = e.size;
+    const trait = e.def && e.def.trait;
+    if (!trait || e.boss || e.dead) return;
+    const p = game.player;
+    if (!p) return;
+    if (trait === 'charger' && e.chargeWind > 0) {
+      const cfg = e.def.charge || {};
+      const wind = cfg.wind || 0.32;
+      const k = clamp(1 - e.chargeWind / wind, 0, 1);
+      const runSpeed = e.speed * (cfg.mul || 2.8);
+      const len = runSpeed * (cfg.dur || 0.3);
+      // 판정 폭 = 접촉 피해 반경(둘 다 e.r + p.r) — 보이는 폭과 실제 부딪히는 폭을 같게 둔다
+      const wid = (e.r + p.r) * 2;
+      const a = e.angle;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(a);
+      ctx.fillStyle = `rgba(12,0,4,0.20)`;
+      ctx.fillRect(e.r * 0.6, -wid / 2, len, wid);
+      ctx.fillStyle = `rgba(255,59,92,${0.06 + 0.14 * k})`;
+      ctx.fillRect(e.r * 0.6, -wid / 2, len * k, wid);
+      ctx.strokeStyle = hexA(ENEMY_STYLE.rim, 0.45 + 0.4 * k);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(e.r * 0.6, -wid / 2, len, wid);
+      // 진행 방향 셰브론
+      ctx.strokeStyle = `rgba(255,225,230,${0.35 + 0.4 * k})`;
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 3; i++) {
+        const cx0 = e.r * 0.7 + (len * 0.85 * (i + 1)) / 4;
+        ctx.beginPath();
+        ctx.moveTo(cx0 - 8, -wid * 0.28);
+        ctx.lineTo(cx0, 0);
+        ctx.lineTo(cx0 - 8, wid * 0.28);
+        ctx.stroke();
+      }
+      ctx.restore();
+      this.vis('mobTell', 'mob', e.x, e.y, len, { kind: 'charge', width: wid, srcId: e.typeId });
+    } else if (trait === 'shooter' && e.shotCd !== undefined && e.shotCd < 0.45) {
+      const k = clamp(1 - e.shotCd / 0.45, 0, 1);
+      const cfg = e.def.shot || {};
+      const muzzleY = e.y - size * 0.42;
+      const a = Math.atan2(p.y - muzzleY, p.x - e.x);
+      ctx.save();
+      ctx.globalAlpha = 0.2 + 0.5 * k;
+      ctx.strokeStyle = hexA(ENEMY_STYLE.rim, 0.85);
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([7, 9]);
+      ctx.lineDashOffset = -this.t * 40;
+      ctx.beginPath();
+      ctx.moveTo(e.x + Math.cos(a) * size * 0.4, muzzleY + Math.sin(a) * size * 0.4);
+      ctx.lineTo(p.x, p.y - 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // 사격 직전 총구 불씨 — 발사 프레임이 가까울수록 밝다
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = cfg.color || '#e6dfc6';
+      ctx.globalAlpha = 0.35 + 0.5 * k;
+      ctx.beginPath();
+      ctx.arc(e.x + Math.cos(a) * size * 0.42, muzzleY + Math.sin(a) * size * 0.42, 2 + 3 * k, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      this.vis('mobTell', 'mob', e.x, e.y, null, { kind: 'aim', target: e.typeId });
+    }
+  }
+
+  /** 빠른 몹의 잔상 줄무늬 — 이동 방향 반대로 짧은 선 2~3개(스프라이트 복사 없이 싸게) */
+  drawEnemyTrail(ctx, e) {
+    if (e.boss) return;
+    const fast = e.def && (e.def.speed >= 84 || e.def.trait === 'charger');
+    if (!fast || (e.dead)) return;
+    const a = e.angle + Math.PI;
+    const len = e.size * (e.dash ? 1.15 : 0.55);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(190,205,220,0.16)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 3; i++) {
+      const off = (i - 1) * e.size * 0.16;
+      const y = e.y - e.size * 0.4 + off;
+      ctx.beginPath();
+      ctx.moveTo(e.x + Math.cos(a) * e.size * 0.3, y);
+      ctx.lineTo(e.x + Math.cos(a) * (e.size * 0.3 + len), y + Math.sin(a) * len * 0.2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** 정예 표식 — 일반 몹과 확실히 갈리도록 '발밑 룬 고리 + 머리 위 불씨 왕관'을 함께 쓴다 */
+  drawEliteMark(ctx, e) {
+    const size = e.size;
+    const zoom = 1;
+    ctx.save();
+    // 발밑 고리(어두운 바탕 + 금빛 눈금) — 일반 몹에는 없는 표식
+    const r = size * 0.52;
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = 'rgba(20,8,0,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(e.x, e.y + size * 0.2, r, r * 0.42, 0, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = '#ffb44d';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(e.x, e.y + size * 0.2, r, r * 0.42, 0, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,180,77,0.7)';
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 8; i++) {
+      const a = this.t * 0.9 + (i / 8) * TAU;
+      ctx.beginPath();
+      ctx.moveTo(e.x + Math.cos(a) * r * 0.86, e.y + size * 0.2 + Math.sin(a) * r * 0.36);
+      ctx.lineTo(e.x + Math.cos(a) * r * 1.06, e.y + size * 0.2 + Math.sin(a) * r * 0.44);
+      ctx.stroke();
+    }
+    // 머리 위 불씨 왕관 — 3개의 작은 조각이 천천히 돈다
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const a = this.t * 1.6 + (i / 3) * TAU;
+      const cx = e.x + Math.cos(a) * size * 0.16;
+      const cy = e.y - size * 0.98 + Math.sin(a * 1.7) * 2.5;
+      ctx.fillStyle = 'rgba(255,190,90,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 4.5);
+      ctx.lineTo(cx + 2.6, cy);
+      ctx.lineTo(cx, cy + 4.5);
+      ctx.lineTo(cx - 2.6, cy);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** 보스 등장 연출 — 바닥이 갈라지고 어둠이 솟아오르며 보스가 올라온다(공격 판정과 무관한 연출) */
+  drawBossEntrance(ctx, b) {
+    const k = clamp(1 - b.spawnT / 1.2, 0, 1);
+    const size = b.size;
+    ctx.save();
+    // 균열 — 방사형 6갈래
+    ctx.globalAlpha = 0.75 * (1 - k * 0.55);
+    ctx.strokeStyle = 'rgba(255,90,50,0.9)';
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + b.bob;
+      const r1 = size * (0.5 + 0.35 * k);
+      const r2 = size * (0.75 + 0.5 * k) * (0.8 + 0.2 * Math.sin(i * 3.1));
+      ctx.beginPath();
+      ctx.moveTo(b.x + Math.cos(a) * r1, b.y + size * 0.16 + Math.sin(a) * r1 * 0.5);
+      ctx.lineTo(b.x + Math.cos(a) * r2, b.y + size * 0.16 + Math.sin(a) * r2 * 0.5);
+      ctx.stroke();
+    }
+    // 검은 소용돌이 + 솟는 불씨
+    ctx.globalCompositeOperation = 'lighter';
+    const g = this.cachedGrad('bossPortal', () => {
+      const gr = ctx.createRadialGradient(0, 0, 4, 0, 0, size * 0.9);
+      gr.addColorStop(0, 'rgba(255,110,60,0.65)');
+      gr.addColorStop(0.55, 'rgba(120,20,10,0.35)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      return gr;
+    });
+    ctx.globalAlpha = 0.6 * (1 - k * 0.6);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(b.x, b.y + size * 0.18, size * 0.95, size * 0.42, 0, 0, TAU);
+    ctx.fill();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * TAU + this.t * 0.8;
+      const rr = size * (0.35 + 0.4 * ((i * 7) % 5) / 5);
+      const yy = b.y + size * 0.2 - k * size * (0.5 + ((i * 3) % 4) * 0.18);
+      ctx.fillStyle = `rgba(255,${140 + (i * 13) % 60},70,${0.5 * (1 - k * 0.4)})`;
+      ctx.beginPath();
+      ctx.arc(b.x + Math.cos(a) * rr, yy, 2 + (i % 3), 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   drawEnemy(ctx, e, game) {
-    const img = this.getImg(e.def.img);
     const size = e.size;
     const bob = Math.sin(e.bob) * (e.boss ? 2.5 : 2);
     const spawnScale = e.spawnT > 0 ? 1 - e.spawnT / 1.2 : 1;
-    // 그림자
-    this.drawShadow(ctx, e.x, e.y + size * 0.28, size * 0.36);
+    const bag = e.boss ? bossSheets(e.def.id) : mobSheets(e.def.id);
+    const state = this.enemyState(e);
+    const sheet = bag ? (bag[state] || bag.walk || bag.idle) : null;
+    // 지면 예고(몹 역할) — 스프라이트보다 먼저 그려 발밑에 깔린다
+    if (!e.boss) this.drawEnemyTell(ctx, e, game);
+    if (e.boss && e.spawnT > 0) this.drawBossEntrance(ctx, e);
+    if (!e.boss) this.drawEnemyTrail(ctx, e);
+    // 그림자 — 보스는 더 크고 진하게(무게가 읽힌다)
+    this.drawShadow(ctx, e.x, e.y + size * 0.28, size * (e.boss ? 0.46 : 0.36), e.boss ? 0.3 : 0.34);
     if (e.boss || e.elite) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const col = e.boss ? '#ff5028' : '#ffaa46';
-      const r = size * (e.boss ? 1.7 : 1.2);
-      ctx.globalAlpha = e.boss ? 0.55 : 0.4;
+      const r = size * (e.boss ? 1.7 : 1.25);
+      ctx.globalAlpha = e.boss ? 0.5 : 0.36;
       ctx.drawImage(glowSprite(col, 128), e.x - r / 2, e.y - r * 0.35, r, r * 0.7);
       ctx.globalAlpha = 1;
       ctx.restore();
     }
-    if (img) {
+    if (e.elite) this.drawEliteMark(ctx, e);
+    if (sheet) {
       const h = size * (e.boss ? 1.0 : 1.05) * clamp(spawnScale, 0.3, 1);
-      const sprite = this.getSprite(e.def.img, h);
+      const frame = this.enemyFrame(e, bag, state);
+      const sprite = this.getSheetSprite(sheet, frame, h);
       const flip = Math.cos(e.angle) < 0 ? -1 : 1;
       ctx.save();
       ctx.translate(e.x, e.y + size * 0.26 + bob);
@@ -2851,8 +3166,11 @@ export class Renderer {
       // 빙결·기절 중에는 몸이 살짝 흔들린다(상태가 '보이고' 움직임이 멈춘 것이 읽힌다)
       if ((e.freezeT || 0) > 0.05) ctx.rotate(Math.sin(this.t * 9 + e.bob) * 0.035);
       else if ((e.stun || 0) > 0.05) ctx.rotate(Math.sin(this.t * 16 + e.bob) * 0.05);
-      if (sprite) ctx.drawImage(sprite.c, -sprite.w * 0.46, -sprite.h, sprite.w, sprite.h);
+      // 공격 중에는 진행 방향으로 살짝 기운다(준비 → 발동의 무게 이동)
+      if (state === 'attack' && !e.boss) ctx.rotate(flip * 0.06);
+      if (sprite) ctx.drawImage(sprite.c, -sprite.ax, -sprite.foot, sprite.w, sprite.h);
       ctx.restore();
+      this.lastEnemySprite = { state, frame, sheet: sheet.src };
       const hf = e.hitFlash > 0 ? clamp(e.hitFlash / 0.08, 0, 1) : 0;
       if (hf > 0 && sprite) {
         // 피격 순간 — 스프라이트를 밝게 덧그려 백색 섬광 + 붉은 타격 틴트
@@ -2861,7 +3179,7 @@ export class Renderer {
         ctx.globalAlpha = 0.5 * hf;
         ctx.translate(e.x, e.y + size * 0.26 + bob);
         ctx.scale(flip, 1);
-        ctx.drawImage(sprite.c, -sprite.w * 0.46, -sprite.h, sprite.w, sprite.h);
+        ctx.drawImage(sprite.c, -sprite.ax, -sprite.foot, sprite.w, sprite.h);
         ctx.restore();
         ctx.save();
         ctx.globalAlpha = 0.32 * hf;
@@ -2889,10 +3207,20 @@ export class Renderer {
         ctx.restore();
       }
     } else {
-      ctx.fillStyle = e.boss ? '#8a2a1a' : '#5a3a2a';
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, size * 0.34, 0, TAU);
-      ctx.fill();
+      const img = this.getImg(e.def.img);
+      const sprite = img ? this.getSprite(e.def.img, size * (e.boss ? 1 : 1.05)) : null;
+      if (sprite) {
+        ctx.save();
+        ctx.translate(e.x, e.y + size * 0.26 + bob);
+        ctx.scale(Math.cos(e.angle) < 0 ? -1 : 1, 1);
+        ctx.drawImage(sprite.c, -sprite.w * 0.46, -sprite.h, sprite.w, sprite.h);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = e.boss ? '#8a2a1a' : '#5a3a2a';
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, size * 0.34, 0, TAU);
+        ctx.fill();
+      }
     }
     // ---------- v2.8.6 PHASE E: 상태이상 표시(빙결 · 기절 · 둔화는 서로 다른 모양) ----------
     const frozen = (e.freezeT || 0) > 0.05;

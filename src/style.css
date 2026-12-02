@@ -1329,6 +1329,21 @@ body[data-lowhp='1'] .fx-lowhp {
   max-width: 460px;
   text-align: center;
 }
+/* 낮은 화면(900×500 등)에서 결과 카드가 5px 넘쳐 스크롤이 생기던 문제 — 간격만 줄여 한 화면에 들어오게 한다.
+   (PHASE C §7.4에서 남긴 흔들림: 폰트 래스터화에 따라 카드 높이가 477~484px로 갈렸다) */
+@media (max-height: 540px) {
+  .over-card {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .over-card .ov-grid {
+    margin: 8px 0;
+    gap: 6px;
+  }
+  .over-card .ov-grid div {
+    padding: 6px 6px;
+  }
+}
 .pause-stats,
 .ov-grid {
   display: grid;
