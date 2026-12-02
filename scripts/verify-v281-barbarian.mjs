@@ -1,10 +1,10 @@
-// v2.8.1 — 바바리안 무기 6종·초월 6종 + 피해량 집계 수정 로컬 dist 검증
-//  1) 데이터: 바바리안 활성 6종(시작 무기 포함)·초월 6종·짝 패시브, frenzy/warCry 비활성(데이터 보존)
+// v2.8.1 — 광전사 무기 6종·초월 6종 + 피해량 집계 수정 로컬 dist 검증
+//  1) 데이터: 광전사 활성 6종(시작 무기 포함)·초월 6종·짝 패시브, frenzy/warCry 비활성(데이터 보존)
 //  2) 카드·슬롯·HUD: 신규 무기 카드 등장, 비활성·타 직업 혼입 0건, 4번째 무기 차단, HUD 9칸 유지
 //  3) 실제 피해: 신규 무기 Lv.1~5 · 초월 실측, 단일 보스 vs 다수 몬스터 DPS, 피해 집계 정합성(전 무기 100%)
 //  4) 결정타: 보스·정예 즉사 불가, 단일 대상, 직접 처치 출처 쿨다운 초기화(최소 재발동 간격)
 //  5) 발 구르기: 초월 3연타·마지막 기절 강화, 보스 패턴 유지, 사망·재시작·스테이지 변경 시 상태/잔류 제거
-//  6) 더블 스로우: 왕복 1회 종료·방향별 중복 타격 방지
+//  6) 쌍도끼 투척: 왕복 1회 종료·방향별 중복 타격 방지
 //  7) 10개 조합 플레이, 1배속/3배속, 모바일(390×844)·PC(1280×800) 화면 · 스크린샷
 // 사용: node scripts/verify-v281-barbarian.mjs
 import http from 'node:http';
@@ -56,16 +56,16 @@ note('========== A. 데이터 계약 ==========');
 const dataMod = await import('file://' + path.resolve(SRC, 'data.js'));
 const BARB6 = ['whirlwind', 'doubleThrow', 'hammerOfAncients', 'seismicSlam', 'decisiveStrike', 'groundStomp'];
 const BARB_EVO = {
-  whirlwind: ['immortalWhirl', '불멸왕의 선풍'],
+  whirlwind: ['immortalWhirl', '폭군의 선풍'],
   doubleThrow: ['twinGale', '쌍둥이 회오리'],
   hammerOfAncients: ['verdictOfThree', '세 영웅의 심판'],
   seismicSlam: ['sunderedEarth', '갈라진 대지'],
   decisiveStrike: ['doomstroke', '최후의 일격'],
   groundStomp: ['quakeStep', '지진의 발'],
 };
-// v2.8.4 PHASE B — 선조의 망치 짝 패시브만 분노 → 질풍(3/3/3/3/3/3 재배치). 나머지 5종은 그대로.
+// v2.8.4 PHASE B — 고대의 망치 짝 패시브만 분노 → 질풍(3/3/3/3/3/3 재배치). 나머지 5종은 그대로.
 const BARB_PASSIVE = { whirlwind: 'attackSpeed', doubleThrow: 'projectiles', hammerOfAncients: 'moveSpeed', seismicSlam: 'moveSpeed', decisiveStrike: 'vitality', groundStomp: 'vitality' };
-check('바바리안 활성 무기 정확히 6종(시작 무기 포함)', JSON.stringify(dataMod.weaponsFor('barbarian')) === JSON.stringify(BARB6), dataMod.weaponsFor('barbarian').join(','));
+check('광전사 활성 무기 정확히 6종(시작 무기 포함)', JSON.stringify(dataMod.weaponsFor('barbarian')) === JSON.stringify(BARB6), dataMod.weaponsFor('barbarian').join(','));
 check('시작 무기 = whirlwind', dataMod.heroById('barbarian').weapon === 'whirlwind', dataMod.heroById('barbarian').weapon);
 check(
   '신규 4종은 새 ID로 추가(기존 ID 덮어쓰기 없음)',
@@ -97,7 +97,7 @@ check(
 check('무기 정의 30종(기존 20 + v2.8.1 4 + v2.8.2 4 + v2.8.3 2)', Object.keys(dataMod.WEAPONS).length === 30, `${Object.keys(dataMod.WEAPONS).length}종`);
 check('비활성 무기는 frenzy·warCry·guidedArrow·immolationArrow 4종', Object.values(dataMod.WEAPONS).filter((w) => w.enabled === false).map((w) => w.id).sort().join(',') === 'frenzy,guidedArrow,immolationArrow,warCry', Object.values(dataMod.WEAPONS).filter((w) => w.enabled === false).map((w) => w.id).join(','));
 check('슬롯 상한 유지(무기 3 · 패시브 6)', dataMod.MAX_WEAPONS === 3 && dataMod.MAX_PASSIVES === 6);
-check('팔라딘·네크로맨서 데이터 보존(비활성 직업 2종)', dataMod.HEROES.filter((h) => h.enabled === false).map((h) => h.id).join(',') === 'paladin,necromancer');
+check('성기사·강령술사 데이터 보존(비활성 직업 2종)', dataMod.HEROES.filter((h) => h.enabled === false).map((h) => h.id).join(',') === 'paladin,necromancer');
 
 // ---------- 브라우저 ----------
 const browser = await puppeteer.launch({
@@ -171,7 +171,7 @@ const installHelpers = () =>
     const e = {
       id: (T._id = (T._id || 9000) + 1),
       typeId: boss ? 'diablo' : 'fallen',
-      def: boss ? { id: 'diablo', name: '디아블로', size: 172 } : { id: 'fallen', name: '폴른', size: 44 },
+      def: boss ? { id: 'diablo', name: '카르가스', size: 172 } : { id: 'fallen', name: '잿불 임프', size: 44 },
       x: p.x + (o.dx || 0),
       y: p.y + (o.dy || 0),
       r: boss ? 58 : 16,
@@ -244,9 +244,9 @@ const version = await js(() => window.__ds.version);
 check('버전 2.8.1 이상(2.8.2·2.8.3·2.8.4)', ['2.8.1', '2.8.2', '2.8.3', '2.8.4', '2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0', '2.11.0', '2.12.0', '3.0.0'].includes(version), version);
 const summary = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
-check('활성 무기 18종(바바리안 6 · 아마존 6 · 소서리스 6)', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));
+check('활성 무기 18종(광전사 6 · 추적자 6 · 서리술사 6)', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));
 check(
-  '바바리안 활성 6종 = 시작 무기 + 신규 5종',
+  '광전사 활성 6종 = 시작 무기 + 신규 5종',
   JSON.stringify(summary.weapons.filter((w) => w.owner === 'barbarian' && w.active).map((w) => w.id)) === JSON.stringify(BARB6),
   summary.weapons.filter((w) => w.owner === 'barbarian' && w.active).map((w) => w.id).join(','),
 );
@@ -258,7 +258,7 @@ check(
   }),
 );
 const skills = await js(() => window.__ds.heroSkills('barbarian'));
-check('heroSkills(바바리안) = 6종', skills.length === 6 && skills.map((s) => s.id).join(',') === BARB6.join(','), skills.map((s) => s.name).join(' · '));
+check('heroSkills(광전사) = 6종', skills.length === 6 && skills.map((s) => s.id).join(',') === BARB6.join(','), skills.map((s) => s.name).join(' · '));
 check('heroSkills에 frenzy·warCry 없음', !skills.some((s) => s.id === 'frenzy' || s.id === 'warCry'));
 
 // ---------- C. 카드 · 슬롯 · HUD ----------
@@ -405,7 +405,7 @@ for (const id of BARB6) {
   check(`${id} 피해 집계 정합성(자기 기여도 = 총 피해)`, rows.every((r) => r.ratio >= 0.99) && evo.ratio >= 0.99, JSON.stringify({ lv5: rows[4].ratio, evo: evo.ratio }));
 }
 
-// 전 무기 집계 감사(Lv.5, 8초) — 라이트닝 퓨리 분열 포함 모든 공격 경로가 dmgBy에 잡히는지
+// 전 무기 집계 감사(Lv.5, 8초) — 뇌창 폭풍 분열 포함 모든 공격 경로가 dmgBy에 잡히는지
 const allIds = Object.keys(await js(() => window.__ds.content.summary().weapons.reduce((a, w) => ((a[w.id] = 1), a), {})));
 const audit = [];
 for (const id of allIds) {
@@ -434,7 +434,7 @@ function r2(v) {
   return (v * 100).toFixed(0) + '%';
 }
 const furyRow = audit.find((a) => a.id === 'lightningFury');
-check('라이트닝 퓨리 분열 피해 집계 정상(수정 확인)', furyRow.ratio >= 0.99, `집계율 ${(furyRow.ratio * 100).toFixed(1)}% (총 ${furyRow.total})`);
+check('뇌창 폭풍 분열 피해 집계 정상(수정 확인)', furyRow.ratio >= 0.99, `집계율 ${(furyRow.ratio * 100).toFixed(1)}% (총 ${furyRow.total})`);
 
 // 단일 보스 vs 다수 몬스터 DPS
 note('\n  — DPS 실측(단일 보스형 15초 / 다수 6기 15초, Lv.5·초월) —');
@@ -777,8 +777,8 @@ check('균열 장판 수 제한(중첩 방지, ≤6)', crackReset.capped === tru
 check('균열에 시전자(플레이어) 피해 없음(자해 방지)', crackReset.selfHurt === false);
 check('사망·재시작 시 잔류 균열 제거', crackReset.afterDeath === 0 && crackReset.afterRestart === 0, `${crackReset.afterDeath} / ${crackReset.afterRestart}`);
 
-// ---------- G. 더블 스로우 왕복 ----------
-note('\n========== G. 더블 스로우 — 왕복 1회 · 방향별 중복 타격 방지 ==========');
+// ---------- G. 쌍도끼 투척 왕복 ----------
+note('\n========== G. 쌍도끼 투척 — 왕복 1회 · 방향별 중복 타격 방지 ==========');
 const boomerang = await js(() => {
   const T = window.__t;
   T.setup(['doubleThrow'], { lv: 5, evo: true });
@@ -1075,7 +1075,7 @@ for (const vp of VPS) {
   await sleep(300);
   const a = await screenAudit();
   note(`  ${vp.name}: 홈 스킬칩 ${a.skillChips} · 초월칩 ${a.evoChips} · 문서폭 ${a.docW}/${a.vw}`);
-  check(`${vp.name} 홈에 바바리안 무기 6종 표시`, a.skillChips === 6 && a.evoChips === 6, `${a.skillChips}/${a.evoChips}`);
+  check(`${vp.name} 홈에 광전사 무기 6종 표시`, a.skillChips === 6 && a.evoChips === 6, `${a.skillChips}/${a.evoChips}`);
   check(`${vp.name} 스킬 칩 박스 밖 이탈 0건 · 문서 가로 넘침 0건`, a.skillOut === 0 && a.docW <= a.vw + 1, `${a.skillOut} / ${a.docW}`);
   await shot(`home-barbarian-6weapons-${vp.name}`);
   // 전투 화면 HUD
@@ -1117,8 +1117,8 @@ const finalState = await js(() => {
   };
 });
 check('최종 콘텐츠 모드 = active(테스트 모드 꺼짐)', finalState.mode === 'active', finalState.mode);
-check('홈 카드 3장(팔라딘·네크로맨서 미노출)', finalState.cards.length === 3, finalState.cards.join(','));
-check('최종 바바리안 무기 6종(비활성 0건 노출)', finalState.barbCards.length === 6 && finalState.disabledActive.length === 0, `${finalState.barbCards.join(',')} / 비활성노출 ${finalState.disabledActive.join(',') || '없음'}`);
+check('홈 카드 3장(성기사·강령술사 미노출)', finalState.cards.length === 3, finalState.cards.join(','));
+check('최종 광전사 무기 6종(비활성 0건 노출)', finalState.barbCards.length === 6 && finalState.disabledActive.length === 0, `${finalState.barbCards.join(',')} / 비활성노출 ${finalState.disabledActive.join(',') || '없음'}`);
 check('콘솔 오류·경고 0건', logs.length === 0, logs.slice(0, 5).join(' | '));
 
 const pass = lines.filter((l) => l.startsWith('PASS')).length;

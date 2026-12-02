@@ -1,4 +1,4 @@
-// 디아블로 서바이버 v2.0 — 밸런스 봇 (직업별 자동 생존 + 카드 선택)
+// 다크 서바이버스 v2.0 — 밸런스 봇 (직업별 자동 생존 + 카드 선택)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';

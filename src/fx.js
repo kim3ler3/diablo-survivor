@@ -1,4 +1,4 @@
-// 디아블로 서바이버 — v2.8.6 PHASE E: 전투 연출 정의(단일 기준)
+// 다크 서바이버스 — v2.8.6 PHASE E: 전투 연출 정의(단일 기준)
 //
 // 이 파일은 **그리기와 소리만** 정의한다. 피해량·쿨다운·판정 반경 같은 전투 수치는
 // data.js(무기 수치)와 weapons.js/game.js(판정)에만 있고 여기서는 읽지도 바꾸지도 않는다.
@@ -71,7 +71,7 @@ export const EVO_LAYER = {
 // impact: 적중 순간 적 위에 남는 표식(무기 계열별로 다르게)
 // family: 효과음 동시 발음 제한의 묶음(같은 계열이 겹칠 때 소리가 뭉개지지 않게)
 export const WEAPON_FX = {
-  // ===== 아마존 =====
+  // ===== 추적자 =====
   multiShot: {
     id: 'multiShot',
     silhouette: 'fan',
@@ -138,7 +138,7 @@ export const WEAPON_FX = {
     sfx: 'pierceShot',
     color: '#ffe9a0',
   },
-  // ===== 소서리스 =====
+  // ===== 서리술사 =====
   frozenOrb: {
     id: 'frozenOrb',
     silhouette: 'orb',
@@ -205,7 +205,7 @@ export const WEAPON_FX = {
     sfx: 'hydra',
     color: '#ffb066',
   },
-  // ===== 바바리안 =====
+  // ===== 광전사 =====
   whirlwind: {
     id: 'whirlwind',
     silhouette: 'band',
@@ -282,21 +282,21 @@ export const weaponFx = (id) => WEAPON_FX[id] || null;
 //   noise: { type:'noise', band:[시작Hz, 끝Hz], q, dur, gain, rate }
 //   osc  : { type:'osc', wave, f:[시작Hz, 끝Hz], dur, gain, detune, lp:[a,b] }
 export const SFX_SPEC = {
-  // 아마존
+  // 추적자
   bowFan: { family: 'bow', cd: 75, layers: [{ type: 'noise', band: [2900, 950], q: 1.7, dur: 0.12, gain: 0.13, rate: 1.9 }, { type: 'osc', wave: 'triangle', f: [1180, 620], dur: 0.06, gain: 0.04 }] },
   javelinSplit: { family: 'storm', cd: 130, layers: [{ type: 'osc', wave: 'sawtooth', f: [640, 180], dur: 0.16, gain: 0.1, lp: [2400, 700] }, { type: 'noise', band: [3800, 1400], q: 3, dur: 0.18, gain: 0.12, rate: 2.2 }] },
   chakram: { family: 'thrown', cd: 110, layers: [{ type: 'noise', band: [4200, 1900], q: 3.2, dur: 0.16, gain: 0.11, rate: 2.4 }, { type: 'osc', wave: 'triangle', f: [1480, 900], dur: 0.14, gain: 0.07 }] },
   shardBlast: { family: 'fire', cd: 120, layers: [{ type: 'noise', band: [1600, 500], q: 1.2, dur: 0.16, gain: 0.13, rate: 1.3 }, { type: 'osc', wave: 'square', f: [420, 120], dur: 0.1, gain: 0.06 }] },
   arrowRain: { family: 'bow', cd: 220, layers: [{ type: 'noise', band: [3200, 1100], q: 0.9, dur: 0.4, gain: 0.1, rate: 1.4 }, { type: 'osc', wave: 'square', f: [760, 320], dur: 0.05, gain: 0.045 }] },
   pierceShot: { family: 'bow', cd: 140, layers: [{ type: 'noise', band: [3600, 1200], q: 2.6, dur: 0.22, gain: 0.12, rate: 2.6 }, { type: 'osc', wave: 'sawtooth', f: [1900, 700], dur: 0.1, gain: 0.05 }] },
-  // 소서리스
+  // 서리술사
   orbLaunch: { family: 'frost', cd: 120, layers: [{ type: 'osc', wave: 'sine', f: [920, 1480], dur: 0.2, gain: 0.1 }, { type: 'noise', band: [2200, 5200], q: 1.1, dur: 0.16, gain: 0.07, rate: 1.6 }] },
   blizzardField: { family: 'frost', cd: 320, layers: [{ type: 'noise', band: [4200, 1800], q: 0.8, dur: 0.34, gain: 0.08, rate: 1.2 }, { type: 'osc', wave: 'sine', f: [1320, 640], dur: 0.3, gain: 0.05 }] },
   chainZap: { family: 'storm', cd: 100, layers: [{ type: 'noise', band: [5600, 1600], q: 4, dur: 0.14, gain: 0.13, rate: 2.8 }, { type: 'osc', wave: 'square', f: [2400, 900], dur: 0.07, gain: 0.04 }] },
   meteorCall: { family: 'fire', cd: 160, layers: [{ type: 'osc', wave: 'sine', f: [120, 34], dur: 0.5, gain: 0.24 }, { type: 'noise', band: [800, 160], q: 0.9, dur: 0.45, gain: 0.13, rate: 0.9 }] },
   frostburst: { family: 'frost', cd: 150, layers: [{ type: 'noise', band: [1500, 5200], q: 1.4, dur: 0.3, gain: 0.13, rate: 1.7 }, { type: 'osc', wave: 'triangle', f: [2400, 1180], dur: 0.12, gain: 0.05 }] },
   hydra: { family: 'summon', cd: 160, layers: [{ type: 'osc', wave: 'sawtooth', f: [430, 150], dur: 0.3, gain: 0.1, lp: [1500, 600] }, { type: 'noise', band: [900, 700], q: 1.2, dur: 0.26, gain: 0.07, rate: 0.8 }] },
-  // 바바리안
+  // 광전사
   whirlBlade: { family: 'blade', cd: 190, layers: [{ type: 'noise', band: [2400, 1200], q: 1.7, dur: 0.16, gain: 0.07, rate: 1.5 }, { type: 'osc', wave: 'sawtooth', f: [420, 260], dur: 0.12, gain: 0.04 }] },
   twinAxe: { family: 'thrown', cd: 110, layers: [{ type: 'noise', band: [1800, 620], q: 1.4, dur: 0.14, gain: 0.12, rate: 1.3 }, { type: 'osc', wave: 'triangle', f: [560, 300], dur: 0.1, gain: 0.06 }] },
   maulArc: { family: 'blade', cd: 150, layers: [{ type: 'osc', wave: 'square', f: [230, 72], dur: 0.2, gain: 0.2, lp: [1400, 420] }, { type: 'noise', band: [1100, 300], q: 1.1, dur: 0.16, gain: 0.12, rate: 1.0 }] },
@@ -340,7 +340,7 @@ export const ART_LAYER_ALPHA_MAX = 0.45;
 export const ART_HUE_SHIFT = 12;
 
 export const WEAPON_ART = {
-  // ===================== 🏹 아마존 — 빠른 투사체 · 관통 궤적 · 파편 · 낙하 =====================
+  // ===================== 🏹 추적자 — 빠른 투사체 · 관통 궤적 · 파편 · 낙하 =====================
   multiShot: {
     fam: 'fan', element: 'none', hueShift: ART_HUE_SHIFT,
     sigil: { shape: 'chevron', n: 3, r0: 5, r1: 18, spin: 0, ticks: 0, ring: 0 },
@@ -408,7 +408,7 @@ export const WEAPON_ART = {
     },
   },
 
-  // ===================== ❄️ 소서리스 — 냉기 · 번개 · 화염 · 소환 =====================
+  // ===================== ❄️ 서리술사 — 냉기 · 번개 · 화염 · 소환 =====================
   frozenOrb: {
     fam: 'orb', element: 'frost', hueShift: ART_HUE_SHIFT,
     sigil: { shape: 'ring', n: 3, r0: 9, r1: 17, spin: 1.2, ticks: 0, ring: 0 },
@@ -476,7 +476,7 @@ export const WEAPON_ART = {
     },
   },
 
-  // ===================== 🪓 바바리안 — 강한 타격 · 회전 궤적 · 지면 균열 · 충격파 =====================
+  // ===================== 🪓 광전사 — 강한 타격 · 회전 궤적 · 지면 균열 · 충격파 =====================
   whirlwind: {
     fam: 'whirl', element: 'none', hueShift: ART_HUE_SHIFT,
     sigil: { shape: 'arc', n: 2, r0: 14, r1: 34, spin: 2.6, ticks: 0, ring: 0 },

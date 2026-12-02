@@ -248,12 +248,12 @@ const rateOf = (runs, f) => {
 const claimRows = [
   ['전체 before', 75.4, rateOf(before.runs, () => true)],
   ['전체 after', 77.4, rateOf(after.runs, () => true)],
-  ['아마존 before', 69.4, rateOf(before.runs, (r) => r.hero === 'amazon')],
-  ['아마존 after', 65.0, rateOf(after.runs, (r) => r.hero === 'amazon')],
-  ['소서리스 before', 63.9, rateOf(before.runs, (r) => r.hero === 'sorceress')],
-  ['소서리스 after', 72.2, rateOf(after.runs, (r) => r.hero === 'sorceress')],
-  ['바바리안 before', 92.8, rateOf(before.runs, (r) => r.hero === 'barbarian')],
-  ['바바리안 after', 95.0, rateOf(after.runs, (r) => r.hero === 'barbarian')],
+  ['추적자 before', 69.4, rateOf(before.runs, (r) => r.hero === 'amazon')],
+  ['추적자 after', 65.0, rateOf(after.runs, (r) => r.hero === 'amazon')],
+  ['서리술사 before', 63.9, rateOf(before.runs, (r) => r.hero === 'sorceress')],
+  ['서리술사 after', 72.2, rateOf(after.runs, (r) => r.hero === 'sorceress')],
+  ['광전사 before', 92.8, rateOf(before.runs, (r) => r.hero === 'barbarian')],
+  ['광전사 after', 95.0, rateOf(after.runs, (r) => r.hero === 'barbarian')],
   ['30조합 before(판)', 195, cwb],
   ['30조합 after(판)', 201, cw],
 ];

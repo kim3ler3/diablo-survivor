@@ -109,7 +109,7 @@ section('A. 콘텐츠 계약');
   const heroes = data.ACTIVE_HERO_IDS.slice().sort();
   check('활성 직업 정확히 3종 (amazon·sorceress·barbarian)', heroes.join(',') === 'amazon,barbarian,sorceress', heroes.join(','));
   const off = data.HEROES.filter((h) => h.enabled === false).map((h) => h.id).sort();
-  check('비활성 2직업(팔라딘·네크로맨서) 데이터 보존 · enabled=false', off.join(',') === 'necromancer,paladin', off.join(','));
+  check('비활성 2직업(성기사·강령술사) 데이터 보존 · enabled=false', off.join(',') === 'necromancer,paladin', off.join(','));
   check('비활성 직업은 새 판을 시작할 수 없다(활성 목록에서 제외)', !data.isHeroEnabled('paladin') && !data.isHeroEnabled('necromancer') && data.resolveHeroId('paladin') !== 'paladin', data.resolveHeroId('paladin'));
 
   const perHero = data.ACTIVE_HERO_IDS.map((h) => `${h}:${data.weaponsFor(h).length}`);
@@ -171,7 +171,7 @@ section('B. 보스 대기열 & 패턴');
   if (b1) { b1.hp = 1e9; b1.maxHp = 1e9; }
   g.debug.step(60);
   check('보스 생존 중 120초 도달 — 중복 스폰 없음(활성 보스 1마리)', g.boss && b1 && g.boss.id === b1.id && g.boss.typeId === 'andariel', `boss=${g.boss && g.boss.typeId} count=${g.bossCount}`);
-  check('120초 보스가 대기열에 등록(듀리엘)', g.bossQueue.length === 1 && g.bossQueue[0].id === 'duriel', JSON.stringify(g.bossQueueInfo()));
+  check('120초 보스가 대기열에 등록(벨로그)', g.bossQueue.length === 1 && g.bossQueue[0].id === 'duriel', JSON.stringify(g.bossQueueInfo()));
   g.debug.killBoss();
   g.debug.step(0.3);
   check('처치 직후 — 다음 보스는 아직 대기', !g.boss && g.bossQueue.length === 1, `${g.bossStatus} queue=${g.bossQueue.length}`);
@@ -248,7 +248,7 @@ section('B. 보스 대기열 & 패턴');
   f.debug.god();
   f.debug.spawnScheduled(2);
   f.debug.step(0.5);
-  check('최종 보스(카우 킹) 등장 · finalPhase', !!f.boss && f.boss.typeId === 'cowKing' && f.finalPhase && f.finalBossId === 'cowKing', `${f.boss && f.boss.typeId}`);
+  check('최종 보스(모르그) 등장 · finalPhase', !!f.boss && f.boss.typeId === 'cowKing' && f.finalPhase && f.finalBossId === 'cowKing', `${f.boss && f.boss.typeId}`);
   f.debug.killBoss();
   f.debug.step(0.3);
   check('최종 보스 처치 → finalBossDefeated · 대기열 비움 · 진행도 100%', f.finalBossDefeated && f.bossQueue.length === 0 && f.runProgress() === 100, `pct=${f.runProgress()} status=${f.bossStatus}`);
@@ -284,7 +284,7 @@ section('C. 최종 보스 처치 · 진행도 100% (처치 전 99% 상한)');
   const second = f.boss && f.boss.typeId;
   f.debug.killBoss(); f.debug.step(0.3);
   f.debug.step(60);
-  check('60·120·180초 보스가 예정대로 순서 등장(안다리엘→듀리엘→디아블로)', first === 'andariel' && second === 'duriel' && f.boss && f.boss.typeId === 'diablo', `${first}>${second}>${f.boss && f.boss.typeId} @${f.time.toFixed(1)}초`);
+  check('60·120·180초 보스가 예정대로 순서 등장(라스→벨로그→카르가스)', first === 'andariel' && second === 'duriel' && f.boss && f.boss.typeId === 'diablo', `${first}>${second}>${f.boss && f.boss.typeId} @${f.time.toFixed(1)}초`);
   check('최종 보스는 180초에 등장하고 그 전에는 100%가 없다', f.finalPhase && f.finalBossId === 'diablo' && f.runProgress() <= 99, `t=${f.time.toFixed(1)} pct=${f.runProgress()}%`);
 
   // 실제 처치 → 100%

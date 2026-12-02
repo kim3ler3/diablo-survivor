@@ -88,9 +88,9 @@ async function shot(name) {
 
 // ---------- src/data.js 기준값 ----------
 const ACTIVE_HEROES = [
-  { id: 'amazon', name: '아마존', weapon: 'multiShot' },
-  { id: 'sorceress', name: '소서리스', weapon: 'frozenOrb' },
-  { id: 'barbarian', name: '바바리안', weapon: 'whirlwind' },
+  { id: 'amazon', name: '추적자', weapon: 'multiShot' },
+  { id: 'sorceress', name: '서리술사', weapon: 'frozenOrb' },
+  { id: 'barbarian', name: '광전사', weapon: 'whirlwind' },
 ];
 const DISABLED_HEROES = ['paladin', 'necromancer'];
 const ACTIVE_WEAPONS = {
@@ -116,22 +116,22 @@ note(`content 기본 모드: ${summary0.mode}`);
 check('콘텐츠 모드 기본 = active(출시 콘텐츠)', summary0.mode === 'active');
 check('직업 데이터 5종 보존', summary0.heroes.length === 5, summary0.heroes.map((h) => `${h.id}:${h.enabled ? 'T' : 'F'}`).join(','));
 check(
-  '활성 직업 = 바바리안·소서리스·아마존',
+  '활성 직업 = 광전사·서리술사·추적자',
   JSON.stringify(summary0.heroes.filter((h) => h.active).map((h) => h.id).sort()) === JSON.stringify(['amazon', 'barbarian', 'sorceress']),
   summary0.heroes.filter((h) => h.active).map((h) => h.id).join(','),
 );
 check(
-  '비활성 직업 = 팔라딘·네크로맨서(데이터 보존)',
+  '비활성 직업 = 성기사·강령술사(데이터 보존)',
   DISABLED_HEROES.every((id) => summary0.heroes.find((h) => h.id === id)?.enabled === false),
 );
 check('무기 데이터 30종 보존(기존 20 + 신규 10)', summary0.weapons.length === 30, `무기 ${summary0.weapons.length}종`);
 check(
-  '활성 무기 18종(바바리안 6 + 아마존 6 + 소서리스 6)',
+  '활성 무기 18종(광전사 6 + 추적자 6 + 서리술사 6)',
   summary0.weapons.filter((w) => w.active).length === 18 && ACTIVE_WEAPON_IDS.every((id) => summary0.weapons.find((w) => w.id === id)?.active),
   summary0.weapons.filter((w) => w.active).map((w) => w.id).join(','),
 );
 check(
-  '비활성 무기 12종(바바리안 2 + 아마존 2 + 팔라딘 4 + 네크로맨서 4)',
+  '비활성 무기 12종(광전사 2 + 추적자 2 + 성기사 4 + 강령술사 4)',
   summary0.weapons.filter((w) => !w.active).length === 12 && DISABLED_WEAPONS.every((id) => summary0.weapons.find((w) => w.id === id)?.active === false),
 );
 
@@ -150,14 +150,14 @@ const home0 = await js((disabledIds) => ({
 }), DISABLED_HEROES);
 check('영웅 카드 3장', home0.cards.length === 3, home0.cards.map((c) => `${c.id}/${c.name}`).join(' · '));
 check(
-  '카드 = 아마존·소서리스·바바리안',
+  '카드 = 추적자·서리술사·광전사',
   JSON.stringify(home0.cards.map((c) => c.id).sort()) === JSON.stringify(['amazon', 'barbarian', 'sorceress']),
 );
 check('비활성 직업 카드 DOM 미노출', home0.disabledCards === 0);
 check('data-count=3 (CSS 3열 배치 신호)', home0.count === '3', String(home0.count));
-check('기본 선택 = 아마존', home0.selected === 'amazon', String(home0.selected));
-check('선택 카드 상세 = 아마존 · 스킬 6종', /아마존/.test(home0.detailName || '') && home0.skills.length === 6, home0.skills.join('/'));
-check('홈 초월 진화 안내 6종', home0.evo.length === 6 && /아마존/.test(home0.arsenalLabel || ''), home0.evo.join('/'));
+check('기본 선택 = 추적자', home0.selected === 'amazon', String(home0.selected));
+check('선택 카드 상세 = 추적자 · 스킬 6종', /추적자/.test(home0.detailName || '') && home0.skills.length === 6, home0.skills.join('/'));
+check('홈 초월 진화 안내 6종', home0.evo.length === 6 && /추적자/.test(home0.arsenalLabel || ''), home0.evo.join('/'));
 check('직업 초상화 3장 로드', home0.imgs.length === 3 && home0.imgs.every((i) => i.ok), home0.imgs.map((i) => i.src).join(','));
 await shot('home-390x844');
 
@@ -330,7 +330,7 @@ const seeded = await js(() => {
   const buy = ds.account.buyUpgrade('atk', 1);
   ds.account.settleRun({ stage: 'hell', difficulty: 'hard', pct: 100, victory: true, kills: 999, level: 24, time: 180 });
   const s = ds.account.state();
-  localStorage.setItem('diablo-survivor-hero', JSON.stringify('paladin')); // 구버전에서 팔라딘을 골라 두고 저장된 상태
+  localStorage.setItem('diablo-survivor-hero', JSON.stringify('paladin')); // 구버전에서 성기사을 골라 두고 저장된 상태
   localStorage.setItem('diablo-survivor-best', JSON.stringify({ stage: '지옥의 심연', level: 24, kills: 999, time: '03:00' }));
   return { r1, buy, state: s, keys: Object.keys(localStorage) };
 });
@@ -374,7 +374,7 @@ note('  계정 세션 키(diablo_survivor_v22_session) 외에 진행 중 판을 
 note('\n========== G. enabled 플래그 재활성화 ==========');
 const react = await js(() => window.__ds.content.reactivate());
 check(
-  'reactivate(팔라딘·네크로맨서) → 5종 목록 복구',
+  'reactivate(성기사·강령술사) → 5종 목록 복구',
   JSON.stringify(react) === JSON.stringify(['amazon', 'sorceress', 'barbarian', 'paladin', 'necromancer']),
   JSON.stringify(react),
 );
@@ -392,7 +392,7 @@ const on = await js(() => {
 });
 check('testMode(all) → 직업 5종·무기 26종 활성(비활성 4종은 all에서도 차단)', on.mode === 'all' && on.activeHeroes === 5 && on.activeWeapons === 26, `${on.mode} hero ${on.activeHeroes} / weapon ${on.activeWeapons}`);
 check('재활성화 시 홈 카드 5장', on.cards.length === 5, on.cards.join(','));
-check('재활성화 시 팔라딘 고유 스킬 4종', on.paladinSkills === 4, String(on.paladinSkills));
+check('재활성화 시 성기사 고유 스킬 4종', on.paladinSkills === 4, String(on.paladinSkills));
 const paladinRun = await js(() => {
   window.__ds.ui.selectHero('paladin');
   const sel = window.__ds.content.summary().selected;
@@ -400,7 +400,7 @@ const paladinRun = await js(() => {
   const g = window.__ds.game;
   return { sel, r, phase: g.phase, hero: g.hero?.id, weapon: g.getSnapshot().weapons[0]?.id };
 });
-check('재활성화 시 팔라딘 선택·플레이', paladinRun.sel === 'paladin' && paladinRun.phase === 'playing' && paladinRun.hero === 'paladin' && paladinRun.weapon === 'blessedHammer', JSON.stringify(paladinRun));
+check('재활성화 시 성기사 선택·플레이', paladinRun.sel === 'paladin' && paladinRun.phase === 'playing' && paladinRun.hero === 'paladin' && paladinRun.weapon === 'blessedHammer', JSON.stringify(paladinRun));
 const off = await js(() => {
   window.__ds.ui.toHome();
   const r = window.__ds.content.testMode(false);
@@ -524,7 +524,7 @@ for (const vp of VIEWPORTS) {
   check(`${vp.name} 선택 카드 표시`, a.sel === 'amazon', String(a.sel));
 }
 
-// 선택 카드 시각 확인용 스크린샷(소서리스)
+// 선택 카드 시각 확인용 스크린샷(서리술사)
 await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
 await js(() => {
   window.__ds.ui.toHome();

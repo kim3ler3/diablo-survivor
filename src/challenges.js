@@ -1,4 +1,4 @@
-// 디아블로 서바이버 — PROJECT 2 PHASE C · 도전과제 20종
+// 다크 서바이버스 — PROJECT 2 PHASE C · 도전과제 20종
 //
 // 조건은 "계정에 저장된 사실"만 본다(기록 records · 누적 통계 stats · 도감 codex · 강화 upgrades).
 // 한 판이 끝날 때 evaluateChallenges()가 전체를 다시 검사하므로, 조건을 만족하면 그 판에서 달성으로 기록된다.
@@ -34,8 +34,8 @@ export const CHALLENGES = [
   },
   {
     id: 'clearCow',
-    name: '카우 목초지 정복',
-    desc: '카우 목초지를 아무 난이도로 클리어',
+    name: '잿빛 목초지 정복',
+    desc: '잿빛 목초지를 아무 난이도로 클리어',
     gold: 150,
     check: (a) => clearedStage(a, 'cow'),
   progress: (a) => [clearedStage(a, 'cow') ? 1 : 0, 1],
@@ -43,7 +43,7 @@ export const CHALLENGES = [
   {
     id: 'allStages',
     name: '세 전장의 지배자',
-    desc: '어둠의 숲 · 지옥 성채 · 카우 목초지를 모두 클리어',
+    desc: '어둠의 숲 · 지옥 성채 · 잿빛 목초지를 모두 클리어',
     gold: 250,
     check: (a) => clearedStage(a, 'forest') && clearedStage(a, 'hell') && clearedStage(a, 'cow'),
   progress: (a) => [STAGE_IDS.filter((s) => clearedStage(a, s)).length, 3],
@@ -67,7 +67,7 @@ export const CHALLENGES = [
   {
     id: 'heroAmazon',
     name: '바람의 사냥꾼',
-    desc: '아마존으로 클리어',
+    desc: '추적자로 클리어',
     gold: 100,
     check: (a) => heroVictories(a, 'amazon') >= 1,
   progress: (a) => [heroVictories(a, 'amazon'), 1],
@@ -75,7 +75,7 @@ export const CHALLENGES = [
   {
     id: 'heroSorceress',
     name: '얼음의 현자',
-    desc: '소서리스로 클리어',
+    desc: '서리술사로 클리어',
     gold: 100,
     check: (a) => heroVictories(a, 'sorceress') >= 1,
   progress: (a) => [heroVictories(a, 'sorceress'), 1],
@@ -83,7 +83,7 @@ export const CHALLENGES = [
   {
     id: 'heroBarbarian',
     name: '분노의 전사',
-    desc: '바바리안으로 클리어',
+    desc: '광전사로 클리어',
     gold: 100,
     check: (a) => heroVictories(a, 'barbarian') >= 1,
   progress: (a) => [heroVictories(a, 'barbarian'), 1],
@@ -138,16 +138,16 @@ export const CHALLENGES = [
   },
   {
     id: 'bossDiablo',
-    name: '공포의 군주 격파',
-    desc: '디아블로를 처음으로 처치',
+    name: '재앙의 심장 격파',
+    desc: '카르가스를 처음으로 처치',
     gold: 120,
     check: (a) => !!a.stats.bosses.diablo,
   progress: (a) => [a.stats.bosses.diablo ? 1 : 0, 1],
   },
   {
     id: 'bossCowKing',
-    name: '목초지의 폭군 격파',
-    desc: '카우 킹을 처음으로 처치',
+    name: '뿔왕 격파',
+    desc: '모르그를 처음으로 처치',
     gold: 120,
     check: (a) => !!a.stats.bosses.cowKing,
   progress: (a) => [a.stats.bosses.cowKing ? 1 : 0, 1],

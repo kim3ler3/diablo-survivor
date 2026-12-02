@@ -88,7 +88,7 @@ const shot = async (p, name, clip) => {
   }
 };
 
-const STAGES = [['forest', 'forest-어둠의숲'], ['hell', 'hell-지옥성채'], ['cow', 'cow-카우목초지']];
+const STAGES = [['forest', 'forest-어둠의숲'], ['hell', 'hell-지옥성채'], ['cow', 'cow-들소목초지']];
 
 if (ONLY === 'all' || ONLY === 'mobile') {
   const browser = await launchBrowser();

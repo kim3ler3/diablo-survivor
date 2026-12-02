@@ -196,7 +196,7 @@ g.player.moveX = 1;
 const phaseBefore = g.player.walkPhase;
 g.update(1 / 60);
 check('걷기 위상이 이동 중에 증가한다', g.player.walkPhase > phaseBefore, `${phaseBefore.toFixed(3)} → ${g.player.walkPhase.toFixed(3)}`);
-// 직업 고유 무기(휠윈드)가 적을 때리면 공격 모션이 켜진다
+// 직업 고유 무기(회오리 베기)가 적을 때리면 공격 모션이 켜진다
 g.debug.spawnAt('fallen', g.player.x + 80, g.player.y, false);
 for (const e of g.enemies) { e.spawnT = 0; e.hp = 1e9; e.maxHp = 1e9; e.atkT = 1e9; e.speed = 0; }
 let atkSeen = 0;
@@ -403,7 +403,7 @@ for (const s of M) {
 check('모든 프레임이 비어 있지 않다(점유율 2% 이상)', minCov >= 2, `최소 점유 ${minCov}%`);
 check('모든 프레임의 발끝이 시트 기준선(foot)에 정렬(±2px)', worstFoot <= 2, `최악 ${worstFoot}px`);
 // 골반 앵커 = '그 프레임의 세로 45~60% 띠에서 불투명 픽셀이 있는 열'의 중앙값.
-//   무기가 골반 높이를 가로지르는 프레임(바바리안 강타·피격)은 그 열이 무기 쪽으로 끌려가므로
+//   무기가 골반 높이를 가로지르는 프레임(광전사 강타·피격)은 그 열이 무기 쪽으로 끌려가므로
 //   시트 중앙값 대비 ±10px로 본다(배치 자체는 모든 프레임이 같은 앵커를 쓰도록 2패스로 맞췄다).
 check('모든 상태 프레임의 골반 앵커가 시트 기준에서 벗어나지 않는다(±10px)', worstAx <= 10, `최악 ${worstAx}px`);
 // 흰 프린지 규격(PHASE B §5.3): 캐릭터·몹 ≤0.5%. 단 냉기 광구·서리 볼트처럼 '스스로 빛나는' 픽셀이

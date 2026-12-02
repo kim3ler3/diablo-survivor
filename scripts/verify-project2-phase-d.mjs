@@ -132,7 +132,7 @@ section('A. 데이터 계약 — 스테이지·몹 특성·이벤트·긴장 곡
     for (const k of keys) s += Math.abs((a[k] || 0) - (b[k] || 0));
     return s;
   };
-  check('세 스테이지의 몹 구성이 서로 다르다(분포 차이 ≥ 40%p)', diffOf(dF, dH) >= 0.4 && diffOf(dH, dC) >= 0.4 && diffOf(dF, dC) >= 0.4, `숲↔지옥 ${(diffOf(dF, dH) * 100).toFixed(0)}%p · 지옥↔카우 ${(diffOf(dH, dC) * 100).toFixed(0)}%p · 숲↔카우 ${(diffOf(dF, dC) * 100).toFixed(0)}%p`);
+  check('세 스테이지의 몹 구성이 서로 다르다(분포 차이 ≥ 40%p)', diffOf(dF, dH) >= 0.4 && diffOf(dH, dC) >= 0.4 && diffOf(dF, dC) >= 0.4, `숲↔지옥 ${(diffOf(dF, dH) * 100).toFixed(0)}%p · 지옥↔들소 ${(diffOf(dH, dC) * 100).toFixed(0)}%p · 숲↔들소 ${(diffOf(dF, dC) * 100).toFixed(0)}%p`);
 
   const traits = Object.values(MOBS).map((m) => m.trait);
   const allowed = new Set(['pack', 'charger', 'shooter', 'brute']);
@@ -176,11 +176,11 @@ section('A. 데이터 계약 — 스테이지·몹 특성·이벤트·긴장 곡
 
   const orderOk = STAGES[0].bosses.join('>') === 'andariel>duriel>diablo' && STAGES[1].bosses.join('>') === 'mephisto>baal>diablo' && STAGES[2].bosses.join('>') === 'duriel>andariel>cowKing';
   const orderDiff = new Set(STAGES.map((s) => s.bosses.join('>'))).size === 3;
-  check('보스 등장 순서가 스테이지별 특색을 갖는다(숲 역병→돌진→공포 / 지옥 증오→군세→공포 / 카우 돌진→역병→폭군)', orderOk && orderDiff, STAGES.map((s) => `${s.id}:${s.bosses.join('>')}`).join(' / '));
+  check('보스 등장 순서가 스테이지별 특색을 갖는다(숲 역병→돌진→공포 / 지옥 증오→군세→공포 / 들소 돌진→역병→폭군)', orderOk && orderDiff, STAGES.map((s) => `${s.id}:${s.bosses.join('>')}`).join(' / '));
 
   const eff = (s) => s.mobs.reduce((a, m) => a + (s.weights[m] / 100) * MOBS[m].hp * (s.mobHpMul || 1), 0);
   const effD = (s) => s.mobs.reduce((a, m) => a + (s.weights[m] / 100) * MOBS[m].dmg * (s.mobDmgMul || 1), 0);
-  check('스테이지 몹 체력 보정 — 평균 체력이 숲 ≤ 지옥 ≤ 카우(구성 차이가 난이도 폭발로 이어지지 않음)', eff(STAGES[0]) <= eff(STAGES[1]) + 2 && eff(STAGES[1]) <= eff(STAGES[2]) + 2 && eff(STAGES[2]) / eff(STAGES[0]) < 1.6, STAGES.map((s) => `${s.id} 평균HP ${eff(s).toFixed(1)}·공격 ${effD(s).toFixed(2)}`).join(' / '));
+  check('스테이지 몹 체력 보정 — 평균 체력이 숲 ≤ 지옥 ≤ 들소(구성 차이가 난이도 폭발로 이어지지 않음)', eff(STAGES[0]) <= eff(STAGES[1]) + 2 && eff(STAGES[1]) <= eff(STAGES[2]) + 2 && eff(STAGES[2]) / eff(STAGES[0]) < 1.6, STAGES.map((s) => `${s.id} 평균HP ${eff(s).toFixed(1)}·공격 ${effD(s).toFixed(2)}`).join(' / '));
 
   const D = data.DIFFICULTIES;
   const fieldsOk = D.every((d) => d.xpMul > 0 && d.bossHpMul > 0 && d.bossGapMul > 0 && d.eliteEvery > 0 && d.rampSec > 0);
@@ -237,9 +237,9 @@ section('B. 실제 스폰 구성 — 스테이지 몹 풀이 실제로 등장하
   };
   const fallenForest = share('forest', 'fallen');
   const fallenOthers = Math.max(share('hell', 'fallen'), share('cow', 'fallen'));
-  check('일반 몹 구성이 스테이지마다 다르다(숲 fallen 비중 > 30% · 지옥·카우 fallen 비중 < 5%)', fallenForest > 0.3 && fallenOthers < 0.05, `숲 ${(fallenForest * 100).toFixed(0)}% · 지옥 ${(share('hell', 'fallen') * 100).toFixed(0)}% · 카우 ${(share('cow', 'fallen') * 100).toFixed(0)}%`);
-  check('지옥 성채 — 원거리 사격형(해골·독군주·죽음군주) 비중 25% 이상', share('hell', 'skeleton') + share('hell', 'venomlord') + share('hell', 'deathlord') > 0.25, `${((share('hell', 'skeleton') + share('hell', 'venomlord') + share('hell', 'deathlord')) * 100).toFixed(0)}%`);
-  check('카우 목초지 — 카우·카우 투사(묵직한 무리) 비중 45% 이상', share('cow', 'cow') + share('cow', 'cowChampion') > 0.45, `${((share('cow', 'cow') + share('cow', 'cowChampion')) * 100).toFixed(0)}%`);
+  check('일반 몹 구성이 스테이지마다 다르다(숲 fallen 비중 > 30% · 지옥·들소 fallen 비중 < 5%)', fallenForest > 0.3 && fallenOthers < 0.05, `숲 ${(fallenForest * 100).toFixed(0)}% · 지옥 ${(share('hell', 'fallen') * 100).toFixed(0)}% · 들소 ${(share('cow', 'fallen') * 100).toFixed(0)}%`);
+  check('지옥 성채 — 원거리 사격형(해골·독날개 군주·뼈갑 군주) 비중 25% 이상', share('hell', 'skeleton') + share('hell', 'venomlord') + share('hell', 'deathlord') > 0.25, `${((share('hell', 'skeleton') + share('hell', 'venomlord') + share('hell', 'deathlord')) * 100).toFixed(0)}%`);
+  check('잿빛 목초지 — 들소·들소 투사(묵직한 무리) 비중 45% 이상', share('cow', 'cow') + share('cow', 'cowChampion') > 0.45, `${((share('cow', 'cow') + share('cow', 'cowChampion')) * 100).toFixed(0)}%`);
 
   // 팩 스폰 — 한 번의 spawnBatch 가 같은 몹 2마리 이상을 서로 가까이(120px) 만든다
   seed(9090);
@@ -298,7 +298,7 @@ section('C. 몹 특성 — 돌진·원거리 사격·넉백 저항');
     }
     if (gm.dead) break;
   }
-  check('돌진형(고트맨) — 전조 후 실제 돌진이 발생', sawWind && dashSeen, `전조 ${sawWind} · 돌진 ${dashSeen}`);
+  check('돌진형(뿔염소 사냥꾼) — 전조 후 실제 돌진이 발생', sawWind && dashSeen, `전조 ${sawWind} · 돌진 ${dashSeen}`);
   check('돌진 속도가 기본 이동의 2배 이상', fastest > gm.speed * 2, `${fastest.toFixed(0)}px/s (기본 ${gm.speed.toFixed(0)})`);
 
   // shooter — 실제 탄을 쏘고, 탄에 mob 표식이 붙는다
@@ -363,7 +363,7 @@ section('C. 몹 특성 — 돌진·원거리 사격·넉백 저항');
   check('몹 탄환 피해가 hurtBy.mobProjectile 로 집계된다(보스 탄환과 구분)', (hg.hurtBy.mobProjectile || 0) >= 1 && !hg.hurtBy.bossProjectile, JSON.stringify(hg.hurtBy));
 
   // 팩 특성 설정 확인
-  check('무리형(폴른·스카라브)의 팩 크기가 정의되어 있다', MOBS.fallen.packMin >= 2 && MOBS.scarab.packMax > MOBS.scarab.packMin, `fallen ${MOBS.fallen.packMin}~${MOBS.fallen.packMax} · scarab ${MOBS.scarab.packMin}~${MOBS.scarab.packMax}`);
+  check('무리형(잿불 임프·모래딱정)의 팩 크기가 정의되어 있다', MOBS.fallen.packMin >= 2 && MOBS.scarab.packMax > MOBS.scarab.packMin, `fallen ${MOBS.fallen.packMin}~${MOBS.fallen.packMax} · scarab ${MOBS.scarab.packMin}~${MOBS.scarab.packMax}`);
 }
 
 // =====================================================================
@@ -453,7 +453,7 @@ section('E. 난이도 성격 — 경험치·보스·정예·램프');
   check('같은 보스에서 난이도 순서대로 체력이 높다(쉬움 < 보통 < 어려움)', be < bn && bn < bh && Math.abs(be / e0 - D[0].bossHpMul * 1.0) < 0.01, `${Math.round(be)} / ${Math.round(bn)} / ${Math.round(bh)}`);
   const cowBoss = bossHp('easy', 'cow', 2);
   const cowWant = expectBoss('easy', 'cow', 2);
-  check('스테이지 보스 체력 배율 — 카우 1.12배(묵직함)', Math.abs(cowBoss / cowWant - 1) < 0.001 && STAGES[2].bossHpMul === 1.12, `${Math.round(cowBoss)}`);
+  check('스테이지 보스 체력 배율 — 들소 1.12배(묵직함)', Math.abs(cowBoss / cowWant - 1) < 0.001 && STAGES[2].bossHpMul === 1.12, `${Math.round(cowBoss)}`);
 
   // 보스 공세 간격: hard 가 easy 보다 짧다
   function bossGap(diff) {
@@ -529,14 +529,14 @@ section('F. 구조 보존 — 180초·보스 대기열·최종 보스 처치 100
     g.update(1 / 60);
     if (g.boss && !seen.includes(g.boss.typeId)) seen.push(g.boss.typeId);
   }
-  check('60초 보스가 예정대로 등장(숲=안다리엘)', seen[0] === 'andariel', seen.join('>'));
+  check('60초 보스가 예정대로 등장(숲=라스)', seen[0] === 'andariel', seen.join('>'));
   check('180초 구조 유지 — 스테이지 duration 180 · 최종 보스 index 2', STAGES.every((s) => s.duration === 180 && s.bossAt[2] === 180));
 
   seed(102);
   const f = newGame('barbarian', 'cow', 'easy');
   f.debug.spawnScheduled(2);
   f.debug.step(0.5);
-  check('카우 최종 보스 = 카우 킹 · finalPhase', !!f.boss && f.boss.typeId === 'cowKing' && f.finalPhase, `${f.boss && f.boss.typeId}`);
+  check('들소 최종 보스 = 모르그 · finalPhase', !!f.boss && f.boss.typeId === 'cowKing' && f.finalPhase, `${f.boss && f.boss.typeId}`);
   f.debug.killBoss();
   f.debug.step(0.3);
   check('최종 보스 처치 → finalBossDefeated · 대기열 비움 · 진행도 100%', f.finalBossDefeated && f.bossQueue.length === 0 && f.runProgress() === 100, `pct=${f.runProgress()}`);

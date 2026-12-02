@@ -5,7 +5,7 @@
 //  4) HUD 9칸(무기 3 + 패시브 6) 표시: 4해상도에서 겹침·잘림 0, 슬롯 9개 전부 렌더 + 스크린샷
 //  5) 홈 UI가 직업 무기 6종을 받아도 깨지지 않는 구조(CSS) 확인: 4해상도 주입 감사
 //  6) 신규 무기 상태 초기화 구조: cd NaN 없음 + 커스텀 필드 보존
-//  7) 분석 검증(읽기+실측): 라이트닝 퓨리 분열 피해 집계 누락, 체인 라이트닝 집계 정상 → 약한 위력
+//  7) 분석 검증(읽기+실측): 뇌창 폭풍 분열 피해 집계 누락, 연쇄 번개 집계 정상 → 약한 위력
 // 사용: node scripts/verify-v28-base.mjs
 import http from 'node:http';
 import fs from 'node:fs';
@@ -192,14 +192,14 @@ const slotsApi = await js(() => window.__ds.slots);
 check('__ds.slots = 무기 3 · 패시브 6 · 최대 9', slotsApi.maxWeapons === 3 && slotsApi.maxPassives === 6 && slotsApi.maxSlots === 9, JSON.stringify(slotsApi));
 const summary0 = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active 유지', summary0.mode === 'active', summary0.mode);
-check('활성 무기 18종(아마존 6 · 바바리안 6 · 소서리스 6)', summary0.weapons.filter((w) => w.active).length === 18, summary0.weapons.filter((w) => w.active).map((w) => w.id).join(','));
+check('활성 무기 18종(추적자 6 · 광전사 6 · 서리술사 6)', summary0.weapons.filter((w) => w.active).length === 18, summary0.weapons.filter((w) => w.active).map((w) => w.id).join(','));
 const ACTIVE_BY_HERO = {
   amazon: ['multiShot', 'lightningFury', 'returningChakram', 'shardburst', 'arrowstorm', 'piercer'],
   sorceress: ['frozenOrb', 'blizzard', 'chainLightning', 'meteor', 'frostburst', 'emberWyrm'],
   barbarian: ['whirlwind', 'doubleThrow', 'hammerOfAncients', 'seismicSlam', 'decisiveStrike', 'groundStomp'],
 };
 check(
-  '직업별 활성 무기 구성(바바리안 6종 · 아마존 6종 · 소서리스 4종)',
+  '직업별 활성 무기 구성(광전사 6종 · 추적자 6종 · 서리술사 4종)',
   Object.entries(ACTIVE_BY_HERO).every(([hero, ids]) => ids.every((id) => summary0.weapons.find((w) => w.id === id)?.active === true)) &&
     summary0.weapons.filter((w) => w.active).length === 18,
 );
@@ -264,7 +264,7 @@ async function freshRun(hero = 'amazon', opts = {}) {
   );
 }
 const startRun = await freshRun('amazon');
-check('아마존 시작 — 기본 무기 1종', startRun.phase === 'playing' && startRun.weapons.length === 1 && startRun.weapons[0] === 'multiShot', startRun.weapons.join(','));
+check('추적자 시작 — 기본 무기 1종', startRun.phase === 'playing' && startRun.weapons.length === 1 && startRun.weapons[0] === 'multiShot', startRun.weapons.join(','));
 const slotTest = await js(() => {
   const g = window.__ds.game;
   const a1 = g.addWeapon('lightningFury', true);
@@ -373,7 +373,7 @@ const wState = await js(() => {
   };
 });
 check('쿨다운형 무기 cd 유한(0.2~0.35)', wState.multi.finiteCd && wState.multi.cd >= 0.2 && wState.multi.cd <= 0.36, String(wState.multi.cd));
-check('쿨다운 없는 지속형(휠윈드) cd=0 (NaN 없음)', wState.whirl.cd === 0, String(wState.whirl.cd));
+check('쿨다운 없는 지속형(회오리 베기) cd=0 (NaN 없음)', wState.whirl.cd === 0, String(wState.whirl.cd));
 check('공통 상태 필드(궤도·타격기록·타이머) 초기화', wState.multi.hitTimes && wState.multi.hasBase && Number.isFinite(wState.multi.orbit));
 check('커스텀 상태 필드(extra) 전달', wState.custom.extra === 7 && wState.custom.charge === 2, JSON.stringify({ lastKills: wState.custom.extra, charge: wState.custom.charge }));
 check('미정의 무기 id도 예외 없이 안전 초기화', wState.unknown.id === 'totallyNewWeapon' && wState.unknown.cd === 0, JSON.stringify({ cd: wState.unknown.cd }));
@@ -515,7 +515,7 @@ await js(() => window.__ds.ui.toHome());
 note('\n========== G. 홈 화면 무기 6종 대비 구조 ==========');
 async function injectSixWeapons() {
   return js(() => {
-    // v2.8.2 — 아마존이 실제로 6종이 되면서 주입은 '6칩까지 부족한 만큼만' 한다(구조 감사 목적 유지)
+    // v2.8.2 — 추적자이 실제로 6종이 되면서 주입은 '6칩까지 부족한 만큼만' 한다(구조 감사 목적 유지)
     const skills = document.querySelector('#hero-detail .hd-skills');
     const chips = [...skills.querySelectorAll('.hd-skill')];
     const need = Math.max(0, 6 - chips.length);
@@ -633,7 +633,7 @@ await js(() => window.__ds.ui.selectHero('amazon'));
 await sleep(200);
 
 // ---------- H. 분석 검증 (읽기 확인 + 실측) ----------
-note('\n========== H. 라이트닝 퓨리 · 체인 라이트닝 기여도 원인 ==========');const fury = await js(() => {
+note('\n========== H. 뇌창 폭풍 · 연쇄 번개 기여도 원인 ==========');const fury = await js(() => {
   const ds = window.__ds;
   ds.ui.toHome();
   ds.ui.playHero('amazon', 'forest', 'easy');
@@ -659,10 +659,10 @@ note('\n========== H. 라이트닝 퓨리 · 체인 라이트닝 기여도 원�
     splitDmgExpected: true,
   };
 });
-note(`  라이트닝 퓨리 단독(Lv.5) 30초: 총 피해 ${fury.total} · dmgBy 집계 ${fury.attributed} (직접 타격 ${fury.direct}) · 집계율 ${fury.ratio === null ? '-' : (fury.ratio * 100).toFixed(1) + '%'}`);
-check('라이트닝 퓨리 피해가 실제로는 발생', fury.total > 0, String(fury.total));
+note(`  뇌창 폭풍 단독(Lv.5) 30초: 총 피해 ${fury.total} · dmgBy 집계 ${fury.attributed} (직접 타격 ${fury.direct}) · 집계율 ${fury.ratio === null ? '-' : (fury.ratio * 100).toFixed(1) + '%'}`);
+check('뇌창 폭풍 피해가 실제로는 발생', fury.total > 0, String(fury.total));
 check(
-  '라이트닝 퓨리 분열 피해가 dmgBy에 정상 집계(v2.8.1 수정 반영 — 집계율 98% 이상)',
+  '뇌창 폭풍 분열 피해가 dmgBy에 정상 집계(v2.8.1 수정 반영 — 집계율 98% 이상)',
   fury.total > 0 && fury.attributed >= fury.total * 0.98,
   `총 ${fury.total} · 집계 ${fury.attributed}`,
 );
@@ -686,9 +686,9 @@ const chain = await js(() => {
   const total = g.totalDamage - t0;
   return { total: Math.round(total), attributed: Math.round(attributed), own: Math.round(own.dmg), hits: own.hits, dps: Math.round(total / 30) };
 });
-note(`  체인 라이트닝 단독(Lv.5) 30초: 총 피해 ${chain.total} · 집계 ${chain.attributed} · 타격 ${chain.hits}회 · DPS ${chain.dps}`);
-check('체인 라이트닝 피해는 dmgBy에 정상 집계', chain.attributed >= chain.total * 0.98, `${chain.attributed}/${chain.total}`);
-check('체인 라이트닝 실측 DPS는 낮음(단일 연쇄 붕괴)', chain.dps < 120, `${chain.dps} dps`);
+note(`  연쇄 번개 단독(Lv.5) 30초: 총 피해 ${chain.total} · 집계 ${chain.attributed} · 타격 ${chain.hits}회 · DPS ${chain.dps}`);
+check('연쇄 번개 피해는 dmgBy에 정상 집계', chain.attributed >= chain.total * 0.98, `${chain.attributed}/${chain.total}`);
+check('연쇄 번개 실측 DPS는 낮음(단일 연쇄 붕괴)', chain.dps < 120, `${chain.dps} dps`);
 
 // ---------- I. 콘솔 ----------
 note('\n========== I. 콘솔 · 마무리 ==========');

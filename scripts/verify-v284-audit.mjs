@@ -3,9 +3,9 @@
 //   B. 카드/초월 시뮬레이션: 초월 카드 등장 확률·조건 표시 · 최대 레벨 카드 미등장 · 3무기 초월 도달 가능성
 //   C. 패시브 가치 실측: 분노·신속·연사·불굴·질풍·영혼 자석이 실제 플레이에서 무엇을 바꾸는지
 //   D. 18종 감사: Lv.5/초월 단일 보스·6기 무리 DPS · 피해 집계 100% · 자해 0 · 투사체 상한
-//   E. 버그 수정 검증: 넉백 방향(X·Y) · 보스 CC(빙결) 점유율 · 프로즌 오브 방출 중복 흡수 · 종료 잔류물
+//   E. 버그 수정 검증: 넉백 방향(X·Y) · 보스 CC(빙결) 점유율 · 얼음 구체 방출 중복 흡수 · 종료 잔류물
 //   F. 1배속/3배속 일치
-//   G. 연출/판정 일치(휠윈드 고리 · 화살비 낙하 판정 ≤ 연출)
+//   G. 연출/판정 일치(회오리 베기 고리 · 화살비 낙하 판정 ≤ 연출)
 //   H. 화면: 초월 카드 조건 표시 · 홈 초월 칩 · 3해상도 HUD 9칸
 // 사용: node scripts/verify-v284-audit.mjs   (DS_STAGE=core|media 로 나눠 실행 가능)
 import http from 'node:http';
@@ -24,6 +24,18 @@ const STAGE = process.env.DS_STAGE || 'all';
 const doCore = STAGE === 'all' || STAGE === 'core';
 const doMedia = STAGE === 'all' || STAGE === 'media';
 
+// v3.2.0 IP 표시명 교체 — 화면에 보이는 문자열(name·title·desc·sub·flavor·style·mood·toast)은
+//   밸런스 계약이 아니다. 비교에서만 제외하고, ID·수치·구조는 그대로 대조한다(숫자가 바뀌면 실패).
+const DISPLAY_KEYS = new Set(['name', 'title', 'desc', 'sub', 'flavor', 'style', 'mood', 'toast']);
+const stripDisplay = (v) => {
+  if (Array.isArray(v)) return v.map(stripDisplay);
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const [k, x] of Object.entries(v)) if (!(DISPLAY_KEYS.has(k) && typeof x === 'string')) o[k] = stripDisplay(x);
+    return o;
+  }
+  return v;
+};
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]).replace(/^\/diablo-survivor/, '') || '/';
@@ -77,14 +89,14 @@ for (const id of dataMod.ACTIVE_WEAPON_IDS) counts[dataMod.WEAPONS[id].passive] 
 check('활성 18종 = 패시브 6종 × 3 (3/3/3/3/3/3)', Object.keys(counts).length === 6 && Object.values(counts).every((v) => v === 3) && Object.values(counts).reduce((a, b) => a + b, 0) === 18, Object.entries(counts).map(([k, v]) => `${PNAME[k]}:${v}`).join(' · '));
 check('초월 조건은 그대로(무기 Lv.5 + 짝 패시브 Lv.1) — 무기별 passive 참조 하나로만 판정', Object.values(dataMod.WEAPONS).filter((w) => w.enabled !== false).every((w) => typeof w.passive === 'string' && dataMod.PASSIVES[w.passive]));
 const changed = dataMod.ACTIVE_WEAPON_IDS.filter((id) => dataMod.WEAPONS[id].passive !== prev.WEAPONS[id].passive);
-check('PHASE B로 바뀐 짝 패시브는 2종뿐(선조의 망치 · 라이트닝 퓨리)', changed.sort().join(',') === 'hammerOfAncients,lightningFury', changed.map((id) => `${id}: ${prev.WEAPONS[id].passive}→${dataMod.WEAPONS[id].passive}`).join(' · '));
+check('PHASE B로 바뀐 짝 패시브는 2종뿐(고대의 망치 · 뇌창 폭풍)', changed.sort().join(',') === 'hammerOfAncients,lightningFury', changed.map((id) => `${id}: ${prev.WEAPONS[id].passive}→${dataMod.WEAPONS[id].passive}`).join(' · '));
 check('나머지 16종은 v2.8.3과 같은 짝(재배치 최소화)', dataMod.ACTIVE_WEAPON_IDS.filter((id) => !['hammerOfAncients', 'lightningFury'].includes(id)).every((id) => dataMod.WEAPONS[id].passive === prev.WEAPONS[id].passive), '16/16');
 // v2.8.5 PHASE D — 18종 밸런스 조정으로 10종의 수치가 의도적으로 바뀌었다. 그 10종을 빼고 나머지 8종이 v2.8.3 그대로인지 본다.
 const PHASE_D_TOUCHED = ['meteor', 'doubleThrow', 'whirlwind', 'returningChakram', 'chainLightning', 'frostburst', 'emberWyrm', 'hammerOfAncients', 'seismicSlam', 'groundStomp'];
 // PHASE E — 피해량은 그대로 두고 지원 수치(관통·연쇄·유지거리)만 조정한 6종을 추가로 뺀다.
 const PHASE_E_SUPPORT = ['piercer', 'lightningFury', 'returningChakram', 'chainLightning', 'emberWyrm', 'frostburst'];
 const untouched = dataMod.ACTIVE_WEAPON_IDS.filter((id) => !PHASE_D_TOUCHED.includes(id) && !PHASE_E_SUPPORT.includes(id));
-const numSame = untouched.every((id) => JSON.stringify([dataMod.WEAPONS[id].levels, dataMod.WEAPONS[id].evoStats, dataMod.WEAPONS[id].evo]) === JSON.stringify([prev.WEAPONS[id].levels, prev.WEAPONS[id].evoStats, prev.WEAPONS[id].evo]));
+const numSame = untouched.every((id) => JSON.stringify(stripDisplay([dataMod.WEAPONS[id].levels, dataMod.WEAPONS[id].evoStats, dataMod.WEAPONS[id].evo])) === JSON.stringify(stripDisplay([prev.WEAPONS[id].levels, prev.WEAPONS[id].evoStats, prev.WEAPONS[id].evo])));
 check(`PHASE D/E 대상이 아닌 ${untouched.length}종의 Lv.1~5·초월 수치가 v2.8.3과 완전 일치`, numSame, `${untouched.length}종`);
 // PHASE E — 조정한 6종의 주 피해량(Lv.5·초월)은 PHASE D 값 그대로 (지원 수치만 바뀜)
 {
@@ -113,8 +125,9 @@ check('무기 30종 · 초월 18종 · 슬롯 무기3/패시브6 · HUD 9칸 유
 {
   // PHASE D — 몹 10종의 그림이 상태 시트로 교체되어 img 경로만 바뀌었다. 능력치·이름·크기·특성은 그대로다.
   //   그림 경로를 뺀 전 필드를 비교한다(분리이지 완화가 아니다 — 새 경로는 verify-project3-phase-d 가 파일 존재까지 확인한다).
-  const core = (m) => ({ id: m.id, name: m.name, hp: m.hp, speed: m.speed, dmg: m.dmg, xp: m.xp, size: m.size, gold: m.gold });
+  const core = (m) => ({ id: m.id, hp: m.hp, speed: m.speed, dmg: m.dmg, xp: m.xp, size: m.size, gold: m.gold });
   const mobsSame = Object.keys(prev.MOBS).every((id) => dataMod.MOBS[id] && JSON.stringify(core(dataMod.MOBS[id])) === JSON.stringify(core(prev.MOBS[id]))) && Object.keys(dataMod.MOBS).length === 10;
+  // v3.2.0 — 몹 표시명은 교체 대상이다(core 비교에서 name 은 stripDisplay 로 빠진다).
   const diffCore = (d) => ({ id: d.id, hpMul: d.hpMul, dmgMul: d.dmgMul, spawnMul: d.spawnMul, speedMul: d.speedMul, goldMul: d.goldMul });
   const diffSame = dataMod.DIFFICULTIES.every((d, i) => prev.DIFFICULTIES[i] && JSON.stringify(diffCore(d)) === JSON.stringify(diffCore(prev.DIFFICULTIES[i])));
   const stageSame = dataMod.STAGES.every((s, i) => s.id === prev.STAGES[i].id && s.duration === prev.STAGES[i].duration && s.bossAt.join(',') === prev.STAGES[i].bossAt.join(','));
@@ -124,10 +137,10 @@ check('무기 30종 · 초월 18종 · 슬롯 무기3/패시브6 · HUD 9칸 유
   // PHASE D — 보스 6종도 그림이 새 일러스트/시트로 바뀌었다(패턴·수치·이름·칭호는 불변). img 만 뺀다.
   const bossCore = (b) => { const { img, ...rest } = b; return rest; };
   check(
-    '보스 6 · 영웅(능력치) · 패시브 수치가 v2.8.3과 완전 일치',
-    JSON.stringify([Object.values(dataMod.BOSSES).map(bossCore), dataMod.HEROES.map(heroCore), dataMod.PASSIVES]) ===
-      JSON.stringify([Object.values(prev.BOSSES).map(bossCore), prev.HEROES.map(heroCore), prev.PASSIVES]),
-    '그림 경로(img·walkImg) 제외 비교'
+    '보스 6 · 영웅(능력치) · 패시브 수치가 v2.8.3과 완전 일치(표시명 제외)',
+    JSON.stringify(stripDisplay([Object.values(dataMod.BOSSES).map(bossCore), dataMod.HEROES.map(heroCore), dataMod.PASSIVES])) ===
+      JSON.stringify(stripDisplay([Object.values(prev.BOSSES).map(bossCore), prev.HEROES.map(heroCore), prev.PASSIVES])),
+    '그림 경로(img·walkImg)·표시 문자열 제외 비교'
   );
   check('몹 10종 기본 능력치 · 난이도 기존 배율 · 스테이지 3종 기본 구조가 v2.8.3과 일치(PHASE D는 특성·구성만 추가)', mobsSame && diffSame && stageSame);
 }
@@ -180,7 +193,7 @@ const installHelpers = () =>
       const e = {
         id: ++T._id,
         typeId: boss ? 'diablo' : 'fallen',
-        def: boss ? { id: 'diablo', name: '디아블로', size: 172 } : { id: 'fallen', name: '폴른', size: 44 },
+        def: boss ? { id: 'diablo', name: '카르가스', size: 172 } : { id: 'fallen', name: '잿불 임프', size: 44 },
         x: p.x + (o.dx || 0),
         y: p.y + (o.dy || 0),
         r: boss ? 58 : o.r || 16,
@@ -357,7 +370,7 @@ const installHelpers = () =>
       });
     T.moveValue = (lv) => {
       // (1) 2초 동안 실제로 이동한 거리 — 이동속도 패시브의 직접 효과
-      // (2) 300px 앞 고정 보스에 '선조의 망치'가 처음 닿기까지 걸린 시간(사거리 174 + 보스 몸통 58)
+      // (2) 300px 앞 고정 보스에 '고대의 망치'가 처음 닿기까지 걸린 시간(사거리 174 + 보스 몸통 58)
       // (3) 사거리(232px)에 처음 들어선 시각 — 이동속도가 직접 바꾸는 양
       //     초기 쿨다운은 createWeapon 이 0.2~0.35초 난수로 정하고, 타격은 쿨다운 격자에 맞춰 나간다.
       //     그래서 '첫 타격 시각'만 비교하면 접근 시간 차이(0.08초)가 쿨다운 위상에 묻혀
@@ -495,7 +508,7 @@ const installHelpers = () =>
       return { dmg: Math.round(g.totalDamage), time: +g.time.toFixed(2) };
     };
     T.whirlRing = () => {
-      // 휠윈드 피해 고리: 안쪽(d < radius-band) 과 바깥(d > radius+band) 은 0, 고리 안은 > 0
+      // 회오리 베기 피해 고리: 안쪽(d < radius-band) 과 바깥(d > radius+band) 은 0, 고리 안은 > 0
       T.setup(['whirlwind'], { lv: 5, hero: 'barbarian' });
       const g = ds.game;
       T.dummy({ dx: 20, dy: 0, hold: { dx: 20, dy: 0 } });
@@ -567,7 +580,7 @@ if (doCore) {
     const c = g.buildChoices(3, true).find((x) => x.kind === 'evolve');
     return c ? { sub: c.sub, title: c.title } : null;
   });
-  check('초월 카드에 짝 패시브 조건이 표시된다(선조의 망치 → 질풍 Lv.1)', !!evoSub && evoSub.sub.includes('질풍') && evoSub.sub.includes('Lv.1'), JSON.stringify(evoSub));
+  check('초월 카드에 짝 패시브 조건이 표시된다(고대의 망치 → 질풍 Lv.1)', !!evoSub && evoSub.sub.includes('질풍') && evoSub.sub.includes('Lv.1'), JSON.stringify(evoSub));
 
   const sims = { evo: [], weapon: [], passive: [], focus: [] };
   for (const hero of ['amazon', 'sorceress', 'barbarian']) {
@@ -614,7 +627,7 @@ if (doCore) {
   check('영혼 자석 Lv.5가 실제 보석 수집량을 늘린다(원거리 처치 상황)', mag5.collected > mag0.collected * 1.05, `수집 ${mag0.collected}→${mag5.collected} · 획득 XP ${mag0.xp}→${mag5.xp}`);
   check('질풍 Lv.5 = 이동속도 +30%', Math.abs(mv5.speedMul / mv0.speedMul - 1.3) < 0.02, `${mv0.speedMul}→${mv5.speedMul}`);
   check('질풍 Lv.5 = 2초 이동거리 1.3배(실측)', Math.abs(mv5.dist / Math.max(1, mv0.dist) - 1.3) < 0.06, `${mv0.dist}→${mv5.dist}px`);
-  check('질풍 Lv.5가 근접 무기(선조의 망치) 사거리 진입을 앞당기고 첫 타격까지 들어간다', mv5.inRangeAt !== null && mv0.inRangeAt !== null && mv5.inRangeAt < mv0.inRangeAt && mv0.firstHitAt !== null && mv5.firstHitAt !== null, `사거리 진입 ${mv0.inRangeAt}s→${mv5.inRangeAt}s · 첫 타격 ${mv0.firstHitAt}s→${mv5.firstHitAt}s`);
+  check('질풍 Lv.5가 근접 무기(고대의 망치) 사거리 진입을 앞당기고 첫 타격까지 들어간다', mv5.inRangeAt !== null && mv0.inRangeAt !== null && mv5.inRangeAt < mv0.inRangeAt && mv0.firstHitAt !== null && mv5.firstHitAt !== null, `사거리 진입 ${mv0.inRangeAt}s→${mv5.inRangeAt}s · 첫 타격 ${mv0.firstHitAt}s→${mv5.firstHitAt}s`);
   check('분노 Lv.5 = 모든 피해 +50%', Math.abs(mul.out5.dmgMult / mul.out0.dmgMult - 1.5) < 0.01, `${mul.out0.dmgMult.toFixed(3)}→${mul.out5.dmgMult.toFixed(3)}`);
   check('신속 Lv.5 = 쿨다운 ×0.659(-34%)', Math.abs(mul.out5.cdMult / mul.out0.cdMult - Math.pow(0.92, 5)) < 0.001, mul.out5.cdMult.toFixed(3));
   check('불굴 Lv.5 = 최대체력 +110', mul.out5.maxHp - mul.out0.maxHp === 110, `${mul.out0.maxHp}→${mul.out5.maxHp}`);
@@ -652,21 +665,21 @@ if (doCore) {
   const bsBliz = await js(() => window.__t.bossStun('blizzard'));
   const bsFrost = await js(() => window.__t.bossStun('frozenOrb'));
   RES.bug.bossStun = { bliz: bsBliz, frozen: bsFrost };
-  note(`  보스 기절 점유율(빙결 장판): 블리자드 초월 ${(bsBliz.uptime * 100).toFixed(0)}% (최대 ${bsBliz.maxStun}s) · 프로즌 오브 초월 ${(bsFrost.uptime * 100).toFixed(0)}% (최대 ${bsFrost.maxStun}s)`);
-  check('블리자드 초월이 보스를 영구 정지시키지 않는다(점유율 75% 미만, 1회 기절 0.1초 이하)', bsBliz.uptime < 0.75 && bsBliz.maxStun <= 0.1, `${(bsBliz.uptime * 100).toFixed(0)}% / ${bsBliz.maxStun}s`);
-  check('프로즌 오브 초월 보스 빙결도 0.1초 이하', bsFrost.maxStun <= 0.1, `${bsFrost.maxStun}s`);
+  note(`  보스 기절 점유율(빙결 장판): 서리 폭풍 초월 ${(bsBliz.uptime * 100).toFixed(0)}% (최대 ${bsBliz.maxStun}s) · 얼음 구체 초월 ${(bsFrost.uptime * 100).toFixed(0)}% (최대 ${bsFrost.maxStun}s)`);
+  check('서리 폭풍 초월이 보스를 영구 정지시키지 않는다(점유율 75% 미만, 1회 기절 0.1초 이하)', bsBliz.uptime < 0.75 && bsBliz.maxStun <= 0.1, `${(bsBliz.uptime * 100).toFixed(0)}% / ${bsBliz.maxStun}s`);
+  check('얼음 구체 초월 보스 빙결도 0.1초 이하', bsFrost.maxStun <= 0.1, `${bsFrost.maxStun}s`);
 
   const shard5 = await js(() => window.__t.shardProbe(false));
   const shardE = await js(() => window.__t.shardProbe(true));
   RES.bug.shard = { shard5, shardE };
-  note(`  프로즌 오브 파편: Lv.5 동시피격 최대 ${shard5.maxPerFrame} · 초월 ${shardE.maxPerFrame} (DPS ${shard5.dps}/${shardE.dps})`);
-  check('프로즌 오브 — 한 프레임에 보스에 꽂히는 파편 ≤ 4(방출 중복 흡수)', shard5.maxPerFrame <= 4 && shardE.maxPerFrame <= 4, `${shard5.maxPerFrame}/${shardE.maxPerFrame}`);
-  check('프로즌 오브 — 초월이 Lv.5보다 1.5배 이상 강하고 단일 보스 DPS 500 이상(정체성 보존)', shardE.dps > shard5.dps * 1.5 && shardE.dps >= 500, `${shard5.dps}→${shardE.dps}`);
+  note(`  얼음 구체 파편: Lv.5 동시피격 최대 ${shard5.maxPerFrame} · 초월 ${shardE.maxPerFrame} (DPS ${shard5.dps}/${shardE.dps})`);
+  check('얼음 구체 — 한 프레임에 보스에 꽂히는 파편 ≤ 4(방출 중복 흡수)', shard5.maxPerFrame <= 4 && shardE.maxPerFrame <= 4, `${shard5.maxPerFrame}/${shardE.maxPerFrame}`);
+  check('얼음 구체 — 초월이 Lv.5보다 1.5배 이상 강하고 단일 보스 DPS 500 이상(정체성 보존)', shardE.dps > shard5.dps * 1.5 && shardE.dps >= 500, `${shard5.dps}→${shardE.dps}`);
 
   const residue = await js(() => window.__t.residue());
   RES.bug.residue = residue;
   note(`  종료 잔류물: 나가기 ${JSON.stringify(residue.afterQuit)} (정리 전 ${residue.mid.hazards}장판·${residue.mid.proj}투사체) · 사망 ${JSON.stringify(residue.afterDeath)} (정리 전 ${residue.mid2.hazards}·${residue.mid2.proj})`);
-  check('중도 나가기 — 장판·투사체 잔류 0(블리자드 얼음·메테오 불길·화살비·서리 포함)', residue.afterQuit.hazards === 0 && residue.afterQuit.proj === 0 && residue.mid.hazards > 0, JSON.stringify(residue.afterQuit));
+  check('중도 나가기 — 장판·투사체 잔류 0(서리 폭풍 얼음·유성 낙하 불길·화살비·서리 포함)', residue.afterQuit.hazards === 0 && residue.afterQuit.proj === 0 && residue.mid.hazards > 0, JSON.stringify(residue.afterQuit));
   check('사망 — 장판·투사체 잔류 0', residue.afterDeath.hazards === 0 && residue.afterDeath.proj === 0 && residue.mid2.hazards > 0, JSON.stringify(residue.afterDeath));
 
   const mid = await js(() => window.__t.endRunMidUpdate());
@@ -685,8 +698,8 @@ if (doCore) {
   note('\n========== G. 연출 / 판정 ==========');
   const ring = await js(() => window.__t.whirlRing());
   RES.screen.ring = ring;
-  note(`  휠윈드 판정 고리(반경 118·폭 32): 안쪽(20px) ${ring.inner}타 · 고리(118px) ${ring.ring}타 · 바깥(240px) ${ring.outer}타`);
-  check('휠윈드 — 고리 안만 맞고 안쪽·바깥은 맞지 않는다', ring.ring > 0 && ring.inner === 0 && ring.outer === 0, `${ring.inner}/${ring.ring}/${ring.outer}`);
+  note(`  회오리 베기 판정 고리(반경 118·폭 32): 안쪽(20px) ${ring.inner}타 · 고리(118px) ${ring.ring}타 · 바깥(240px) ${ring.outer}타`);
+  check('회오리 베기 — 고리 안만 맞고 안쪽·바깥은 맞지 않는다', ring.ring > 0 && ring.inner === 0 && ring.outer === 0, `${ring.inner}/${ring.ring}/${ring.outer}`);
 }
 
 if (doMedia) {

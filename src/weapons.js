@@ -1,4 +1,4 @@
-// 디아블로 서바이버 — 직업별 고유 스킬 발동 로직 (5직업 × 4스킬 + 전용 초월)
+// 다크 서바이버스 — 직업별 고유 스킬 발동 로직 (5직업 × 4스킬 + 전용 초월)
 import { WEAPONS, MAX_WEAPONS, WORLD } from './data.js';
 import { Audio } from './audio.js';
 import { WEAPON_FX, WEAPON_ART } from './fx.js';
@@ -16,7 +16,7 @@ const PROJ_STEP = {
   doubleThrow: 1,
   teeth: 1,
   poisonNova: 1,
-  // v2.8.2 아마존 신규 — 왕복 표창·확산탄은 개수가 늘면 화면 정리가 급격히 좋아지므로 절반씩만 붙인다
+  // v2.8.2 추적자 신규 — 왕복 표창·확산탄은 개수가 늘면 화면 정리가 급격히 좋아지므로 절반씩만 붙인다
   returningChakram: 0.5,
   shardburst: 0.5,
   frozenOrb: 0.5,
@@ -33,7 +33,7 @@ const weaponBaseState = () => ({
   lv: 1,
   evo: false,
   orbit: Math.random() * TAU, // 회전/궤도 시작각
-  hamT: 0, // 블레시드 해머 궤도 숨쉬기
+  hamT: 0, // 성스러운 망치 궤도 숨쉬기
   throwT: 1.2, // 망치 투척 타이머
   novaT: 0, // 노바(초월) 타이머
   shockT: 1.4, // 충격파(초월) 타이머
@@ -59,7 +59,7 @@ export function createWeapon(id, extra = {}) {
   return {
     id,
     ...weaponBaseState(),
-    // 쿨다운형 무기만 난수 지연으로 시작한다. 쿨다운이 없는 지속형(휠윈드·신규 지속형)은 0 → NaN 방지
+    // 쿨다운형 무기만 난수 지연으로 시작한다. 쿨다운이 없는 지속형(회오리 베기·신규 지속형)은 0 → NaN 방지
     cd: Number.isFinite(first.cd) ? 0.2 + Math.random() * 0.15 : 0,
     ...extra,
   };
@@ -84,21 +84,21 @@ export function weaponStats(game, wpn) {
   if (base.blades) s.blades = base.blades + (proj >= 3 ? 1 : 0);
   if (base.shards) s.shards = base.shards + Math.floor(proj / 3);
   if (base.arcs) s.arcs = base.arcs + Math.floor(proj / 2);
-  // PHASE E — 아마존 직업 특성('화살 관통', hero.perk)을 실제 효과로 구현한다.
+  // PHASE E — 추적자 직업 특성('화살 관통', hero.perk)을 실제 효과로 구현한다.
   //   관단 필드가 2 이상인 무기(관통하도록 설계된 무기)만 +1. 관통 1짜리 확산탄은 제동:
   //   확산탄은 '관통을 다 쓴 뒤 폭발'하는 구조라 관통을 늘리면 폭발 자체가 안 일어난다.
   if (base.pierce !== undefined && base.pierce > 1 && base.pierce < 99 && game.hero && game.hero.id === 'amazon') s.pierce = base.pierce + 1;
   // v2.8.2 — 개수 필드가 count가 아닌 무기(화살비 장판 화살 수·확산탄 파편 수)도 '연사' 패시브를 받는다
   if (base.arrows) s.arrows = base.arrows + Math.floor(proj / 2);
   if (base.fragments) s.fragments = base.fragments + Math.floor(proj / 3);
-  // v2.8.3 — 히드라의 한 번 사격당 화염탄 수(탑 개수를 늘리면 화면이 폭주하므로 절반씩만 붙인다)
+  // v2.8.3 — 불씨뱀의 한 번 사격당 화염탄 수(탑 개수를 늘리면 화면이 폭주하므로 절반씩만 붙인다)
   // v2.8.5 PHASE D — 상한 3발. 단일 표적에서 4발이 모두 꽂혀 연사 효과가 2.3배로 증폭되던 문제를 막는다(§6-7).
   if (base.shells) s.shells = Math.min(3, base.shells + Math.floor(proj / 2));
   if (wpn.id === 'meteor' && base.count) s.countInt = Math.max(1, Math.round(s.count));
   return s;
 }
 
-// 회전 궤도(블레시드 해머) — 안밖으로 숨쉬며 밖으로 쏟아지는 궤적(디아블로 II 느낌)
+// 회전 궤도(성스러운 망치) — 안밖으로 숨쉬며 밖으로 쏟아지는 궤적(고전 다크 판타지 느낌)
 export function orbitLayout(wpn, stats) {
   const n = Math.max(1, Math.round(stats.count));
   const maxR = stats.radius + 40;
@@ -357,7 +357,7 @@ function fireStomp(game, wpn, s, def, last = false) {
 
 /**
  * 파열 — 자기 중심 즉발 서릿폭발(근접 자폭·생존 빙결기).
- * · 블리자드와 구분: 블리자드는 '적 무리에 지정하는 원거리 지속 장판', 파열은 '내 발밑에서 즉발로 터지는 빙결'.
+ * · 서리 폭풍와 구분: 서리 폭풍는 '적 무리에 지정하는 원거리 지속 장판', 파열은 '내 발밑에서 즉발로 터지는 빙결'.
  * · 자해 없음: 적만 대상이고, 초월의 잔류 서리는 friendly 장판이라 영웅을 해치지 않는다.
  * · 초월(빙하의 파열)만 2.4초 잔류 서리를 남긴다 — 기본형에는 장판이 없다.
  */
@@ -495,13 +495,13 @@ export function updateWeapon(game, wpn, dt) {
   noteHeroFire(game, wpn);
 
   switch (wpn.id) {
-    // ================= 🏹 아마존 =================
+    // ================= 🏹 추적자 =================
     case 'multiShot': {
       const n = Math.round(s.count);
       // 적마다 화살을 하나씩 배분해 부채꼴로 흩뿌린다(한 마리에 몰아 쏘지 않게)
       const targets = nearestEnemies(game, p.x, p.y, 980, n);
       const fallback = p.dir ?? -Math.PI / 2;
-      // v2.8.6 — 부채 모양 시전 표식(멀티플 샷의 실루엣)
+      // v2.8.6 — 부채 모양 시전 표식(갈래 사격의 실루엣)
       castFx(game, wpn, def, p.x, p.y, targets[0] ? aim(p, targets[0]) : fallback, { arc: 0.9, radius: 150 });
       for (let i = 0; i < n; i++) {
         const t = targets[i];
@@ -625,7 +625,7 @@ export function updateWeapon(game, wpn, dt) {
       return;
     }
 
-    // ---- v2.8.2 아마존 신규 4종 ----
+    // ---- v2.8.2 추적자 신규 4종 ----
     case 'returningChakram': {
       // 기본 공격부터 왕복한다 — 나가기 1회 + 복귀 1회(같은 대상 최대 2타).
       // 왕복 상태는 game.updateProjectiles의 공용 로직(pr.return)을 그대로 쓰고, 여기서는 값만 넘긴다.
@@ -787,7 +787,7 @@ export function updateWeapon(game, wpn, dt) {
       return;
     }
 
-    // ================= ❄️ 소서리스 =================
+    // ================= ❄️ 서리술사 =================
     case 'frozenOrb': {
       const n = Math.round(s.count);
       const targets = nearestEnemies(game, p.x, p.y, 900, n);
@@ -975,12 +975,12 @@ export function updateWeapon(game, wpn, dt) {
       return;
     }
 
-    // ================= 🪓 바바리안 =================
+    // ================= 🪓 광전사 =================
     case 'doubleThrow': {
       const n = Math.round(s.count);
       const targets = nearestEnemies(game, p.x, p.y, 900, n);
       // 초월(쌍둥이 회오리) — 도끼가 전진 후 되돌아오며 진행 방향별 1회씩 더 번다.
-      // game.updateProjectiles의 왕복 로직(pr.return)을 그대로 공유한다(아마존 회전 표창 등 후속 무기도 같은 경로 사용).
+      // game.updateProjectiles의 왕복 로직(pr.return)을 그대로 공유한다(추적자 회전 표창 등 후속 무기도 같은 경로 사용).
       const ret = wpn.evo ? { out: 0.42, back: 0.8, dmgMul: s.returnDmgMul === undefined ? 1 : s.returnDmgMul } : null;
       castFx(game, wpn, def, p.x, p.y, targets[0] ? aim(p, targets[0]) : (p.dir ?? -Math.PI / 2), { radius: 80 });
       for (let i = 0; i < n; i++) {
@@ -1178,7 +1178,7 @@ export function updateWeapon(game, wpn, dt) {
       return;
     }
 
-    // ================= 🛡️ 팔라딘 =================
+    // ================= 🛡️ 성기사 =================
     case 'fistOfHeavens': {
       const n = Math.round(s.count);
       const targets = nearestEnemies(game, p.x, p.y, 820, n);
@@ -1253,7 +1253,7 @@ export function updateWeapon(game, wpn, dt) {
       return;
     }
 
-    // ================= 💀 네크로맨서 =================
+    // ================= 💀 강령술사 =================
     case 'boneSpear': {
       const n = Math.round(s.count);
       const targets = nearestEnemies(game, p.x, p.y, 1020, n);

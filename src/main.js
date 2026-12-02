@@ -1,4 +1,4 @@
-// 디아블로 서바이버 — 부트스트랩 · 화면 UI · 입력
+// 다크 서바이버스 — 부트스트랩 · 화면 UI · 입력
 import './style.css';
 import { HEROES, STAGES, WEAPONS, WEAPON_IDS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, allWeaponsFor, heroById, isHeroEnabled, isWeaponEnabled, activeHeroes, heroesWhereEnabled, resolveHeroId, contentModeOf, setContentMode, DEFAULT_HERO_ID, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, MAX_WEAPONS, MAX_PASSIVES } from './data.js';
 // PHASE G — 전장 바이옴 정의(검증 스크립트가 디버그 번들에서 직접 읽는다)

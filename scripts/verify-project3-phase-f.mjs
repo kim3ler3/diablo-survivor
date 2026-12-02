@@ -141,7 +141,7 @@ function dummy(g, dx, dy, opts = {}) {
   const p = g.player;
   const hp = opts.hp === undefined ? 1e9 : opts.hp;
   const e = {
-    id: ++ENT, typeId: 'fallen', def: { id: 'fallen', name: '폴른', size: 44 },
+    id: ++ENT, typeId: 'fallen', def: { id: 'fallen', name: '잿불 임프', size: 44 },
     x: p.x + dx, y: p.y + dy, r: opts.r === undefined ? 16 : opts.r, size: 44,
     hp, maxHp: hp, speed: 0, dmg: 0, xp: 0, gold: 0, elite: !!opts.elite, boss: !!opts.boss,
     flash: 0, hitFlash: 0, atkT: 1e9, slowT: 0, slow: 0, stun: 0, freezeT: 0, knockX: 0, knockY: 0,
@@ -266,7 +266,18 @@ function fresh() {
 // ============================================================
 note('\n========== C. 피해·판정 불변 ==========');
 // 무기 수치 스냅샷 — 기준 커밋(12f1ad4 = PHASE E)과 동일해야 한다
-const snapOf = (mod) => JSON.stringify(Object.fromEntries(Object.entries(mod.WEAPONS).map(([k, w]) => [k, { levels: w.levels, evoStats: w.evoStats, evo: w.evo, passive: w.passive, enabled: w.enabled !== false }])));
+// v3.2.0 IP 표시명 교체 — evo.name/flavor 는 화면 문자열이라 계약에서 제외한다(수치·ID·구조는 그대로 대조).
+const DISPLAY_KEYS = new Set(['name', 'title', 'desc', 'sub', 'flavor', 'style', 'mood', 'toast']);
+const stripDisplay = (v) => {
+  if (Array.isArray(v)) return v.map(stripDisplay);
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const [k, x] of Object.entries(v)) if (!(DISPLAY_KEYS.has(k) && typeof x === 'string')) o[k] = stripDisplay(x);
+    return o;
+  }
+  return v;
+};
+const snapOf = (mod) => JSON.stringify(stripDisplay(Object.fromEntries(Object.entries(mod.WEAPONS).map(([k, w]) => [k, { levels: w.levels, evoStats: w.evoStats, evo: w.evo, passive: w.passive, enabled: w.enabled !== false }]))));
 let baseData = null;
 try {
   const baseSrc = execSync('git show 12f1ad4:src/data.js', { cwd: REPO, encoding: 'utf8' });
@@ -276,7 +287,7 @@ try {
 } catch (err) {
   note('  (기준 커밋 12f1ad4의 data.js를 읽지 못했다: ' + String(err).slice(0, 90) + ')');
 }
-check('무기 30종 수치(레벨·초월·패시브)가 PHASE E 기준 커밋과 완전히 동일', !!baseData && snapOf(data) === snapOf(baseData), baseData ? '전 필드 동일' : '비교 불가');
+check('무기 30종 수치(레벨·초월·패시브)가 PHASE E 기준 커밋과 완전히 동일(표시명 제외)', !!baseData && snapOf(data) === snapOf(baseData), baseData ? '수치·ID 전 필드 동일' : '비교 불가');
 
 function battle(feedback, opts = {}) {
   seedMath(opts.seed || 4242);
@@ -692,7 +703,7 @@ if (debugHtml) {
       g.speed = 0;
       await nextFrames(3);
     };
-    // ① PHASE E 와 같은 기준 장면(소서리스 초월 3무기) — 절대 가독성 상한
+    // ① PHASE E 와 같은 기준 장면(서리술사 초월 3무기) — 절대 가독성 상한
     ds.ui.setShakePct(0); // 흔들림(카메라 오프셋)이 픽셀 측정을 흔들지 않게
     await setup('sorceress', ['meteor', 'blizzard', 'frostburst'], true);
     const std = await sampleSeeded();
@@ -700,7 +711,7 @@ if (debugHtml) {
     await setup('sorceress', ['meteor', 'blizzard', 'frostburst'], false);
     const stdOff = await sampleSeeded();
     g.debug.setFeedback(true);
-    // ② 근접·광역이 몰리는 장면(바바리안 초월 3무기) — PHASE F 연출이 더한 몫
+    // ② 근접·광역이 몰리는 장면(광전사 초월 3무기) — PHASE F 연출이 더한 몫
     await setup('barbarian', ['whirlwind', 'seismicSlam', 'groundStomp']);
     const melee = await sampleSeeded();
     const fb = g.debug.feedback();
@@ -721,12 +732,12 @@ if (debugHtml) {
       scale,
     };
   });
-  check('브라우저: 실제 전투에서 피드백 이벤트가 발생한다(일반·강한 공격·치명타)', Object.keys(px.byEvent).length >= 2 && Object.keys(px.byEventStd).length >= 2, `근접 ${Object.entries(px.byEvent).map(([k, v]) => k + ':' + v).join(' ')} / 소서리스 ${Object.entries(px.byEventStd).map(([k, v]) => k + ':' + v).join(' ')}`);
+  check('브라우저: 실제 전투에서 피드백 이벤트가 발생한다(일반·강한 공격·치명타)', Object.keys(px.byEvent).length >= 2 && Object.keys(px.byEventStd).length >= 2, `근접 ${Object.entries(px.byEvent).map(([k, v]) => k + ':' + v).join(' ')} / 서리술사 ${Object.entries(px.byEventStd).map(([k, v]) => k + ':' + v).join(' ')}`);
   check('브라우저: 설정 70%가 실제 셰이크 배율(0.7)로 적용된다', Math.abs(px.scale - 0.7) < 1e-9, `${px.scale}`);
-  note(`  밝은 픽셀: 기준 장면(소서리스) ${px.std.bright}% / 같은 장면 피드백 끔 ${px.stdOff.bright}% · 근접 장면 ${px.melee.bright}% (연출 레이어 제외 ${px.meleeOff.bright}%)`);
+  note(`  밝은 픽셀: 기준 장면(서리술사) ${px.std.bright}% / 같은 장면 피드백 끔 ${px.stdOff.bright}% · 근접 장면 ${px.melee.bright}% (연출 레이어 제외 ${px.meleeOff.bright}%)`);
   check('브라우저: 기준 장면(초월 3무기·몹 26)에서 밝은 픽셀 4% 이하(같은 장면 연출 끔 기준값 이하 + 0.6%p)', px.std.bright <= 4 && px.std.bright - px.stdOff.bright <= 0.6, `${px.std.bright}% (연출 끔 ${px.stdOff.bright}%)`);
   check('브라우저: 근접 최악 장면에서도 PHASE F 연출이 화면을 밝히는 몫이 0.6%p 이하', px.melee.bright - px.meleeOff.bright <= 0.6, `${px.melee.bright}% vs ${px.meleeOff.bright}% (+${(px.melee.bright - px.meleeOff.bright).toFixed(2)}%p)`);
-  check('브라우저: 근접 최악 장면도 밝은 픽셀 5% 이하(기존 휠윈드 궤적 포함)', px.melee.bright <= 5, `${px.melee.bright}%`);
+  check('브라우저: 근접 최악 장면도 밝은 픽셀 5% 이하(기존 회오리 베기 궤적 포함)', px.melee.bright <= 5, `${px.melee.bright}%`);
   check('브라우저: 순백 면적 1% 이하(아군/적 구분 유지)', px.std.white <= 1 && px.melee.white <= 1, `기준 ${px.std.white}% · 근접 ${px.melee.white}%`);
   check('브라우저: 프레임당 그리기 16.6ms 이하(60fps 예산)', px.ms <= 16.6, `${px.ms}ms`);
   check('브라우저: 콘솔 오류 0건', errors.length === 0, errors.slice(0, 1).join(' | ').slice(0, 700) || '0건');

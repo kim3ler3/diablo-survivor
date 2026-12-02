@@ -1,8 +1,8 @@
-// v2.8.2 — 아마존 무기 6종·초월 6종 로컬 dist 검증
-//  1) 데이터: 아마존 활성 6종(시작 무기 포함)·초월 6종·짝 패시브, guidedArrow/immolationArrow 비활성(데이터 보존),
-//     전체 활성 16종(바바리안 6 + 아마존 6 + 소서리스 4), 타 직업·보스·몬스터·난이도·경험치·영구강화 무변경
+// v2.8.2 — 추적자 무기 6종·초월 6종 로컬 dist 검증
+//  1) 데이터: 추적자 활성 6종(시작 무기 포함)·초월 6종·짝 패시브, guidedArrow/immolationArrow 비활성(데이터 보존),
+//     전체 활성 16종(광전사 6 + 추적자 6 + 서리술사 4), 타 직업·보스·몬스터·난이도·경험치·영구강화 무변경
 //  2) 카드·슬롯·HUD: 신규 무기 카드 등장, 비활성·타 직업 혼입 0건, 4번째 무기 차단, 초월 6/6 획득, HUD 9칸
-//  3) 실제 피해: 6종 Lv.1~5 · 초월 실측, 피해 집계 정합성(라이트닝 퓨리 직접/분열, 확산탄 직접/폭발/파편 포함),
+//  3) 실제 피해: 6종 Lv.1~5 · 초월 실측, 피해 집계 정합성(뇌창 폭풍 직접/분열, 확산탄 직접/폭발/파편 포함),
 //     단일 보스 vs 다수 몬스터 DPS, 초월 전후 배율, 투사체 최대 수
 //  4) 회전 표창 왕복 1회 · 동일 대상 최대 2타 · 이동 중인 플레이어 복귀·소멸
 //  5) 확산탄: 파편 재분열·연쇄 없음, 플레이어 자해 없음, 투사체 상한
@@ -61,17 +61,17 @@ note('========== A. 데이터 계약 ==========');
 const dataMod = await import('file://' + path.resolve(SRC, 'data.js'));
 const AMZ6 = ['multiShot', 'lightningFury', 'returningChakram', 'shardburst', 'arrowstorm', 'piercer'];
 const AMZ_EVO = {
-  multiShot: ['windforceStorm', '윈드포스 폭풍'],
-  lightningFury: ['titanRevenge', '타이탄의 복수'],
+  multiShot: ['windforceStorm', '천둥깃 폭풍'],
+  lightningFury: ['titanRevenge', '뇌창의 복수'],
   returningChakram: ['returningBlades', '귀환하는 칼날'],
   shardburst: ['shatterStorm', '파쇄 폭풍'],
   arrowstorm: ['skyRequiem', '하늘의 장송곡'],
   piercer: ['arrowOfTheEnd', '종말의 화살'],
 };
-// v2.8.4 PHASE B — 라이트닝 퓨리 짝 패시브만 신속 → 영혼 자석(3/3/3/3/3/3 재배치). 나머지 5종은 그대로.
+// v2.8.4 PHASE B — 뇌창 폭풍 짝 패시브만 신속 → 영혼 자석(3/3/3/3/3/3 재배치). 나머지 5종은 그대로.
 const AMZ_PASSIVE = { multiShot: 'projectiles', lightningFury: 'magnet', returningChakram: 'moveSpeed', shardburst: 'projectiles', arrowstorm: 'magnet', piercer: 'attackPower' };
-check('아마존 활성 무기 정확히 6종(시작 무기 포함)', JSON.stringify(dataMod.weaponsFor('amazon')) === JSON.stringify(AMZ6), dataMod.weaponsFor('amazon').join(','));
-check('시작 무기 = multiShot(멀티플 샷)', dataMod.heroById('amazon').weapon === 'multiShot', dataMod.heroById('amazon').weapon);
+check('추적자 활성 무기 정확히 6종(시작 무기 포함)', JSON.stringify(dataMod.weaponsFor('amazon')) === JSON.stringify(AMZ6), dataMod.weaponsFor('amazon').join(','));
+check('시작 무기 = multiShot(갈래 사격)', dataMod.heroById('amazon').weapon === 'multiShot', dataMod.heroById('amazon').weapon);
 check(
   '신규 4종은 새 ID로 추가(기존 ID 덮어쓰기 없음)',
   ['returningChakram', 'shardburst', 'arrowstorm', 'piercer'].every((id) => !!dataMod.WEAPONS[id] && dataMod.WEAPONS[id].owner === 'amazon'),
@@ -96,25 +96,25 @@ check(
     dataMod.WEAPONS.immolationArrow.levels[4].burn === 3.0,
 );
 check('무기 정의 30종(기존 20 + v2.8.1 4 + v2.8.2 4 + v2.8.3 2)', Object.keys(dataMod.WEAPONS).length === 30, `${Object.keys(dataMod.WEAPONS).length}종`);
-check('활성 무기 18종(바바리안 6 + 아마존 6 + 소서리스 6)', dataMod.ACTIVE_WEAPON_IDS.length === 18, dataMod.ACTIVE_WEAPON_IDS.join(','));
+check('활성 무기 18종(광전사 6 + 추적자 6 + 서리술사 6)', dataMod.ACTIVE_WEAPON_IDS.length === 18, dataMod.ACTIVE_WEAPON_IDS.join(','));
 check('직업별 활성 구성 = 6/6/6', dataMod.weaponsFor('barbarian').length === 6 && dataMod.weaponsFor('amazon').length === 6 && dataMod.weaponsFor('sorceress').length === 6);
 check('비활성 무기는 4종(frenzy·warCry·guidedArrow·immolationArrow)', Object.values(dataMod.WEAPONS).filter((w) => w.enabled === false).map((w) => w.id).sort().join(',') === 'frenzy,guidedArrow,immolationArrow,warCry');
 check('슬롯 상한 유지(무기 3 · 패시브 6)', dataMod.MAX_WEAPONS === 3 && dataMod.MAX_PASSIVES === 6);
 
 // v2.8.1 백업 데이터와 비교 — 타 직업 무기·보스·몬스터·난이도·경험치가 한 글자도 바뀌지 않았다
 const prev = await import('file://' + PREV);
-// v2.8.3 — 소서리스에 파열·히드라가 추가됐으므로, 비교 대상은 v2.8.1에 존재하던 4종만 잡는다(신규 2종은 이 스크립트의 비교 범위 밖).
+// v2.8.3 — 서리술사에 파열·불씨뱀가 추가됐으므로, 비교 대상은 v2.8.1에 존재하던 4종만 잡는다(신규 2종은 이 스크립트의 비교 범위 밖).
 const stableIds = [...dataMod.weaponsFor('barbarian'), 'frozenOrb', 'blizzard', 'chainLightning', 'meteor', 'frenzy', 'warCry', 'blessedHammer', 'fistOfHeavens', 'holyBolt', 'holyShock', 'boneSpear', 'poisonNova', 'corpseExplosion', 'teeth'];
-// v2.8.4 PHASE B — 선조의 망치의 짝 패시브만 attackPower → moveSpeed로 의도 변경. 수치·초월은 그대로여야 한다.
+// v2.8.4 PHASE B — 고대의 망치의 짝 패시브만 attackPower → moveSpeed로 의도 변경. 수치·초월은 그대로여야 한다.
 // v2.8.5 PHASE D — 타 직업 18종 중 9종의 수치가 의도적으로 바뀌었다(밸런스 조정). 비교에서는 그 9종을 빼고,
-//   PHASE D 대상이 아닌 무기(아마존 6종 포함)가 v2.8.1과 한 글자도 같는지는 그대로 본다.
+//   PHASE D 대상이 아닌 무기(추적자 6종 포함)가 v2.8.1과 한 글자도 같는지는 그대로 본다.
 const PHASE_D_TOUCHED = ['chainLightning', 'meteor', 'returningChakram', 'frostburst', 'hammerOfAncients', 'seismicSlam', 'groundStomp', 'emberWyrm', 'whirlwind', 'doubleThrow'];
 const stableList = stableIds.filter((id) => !PHASE_D_TOUCHED.includes(id));
 const stableJson = JSON.stringify(stableList.map((id) => dataMod.WEAPONS[id]));
 const prevJson = JSON.stringify(stableList.map((id) => prev.WEAPONS[id]));
 check(`PHASE D 대상이 아닌 무기 ${stableList.length}종 데이터가 v2.8.1과 완전히 동일(JSON)`, stableJson === prevJson, `${stableJson.length} bytes 비교`);
-check('PHASE B — 선조의 망치 짝 패시브는 moveSpeed', dataMod.WEAPONS.hammerOfAncients.passive === 'moveSpeed' && prev.WEAPONS.hammerOfAncients.passive === 'attackPower');
-check('PHASE D — 선조의 망치 수치만 상향(초월 118→132 · Lv.5 96→104)', dataMod.WEAPONS.hammerOfAncients.evoStats.dmg === 132 && prev.WEAPONS.hammerOfAncients.evoStats.dmg === 118 && dataMod.WEAPONS.hammerOfAncients.levels[4].dmg === 104 && prev.WEAPONS.hammerOfAncients.levels[4].dmg === 96);
+check('PHASE B — 고대의 망치 짝 패시브는 moveSpeed', dataMod.WEAPONS.hammerOfAncients.passive === 'moveSpeed' && prev.WEAPONS.hammerOfAncients.passive === 'attackPower');
+check('PHASE D — 고대의 망치 수치만 상향(초월 118→132 · Lv.5 96→104)', dataMod.WEAPONS.hammerOfAncients.evoStats.dmg === 132 && prev.WEAPONS.hammerOfAncients.evoStats.dmg === 118 && dataMod.WEAPONS.hammerOfAncients.levels[4].dmg === 104 && prev.WEAPONS.hammerOfAncients.levels[4].dmg === 96);
 check('패시브 6종 수치·문구 동일', JSON.stringify(dataMod.PASSIVES) === JSON.stringify(prev.PASSIVES));
 // PHASE D — 스테이지·몬스터·난이도의 '구조'는 의도적으로 바뀌었다(몹 구성·특성·이벤트·난이도 성격).
 //   다만 보스 6종, 몹 10종의 기본 능력치, 난이도의 기존 배율 5종, 경험치 곡선은 그대로여야 한다.
@@ -137,7 +137,7 @@ check('패시브 6종 수치·문구 동일', JSON.stringify(dataMod.PASSIVES) =
   check('난이도 3종 — 기존 배율 5종(hp·dmg·spawn·speed·gold)은 그대로, 성격 필드만 추가', diffSame, dataMod.DIFFICULTIES.map((d) => `${d.id} ${d.hpMul}/${d.dmgMul}/${d.spawnMul}`).join(' · '));
 }
 check('경험치 곡선 동일', dataMod.xpNeeded(1) === prev.xpNeeded(1) && [5, 13, 27, 40].every((l) => dataMod.xpNeeded(l) === prev.xpNeeded(l)));
-check('영웅 능력치 동일(아마존 포함)', JSON.stringify(dataMod.HEROES) === JSON.stringify(prev.HEROES));
+check('영웅 능력치 동일(추적자 포함)', JSON.stringify(dataMod.HEROES) === JSON.stringify(prev.HEROES));
 
 // ---------- 브라우저 ----------
 let js = null; // 아래 newSession 이후 page.evaluate 로 연결
@@ -173,7 +173,7 @@ installHelpers = () =>
       const e = {
         id: (T._id = (T._id || 9000) + 1),
         typeId: boss ? 'diablo' : 'fallen',
-        def: boss ? { id: 'diablo', name: '디아블로', size: 172 } : { id: 'fallen', name: '폴른', size: 44 },
+        def: boss ? { id: 'diablo', name: '카르가스', size: 172 } : { id: 'fallen', name: '잿불 임프', size: 44 },
         x: p.x + (o.dx || 0),
         y: p.y + (o.dy || 0),
         r: boss ? 58 : o.r || 16,
@@ -333,7 +333,7 @@ const summary = await js(() => window.__ds.content.summary());
 check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
 check('활성 무기 18종', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));
 check(
-  '아마존 활성 6종 = 시작 무기 + 신규 4종',
+  '추적자 활성 6종 = 시작 무기 + 신규 4종',
   JSON.stringify(summary.weapons.filter((w) => w.owner === 'amazon' && w.active).map((w) => w.id)) === JSON.stringify(AMZ6),
   summary.weapons.filter((w) => w.owner === 'amazon' && w.active).map((w) => w.id).join(','),
 );
@@ -345,7 +345,7 @@ check(
   }),
 );
 const skills = await js(() => window.__ds.heroSkills('amazon'));
-check('heroSkills(아마존) = 6종', skills.length === 6 && skills.map((s) => s.id).join(',') === AMZ6.join(','), skills.map((s) => s.name).join(' · '));
+check('heroSkills(추적자) = 6종', skills.length === 6 && skills.map((s) => s.id).join(',') === AMZ6.join(','), skills.map((s) => s.name).join(' · '));
 check('heroSkills에 guidedArrow·immolationArrow 없음', !skills.some((s) => s.id === 'guidedArrow' || s.id === 'immolationArrow'));
 
 // ---------- C. 카드 · 슬롯 · HUD ----------
@@ -529,7 +529,7 @@ for (const id of allIds) {
 const badAudit = audit.filter((r) => r.ratio < 0.99 || r.total <= 0);
 check('전 무기(30종) 피해 집계 99% 이상 — 누락 0건', badAudit.length === 0, badAudit.map((b) => `${b.id}:${b.ratio}`).join(',') || audit.map((a) => `${a.id}:${Math.round(a.ratio * 100)}%`).join(' '));
 
-// 피해원별 집계 — 라이트닝 퓨리(직접/분열) · 확산탄(직접/폭발/파편)
+// 피해원별 집계 — 뇌창 폭풍(직접/분열) · 확산탄(직접/폭발/파편)
 const partsAudit = await js(() => {
   const T = window.__t;
   const out = {};
@@ -554,10 +554,10 @@ const partsAudit = await js(() => {
   out.burstEvo = run('shardburst', true);
   return out;
 });
-note(`  라이트닝 퓨리 Lv.5: 직접 ${partsAudit.furyBase.parts.direct?.dmg || 0} / 분열 ${partsAudit.furyBase.parts.split?.dmg || 0}`);
+note(`  뇌창 폭풍 Lv.5: 직접 ${partsAudit.furyBase.parts.direct?.dmg || 0} / 분열 ${partsAudit.furyBase.parts.split?.dmg || 0}`);
 note(`  확산탄 Lv.5: 직접 ${partsAudit.burstBase.parts.direct?.dmg || 0} / 폭발 ${partsAudit.burstBase.parts.boom?.dmg || 0} / 파편 ${partsAudit.burstBase.parts.shard?.dmg || 0}`);
-check('라이트닝 퓨리 직접·분열 피해 모두 집계', (partsAudit.furyBase.parts.direct?.dmg || 0) > 0 && (partsAudit.furyBase.parts.split?.dmg || 0) > 0, JSON.stringify(partsAudit.furyBase.parts));
-check('라이트닝 퓨리 초월도 직접·분열 모두 집계', (partsAudit.furyEvo.parts.direct?.dmg || 0) > 0 && (partsAudit.furyEvo.parts.split?.dmg || 0) > 0, JSON.stringify(partsAudit.furyEvo.parts));
+check('뇌창 폭풍 직접·분열 피해 모두 집계', (partsAudit.furyBase.parts.direct?.dmg || 0) > 0 && (partsAudit.furyBase.parts.split?.dmg || 0) > 0, JSON.stringify(partsAudit.furyBase.parts));
+check('뇌창 폭풍 초월도 직접·분열 모두 집계', (partsAudit.furyEvo.parts.direct?.dmg || 0) > 0 && (partsAudit.furyEvo.parts.split?.dmg || 0) > 0, JSON.stringify(partsAudit.furyEvo.parts));
 check(
   '확산탄 직접·폭발·파편 피해 각각 집계(src 누락 0)',
   (partsAudit.burstBase.parts.direct?.dmg || 0) > 0 && (partsAudit.burstBase.parts.boom?.dmg || 0) > 0 && (partsAudit.burstBase.parts.shard?.dmg || 0) > 0,
@@ -616,7 +616,7 @@ for (const id of AMZ6) {
   note(`  ${id.padEnd(16)} 보스 ${String(boss.dps).padStart(4)} → 초월 ${String(evoBoss.dps).padStart(4)} DPS · 다수 ${String(mobs.dps).padStart(4)} → 초월 ${String(evoMobs.dps).padStart(4)} DPS · 최대 투사체 ${dpsTable[id].maxProj}`);
   check(`${id} 단일 보스·다수 모두 실제 피해`, boss.dps > 0 && mobs.dps > 0 && evoBoss.dps > 0 && evoMobs.dps > 0, `보스 ${boss.dps}/${evoBoss.dps} · 다수 ${mobs.dps}/${evoMobs.dps}`);
   check(`${id} 초월 DPS ≥ Lv.5 DPS`, evoBoss.dps >= boss.dps && evoMobs.dps >= mobs.dps, `보스 ${boss.dps}→${evoBoss.dps} · 다수 ${mobs.dps}→${evoMobs.dps}`);
-  check(`${id} 초월 전후 DPS 배율 상한(단일 3.5배 · 다수 5.5배 — 기존 메테오 초월 11배 대비 과도하지 않음)`, evoBoss.dps / Math.max(1, boss.dps) <= 3.5 && evoMobs.dps / Math.max(1, mobs.dps) <= 5.5, `${(evoBoss.dps / Math.max(1, boss.dps)).toFixed(2)}x / ${(evoMobs.dps / Math.max(1, mobs.dps)).toFixed(2)}x`);
+  check(`${id} 초월 전후 DPS 배율 상한(단일 3.5배 · 다수 5.5배 — 기존 유성 낙하 초월 11배 대비 과도하지 않음)`, evoBoss.dps / Math.max(1, boss.dps) <= 3.5 && evoMobs.dps / Math.max(1, mobs.dps) <= 5.5, `${(evoBoss.dps / Math.max(1, boss.dps)).toFixed(2)}x / ${(evoMobs.dps / Math.max(1, mobs.dps)).toFixed(2)}x`);
 }
 const maxProjAll = Math.max(...Object.values(dpsTable).map((d) => d.maxProj));
 check('투사체 최대 생성 수 400 이하(상한 내)', maxProjAll <= 400, `최대 ${maxProjAll}`);
@@ -1362,7 +1362,7 @@ for (const vp of VPS) {
   await sleep(300);
   const a = await screenAudit();
   note(`  ${vp.name}: 홈 스킬칩 ${a.skillChips} · 초월칩 ${a.evoChips} · 문서폭 ${a.docW}/${a.vw} · 홈 스크롤 ${JSON.stringify(a.homeScroll)}`);
-  check(`${vp.name} 홈에 아마존 무기 6종 표시`, a.skillChips === 6 && a.evoChips === 6, `${a.skillChips}/${a.evoChips}`);
+  check(`${vp.name} 홈에 추적자 무기 6종 표시`, a.skillChips === 6 && a.evoChips === 6, `${a.skillChips}/${a.evoChips}`);
   check(`${vp.name} 스킬 칩 박스 밖 이탈 0건 · 문서 가로 넘침 0건`, a.skillOut === 0 && a.docW <= a.vw + 1, `${a.skillOut} / ${a.docW}`);
   if (vp.h >= 400) check(`${vp.name} 홈 시작 버튼 화면 안(스크롤 없이)`, a.footVisible === true, JSON.stringify(a.homeScroll));
   await shot(`home-amazon-6weapons-${vp.name}`);
@@ -1403,8 +1403,8 @@ const finalState = await js(() => {
   };
 });
 check('최종 콘텐츠 모드 = active(테스트 모드 꺼짐)', finalState.mode === 'active', finalState.mode);
-check('홈 카드 3장(팔라딘·네크로맨서 미노출)', finalState.cards.length === 3, finalState.cards.join(','));
-check('최종 아마존 무기 6종(비활성 0건 노출)', finalState.amzCards.length === 6 && finalState.disabledActive.length === 0, `${finalState.amzCards.join(',')} / 비활성노출 ${finalState.disabledActive.join(',') || '없음'}`);
+check('홈 카드 3장(성기사·강령술사 미노출)', finalState.cards.length === 3, finalState.cards.join(','));
+check('최종 추적자 무기 6종(비활성 0건 노출)', finalState.amzCards.length === 6 && finalState.disabledActive.length === 0, `${finalState.amzCards.join(',')} / 비활성노출 ${finalState.disabledActive.join(',') || '없음'}`);
 check('콘솔 오류·경고 0건', logs.length === 0, logs.slice(0, 5).join(' | '));
 
 const pass = lines.filter((l) => l.startsWith('PASS')).length;

@@ -67,7 +67,7 @@ check('버전 2.4 이후(데미지 표시 유지)', ['2.4.0', '2.5.0', '2.6.0', 
 check('기본 표시 모드 = 간략(brief)', (await js(() => window.__ds.game.dmgMode)) === 'brief', await js(() => window.__ds.game.dmgMode));
 check('저장소 기본값 없음', (await js(() => localStorage.getItem('diablo-survivor-dmg-mode'))) === null);
 
-// ---------- 2. 판 시작 (소서리스) ----------
+// ---------- 2. 판 시작 (서리술사) ----------
 await js(() => {
   const ds = window.__ds;
   ds.ui.selectHero('sorceress');
@@ -360,7 +360,7 @@ r = await js(() => {
   g.banner = null;
   g.texts = [...outside, ...inside.map((t) => ({ ...t, y: g.cam.y + Math.max(86, r2.h * 0.155) / zoom }))];
   count = 0;
-  g.bossAlert = { t: 0.2, life: 1.8, name: '디아블로', title: '' };
+  g.bossAlert = { t: 0.2, life: 1.8, name: '카르가스', title: '' };
   r2.drawTexts(ctx, g);
   const withAlert = count;
   g.bossAlert = null;

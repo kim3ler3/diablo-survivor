@@ -104,6 +104,19 @@ function note(s) {
   console.log(s);
 }
 
+// v3.2.0 IP 표시명 교체 — 화면 문자열(name·title·desc·sub·flavor·style·mood·toast)은 밸런스 계약이 아니다.
+//   비교에서만 제외하고 ID·수치·구조는 그대로 대조한다(숫자가 바뀌면 실패).
+const DISPLAY_KEYS = new Set(['name', 'title', 'desc', 'sub', 'flavor', 'style', 'mood', 'toast']);
+const stripDisplay = (v) => {
+  if (Array.isArray(v)) return v.map(stripDisplay);
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const [k, x] of Object.entries(v)) if (!(DISPLAY_KEYS.has(k) && typeof x === 'string')) o[k] = stripDisplay(x);
+    return o;
+  }
+  return v;
+};
+
 // ---------- 공통 도우미 ----------
 const ACTIVE = data.ACTIVE_WEAPON_IDS;
 const HERO_OF = Object.fromEntries(ACTIVE.map((id) => [id, data.WEAPONS[id].owner]));
@@ -148,7 +161,7 @@ function dummy(g, dx, dy, opts = {}) {
   const e = {
     id: ++ENT,
     typeId: boss ? 'diablo' : 'fallen',
-    def: boss ? { id: 'diablo', name: '디아블로', size: 172 } : { id: 'fallen', name: '폴른', size: 44 },
+    def: boss ? { id: 'diablo', name: '카르가스', size: 172 } : { id: 'fallen', name: '잿불 임프', size: 44 },
     x: p.x + dx,
     y: p.y + dy,
     r: boss ? 58 : opts.r === undefined ? 16 : opts.r,
@@ -239,7 +252,7 @@ if (STAGE === 'all' || STAGE === 'core') {
     // PHASE E — 이번 단계는 연출이 아니라 밸런스를 바꿨다. 따라서 '손대지 않은 콘텐츠'만 v2.8.5와 비교하고,
     //   의도적으로 바꾼 무기는 목록으로 고정해 그 밖의 변경이 0인지 본다.
     const TOUCHED = ['meteor', 'doubleThrow', 'whirlwind', 'returningChakram', 'chainLightning', 'frostburst', 'emberWyrm', 'hammerOfAncients', 'seismicSlam', 'groundStomp', 'piercer', 'lightningFury'];
-    const snapOf = (mod, ids) => JSON.stringify(Object.fromEntries(ids.map((k) => [k, { levels: mod.WEAPONS[k].levels, evoStats: mod.WEAPONS[k].evoStats, evo: mod.WEAPONS[k].evo, passive: mod.WEAPONS[k].passive, enabled: mod.WEAPONS[k].enabled !== false }])));
+    const snapOf = (mod, ids) => JSON.stringify(stripDisplay(Object.fromEntries(ids.map((k) => [k, { levels: mod.WEAPONS[k].levels, evoStats: mod.WEAPONS[k].evoStats, evo: mod.WEAPONS[k].evo, passive: mod.WEAPONS[k].passive, enabled: mod.WEAPONS[k].enabled !== false }]))));
     const allIds = Object.keys(data.WEAPONS);
     const restIds = allIds.filter((id) => !TOUCHED.includes(id));
     const changedIds = allIds.filter((id) => snapOf(data, [id]) !== snapOf(base, [id]));
@@ -250,7 +263,7 @@ if (STAGE === 'all' || STAGE === 'core') {
     // PHASE D — 몹·보스의 그림이 상태 시트/새 일러스트로 교체되어 img 경로만 바뀌었다.
     //   능력치·이름·크기·패턴은 그대로여야 하므로 그림 경로를 뺀 전 필드를 비교한다(완화가 아니라 분리).
     //   새 경로의 실제 파일 존재·규격은 verify-project3-phase-d 가 별도로 검사한다.
-    const core = (m) => ({ id: m.id, name: m.name, hp: m.hp, speed: m.speed, dmg: m.dmg, xp: m.xp, size: m.size, gold: m.gold });
+    const core = (m) => ({ id: m.id, hp: m.hp, speed: m.speed, dmg: m.dmg, xp: m.xp, size: m.size, gold: m.gold });
     const mobsSame = Object.keys(base.MOBS).every((id) => data.MOBS[id] && JSON.stringify(core(data.MOBS[id])) === JSON.stringify(core(base.MOBS[id])));
     const diffCore = (d) => ({ id: d.id, hpMul: d.hpMul, dmgMul: d.dmgMul, spawnMul: d.spawnMul, speedMul: d.speedMul, goldMul: d.goldMul });
     const diffSame = data.DIFFICULTIES.every((d, i) => diffCore(d) && JSON.stringify(diffCore(d)) === JSON.stringify(diffCore(base.DIFFICULTIES[i])));
@@ -266,10 +279,10 @@ if (STAGE === 'all' || STAGE === 'core') {
       return rest;
     };
     check(
-      '영웅(능력치·이름·무기)·패시브·보스 데이터는 v2.8.5와 완전히 동일',
-      JSON.stringify([data.HEROES.map(heroCore), data.PASSIVES, Object.values(data.BOSSES).map(bossCore)]) ===
-        JSON.stringify([base.HEROES.map(heroCore), base.PASSIVES, Object.values(base.BOSSES).map(bossCore)]),
-      '그림 경로(img·walkImg) 제외 비교'
+      '영웅(능력치·무기)·패시브·보스 데이터는 v2.8.5와 완전히 동일(표시명 제외)',
+      JSON.stringify(stripDisplay([data.HEROES.map(heroCore), data.PASSIVES, Object.values(data.BOSSES).map(bossCore)])) ===
+        JSON.stringify(stripDisplay([base.HEROES.map(heroCore), base.PASSIVES, Object.values(base.BOSSES).map(bossCore)])),
+      '그림 경로(img·walkImg)·표시 문자열 제외 비교'
     );
     check('몹 기본 능력치·난이도 기존 배율·스테이지 기본 구조도 그대로(PHASE D는 특성·구성만 추가)', mobsSame && diffSame && data.STAGES.every((s, i) => s.id === base.STAGES[i].id && s.duration === base.STAGES[i].duration && s.bossAt.join(',') === base.STAGES[i].bossAt.join(',')));
   } else {
@@ -331,7 +344,7 @@ if (STAGE === 'all' || STAGE === 'core') {
     e3.y = hz.y;
   }
   step(g3, 1.2);
-  check('블리자드 → 둔화(slow) 표시(빙결·기절과 구분)', !!e3 && e3.slow > 0.2 && g3.statusCounts().slow > 0, e3 ? `slow ${e3.slow.toFixed(2)}` : '장판 없음');
+  check('서리 폭풍 → 둔화(slow) 표시(빙결·기절과 구분)', !!e3 && e3.slow > 0.2 && g3.statusCounts().slow > 0, e3 ? `slow ${e3.slow.toFixed(2)}` : '장판 없음');
   const counts = g1.statusCounts();
   check('statusCounts 가 빙결·기절·둔화를 따로 센다', typeof counts.freeze === 'number' && typeof counts.stun === 'number' && typeof counts.slow === 'number', JSON.stringify(counts));
   check('상태 표시 정의가 3종(빙결/기절/둔화)이고 아이콘이 서로 다르다', ['freeze', 'stun', 'slow'].every((k) => !!fx.STATUS_FX[k]) && new Set(['freeze', 'stun', 'slow'].map((k) => fx.STATUS_FX[k].icon)).size === 3);
@@ -341,7 +354,7 @@ if (STAGE === 'all' || STAGE === 'core') {
   const evoAttack = [];
   for (const id of ACTIVE) {
     const g = newGame([id], { hero: HERO_OF[id], evo: true });
-    // 휠윈드는 '띠' 안에 적이 있어야 타격·시전 표식이 생긴다(사거리 밖이면 정상적으로 조용하다)
+    // 회오리 베기는 '띠' 안에 적이 있어야 타격·시전 표식이 생긴다(사거리 밖이면 정상적으로 조용하다)
     dummy(g, id === 'whirlwind' ? 118 : 70, 0, { hp: 1e9 });
     const bag = collect(g, 2.4);
     if (bag.evoCast.has(id)) evoCast.push(id);
@@ -479,7 +492,7 @@ if (STAGE === 'all' || STAGE === 'core') {
       check('발 구르기 — 파형의 바깥 반경 = 피해 경계', ok, `그림 ${vis.r} vs 판정 ${edge.toFixed(1)}`);
     }
   }
-  // 3) 선조의 망치 — 부채꼴(r·arc)
+  // 3) 고대의 망치 — 부채꼴(r·arc)
   {
     const g = newGame(['hammerOfAncients'], { hero: 'barbarian' });
     dummy(g, 100, 0);
@@ -498,7 +511,7 @@ if (STAGE === 'all' || STAGE === 'core') {
       const edge = b - 16;
       const ok = Math.abs(edge - vis.r) <= tol;
       results.push({ id: 'hammerOfAncients', drawn: vis.r, hit: +edge.toFixed(1), ok });
-      check('선조의 망치 — 호의 반경 = 피해 경계', ok, `그림 ${vis.r} vs 판정 ${edge.toFixed(1)}`);
+      check('고대의 망치 — 호의 반경 = 피해 경계', ok, `그림 ${vis.r} vs 판정 ${edge.toFixed(1)}`);
     }
     // 부채 밖(각도)은 맞지 않는다: 같은 거리, 90° 방향
     const ang = 1.5;
@@ -507,7 +520,7 @@ if (STAGE === 'all' || STAGE === 'core') {
     const off = dummy(gg, Math.cos(ang) * 120, Math.sin(ang) * 120, { hp: 1000 });
     gg.wpns[0].cd = 0;
     step(gg, 0.1);
-    check('선조의 망치 — 부채 밖(각도)의 적은 맞지 않는다', !drawnDamage(off), `맞음=${drawnDamage(off)}`);
+    check('고대의 망치 — 부채 밖(각도)의 적은 맞지 않는다', !drawnDamage(off), `맞음=${drawnDamage(off)}`);
   }
   // 4) 결정타 — 좁은 부채 단일
   {
@@ -529,7 +542,7 @@ if (STAGE === 'all' || STAGE === 'core') {
       check('결정타 — 그린 부채(반경·각) = 실제 피해 범위', ok, `그림 ${vis.r} vs 판정 ${edge.toFixed(1)}`);
     }
   }
-  // 5) 휠윈드 — 띠(inner/outer)
+  // 5) 회오리 베기 — 띠(inner/outer)
   {
     const g = newGame(['whirlwind'], { hero: 'barbarian' });
     step(g, 0.05);
@@ -548,10 +561,10 @@ if (STAGE === 'all' || STAGE === 'core') {
       const outerMiss = hitsAt(outer + 16 + 6);
       const ok = !innerHit && bandHit && !outerMiss;
       results.push({ id: 'whirlwind', drawn: `${inner}~${outer}`, hit: `${innerHit ? 'in' : '-'}/${bandHit ? 'band' : '-'}/${outerMiss ? 'out' : '-'}`, ok });
-      check('휠윈드 — 그린 띠 안쪽·바깥쪽은 맞지 않고 띠만 맞는다', ok, JSON.stringify(results[results.length - 1]));
+      check('회오리 베기 — 그린 띠 안쪽·바깥쪽은 맞지 않고 띠만 맞는다', ok, JSON.stringify(results[results.length - 1]));
     }
   }
-  // 6) 블리자드 장판
+  // 6) 서리 폭풍 장판
   {
     const g = newGame(['blizzard'], { hero: 'sorceress' });
     step(g, 0.05);
@@ -573,7 +586,7 @@ if (STAGE === 'all' || STAGE === 'core') {
       const edge = b - 16;
       const ok = Math.abs(edge - vis.r) <= tol;
       results.push({ id: 'blizzard', drawn: vis.r, hit: +edge.toFixed(1), ok });
-      check('블리자드 — 장판 원 = 실제 피해 경계', ok, `그림 ${vis.r} vs 판정 ${edge.toFixed(1)}`);
+      check('서리 폭풍 — 장판 원 = 실제 피해 경계', ok, `그림 ${vis.r} vs 판정 ${edge.toFixed(1)}`);
     }
   }
   // 7) 화살비 장판
@@ -600,7 +613,7 @@ if (STAGE === 'all' || STAGE === 'core') {
       check('화살비 — 장판 원 = 실제 피해 경계', ok, `그림 ${vis.r} vs 판정 ${edge.toFixed(1)}`);
     }
   }
-  // 8) 폭발(메테오·확산탄 계열)
+  // 8) 폭발(유성 낙하·확산탄 계열)
   {
     const g = newGame(['meteor'], { hero: 'sorceress' });
     g.explode(g.player.x, g.player.y, 120, 30, '#ff8a45', {});

@@ -268,7 +268,7 @@ check('공격·피격 시트도 발끝 기준 인게임 12px 이내(도약·후�
 check('걷기·대기 프레임 몸높이가 정규화 기준 ±12%', badBody === 0, `벗어난 시트 ${badBody}장`);
 check('흰 프린지(할로) 0.5% 이하 — 전 프레임', haloFail === 0, `최악 ${worstHalo.toFixed(2)}%`);
 
-// 역할 실루엣 — 높이/폭 비율로 '낮고 넓은'(모래딱정·들소)과 '높고 좁은'(해골·죽음군주)이 갈리는가
+// 역할 실루엣 — 높이/폭 비율로 '낮고 넓은'(모래딱정·들소)과 '높고 좁은'(해골·뼈갑 군주)이 갈리는가
 const silhouette = {};
 for (const id of Object.keys(sprites.MOB_SHEETS)) {
   const fr = M.get(`mob/${id}/walk`)[0];
@@ -277,7 +277,7 @@ for (const id of Object.keys(sprites.MOB_SHEETS)) {
 const lowWide = ['scarab', 'cow'];
 const tallThin = ['skeleton', 'deathlord'];
 check('빠른 몹(모래딱정)·중량 몹(들소)은 낮고 넓다(높이/폭 < 1.0)', lowWide.every((id) => silhouette[id] < 1.0), lowWide.map((id) => `${id} ${silhouette[id]}`).join(' · '));
-check('원거리 몹(죽음군주 > 1.8 · 해골 > 1.3)은 높고 좁다', silhouette.deathlord > 1.8 && silhouette.skeleton > 1.3, tallThin.map((id) => `${id} ${silhouette[id]}`).join(' · '));
+check('원거리 몹(뼈갑 군주 > 1.8 · 해골 > 1.3)은 높고 좁다', silhouette.deathlord > 1.8 && silhouette.skeleton > 1.3, tallThin.map((id) => `${id} ${silhouette[id]}`).join(' · '));
 check('몹마다 실루엣 비율이 서로 다르다(10종 모두 다른 값)', new Set(Object.values(silhouette)).size === 10, `${new Set(Object.values(silhouette)).size}종`);
 const ratios = Object.values(silhouette);
 check('몹 10종의 실루엣 비율이 한 값에 몰리지 않는다(최대/최소 ≥ 2배)', Math.max(...ratios) / Math.min(...ratios) >= 2, `${Math.min(...ratios)} ~ ${Math.max(...ratios)}`);
@@ -515,7 +515,7 @@ function freshBoss(id, atkKind) {
 for (const [bossId, kind, zoneType] of [['andariel', 'zone', 'bossZone'], ['baal', 'slam', 'bossSlam']]) {
   const { g, b, atk } = freshBoss(bossId, kind);
   g.beginBossAttack(b, atk);
-  // 여러 개를 한꺼번에 까는 패턴(안다리엘 3개)은 마지막 하나만 남겨 경계를 정확히 잰다
+  // 여러 개를 한꺼번에 까는 패턴(라스 3개)은 마지막 하나만 남겨 경계를 정확히 잰다
   const tg = g.telegraphs[g.telegraphs.length - 1];
   g.telegraphs.length = 0;
   g.telegraphs.push(tg);

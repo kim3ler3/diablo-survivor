@@ -1,4 +1,4 @@
-// 디아블로 서바이버 — 게임 코어 (상태 · 스폰 · 전투 · 픽업 · 레벨업)
+// 다크 서바이버스 — 게임 코어 (상태 · 스폰 · 전투 · 픽업 · 레벨업)
 import { HEROES, WEAPONS, PASSIVES, PASSIVE_IDS, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, heroById, isHeroEnabled, isWeaponEnabled, MAX_WEAPONS, DEFAULT_HERO_ID, pickStageMob, stagePressure } from './data.js';
 import { Audio } from './audio.js';
 import { createWeapon, updateWeapon, weaponStats, resetWeaponRuntime } from './weapons.js';
@@ -176,7 +176,7 @@ export class Game {
     this.cam.shakeAmp = 0;
     this.stats = { pickups: 0, killed: 0 };
     this.timeSlowed = 0;
-    // PHASE E — 소서리스 피격 반경 둔화(서리 Ÿ갑) 재사용 대기
+    // PHASE E — 서리술사 피격 반경 둔화(서리 Ÿ갑) 재사용 대기
     this.frostGuardT = 0;
     this.settled = false;
     this.runSettledInfo = null;
@@ -1964,7 +1964,7 @@ export class Game {
     }
     // 보스의 빈틈(recovery) 동안에는 더 큰 피해가 들어간다
     if (e.vulnMul && e.vulnMul !== 1) final *= e.vulnMul;
-    // PHASE E — 소서리스 직업 특성('냉기 숙련'): 둔화된 적에게 주는 소서리스 무기 피해 +10%.
+    // PHASE E — 서리술사 직업 특성('냉기 숙련'): 둔화된 적에게 주는 서리술사 무기 피해 +10%.
     //   제어(빙결·둔화)가 곷 피해로 이어지는 직업 정체성을 실제 수치로 옮긴 것이다.
     const srcOfHit = opts.src || this.dmgSrc;
     if (srcOfHit && this.hero && this.hero.id === 'sorceress' && (e.slow || 0) > 0.2) {
@@ -2011,7 +2011,7 @@ export class Game {
       // v2.8.4 버그 수정 — 넉백은 '맞은 방향(dir)' 또는 '플레이어 반대 방향'으로 밀어야 한다.
       // 이전에는 e.angle(적→플레이어)을 그대로 써서 넉백이 적을 플레이어 쪽으로 끌어당겼고,
       // X축 성분만 더해서 세로 방향의 적은 전혀 밀리지 않았다.
-      // PHASE D — brute(좀비·카우)는 knockResist 만큼 넉백이 줄어든다(단단한 몹의 정체성)
+      // PHASE D — brute(좀비·들소)는 knockResist 만큼 넉백이 줄어든다(단단한 몹의 정체성)
       const kn = opts.knock * (1 - (e.knockResist || 0));
       e.knockX += Math.cos(dir) * kn;
       e.knockY += Math.sin(dir) * kn;
@@ -2201,7 +2201,7 @@ export class Game {
       return;
     }
 
-    // 시체 기록 (네크로맨서 시체 폭발용)
+    // 시체 기록 (강령술사 시체 폭발용)
     this.corpses.push({ x: e.x, y: e.y, t: this.time });
     if (this.corpses.length > 70) this.corpses.shift();
 
@@ -2225,11 +2225,11 @@ export class Game {
     // 영구 방어력 — 받는 피해 = 피해 × stats.js 방어 곡선(100강 = ×0.625)
     let taken = Math.max(1, dmg * damageTakenMul(this.perm.def));
     // PHASE E — 직업별 생존 정체성(수치 인플레 없이 '움직이는 법'이 값을 갖게 한다)
-    //   아마존 '바람의 사냥꾼': 이동 중에는 받는 피해 10% 감소
+    //   추적자 '바람의 사냥꾼': 이동 중에는 받는 피해 10% 감소
     if (this.hero && this.hero.id === 'amazon' && p.moving) taken = Math.max(1, taken * 0.9);
     p.lastTaken = taken;
     p.hp -= taken;
-    //   소서리스 '냉기 숙련(서리 Ÿ갑)': 피격 순간 주변 적이 얼어 둔화된다(2.5초에 1회)
+    //   서리술사 '냉기 숙련(서리 Ÿ갑)': 피격 순간 주변 적이 얼어 둔화된다(2.5초에 1회)
     if (this.hero && this.hero.id === 'sorceress' && (this.frostGuardT || 0) <= 0) {
       this.frostGuardT = 2.5;
       const guardR = 150;
@@ -2318,7 +2318,7 @@ export class Game {
           pr.angle = cur;
         }
       }
-      // 얼음 파편 방출 (프로즌 오브)
+      // 얼음 파편 방출 (얼음 구체)
       if (pr.emit) {
         pr.emitT = (pr.emitT === undefined ? pr.emit.every : pr.emitT) - dt;
         if (pr.emitT <= 0) {
@@ -2355,7 +2355,7 @@ export class Game {
       pr.y += pr.vy * dt;
       pr.angle += (pr.spin || 0) * dt;
       // 왕복(부메랑) — 나가고 돌아오며 '진행 방향별 대상 1회'씩 타격한다.
-      // 아마존 회전 표창 등 후속 왕복 무기도 이 경로를 그대로 공유한다(pr.return = {out, back, dmgMul}).
+      // 추적자 회전 표창 등 후속 왕복 무기도 이 경로를 그대로 공유한다(pr.return = {out, back, dmgMul}).
       if (pr.return) {
         if (!pr.returned) {
           pr.returnT += dt;
@@ -2433,7 +2433,7 @@ export class Game {
             }
             if (pr.freeze) {
               // v2.8.4 — 보스는 빙결도 짧게만(패턴 정지는 없음). 이전에는 보스에도 전체 빙결이 걸려
-              // 블리자드 초월 장판 안에서 보스가 사실상 영구 정지했다.
+              // 서리 폭풍 초월 장판 안에서 보스가 사실상 영구 정지했다.
               const fz = pr.freeze;
               const st = e.boss ? fz * BOSS_CC_MUL : fz;
               e.stun = Math.max(e.stun, st);
@@ -2553,7 +2553,7 @@ export class Game {
         if (tg.type === 'meteor') {
           this.explode(tg.x, tg.y, tg.radius, tg.dmg, tg.color || '#ff8a45', { burn: tg.burn, src: tg.src || null });
         } else if (tg.type === 'fist') {
-          // 피스트 오브 더 헤븐스 — 천상의 기둥 + 십자 성탄
+          // 성광 기둥 — 천상의 기둥 + 십자 성탄
           this.effects.push({ type: 'pillar', x: tg.x, y: tg.y, t: 0, life: 0.6, color: tg.color || '#fff0a8', radius: tg.radius });
           this.areaDamage(tg.x, tg.y, tg.radius, tg.dmg, { color: tg.color || '#fff0a8', critChance: 0.1, knock: 34, heavy: true, src: tg.src || null });
           const n = tg.cross || 4;
@@ -3236,7 +3236,7 @@ export class Game {
     this.bossRings.length = 0;
     this.telegraphs.length = 0;
     // v2.8.4 — 플레이어가 만든 장판·투사체도 남김없이 정리한다.
-    // 이전에는 bossId 장판·crack·arrowfield·frost·hydra·hydraShell만 지워서 블리자드 얼음 장판·독 웅덩이·
+    // 이전에는 bossId 장판·crack·arrowfield·frost·hydra·hydraShell만 지워서 서리 폭풍 얼음 장판·독 웅덩이·
     // 불길 장판과 일반 투사체가 결과 화면 뒤에 그대로 남았다(종류별 목록을 관리하는 방식이라 누락이 생긴다).
     this.hazards.length = 0;
     this.projectiles.length = 0;

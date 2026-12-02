@@ -75,7 +75,7 @@ await play(40);
 await page.evaluate(() => { const g = window.__ds.game; g.debug.spawnBoss('duriel'); });
 await wait(1400);
 await shot('s06-hell-boss');
-// 카우
+// 들소
 await page.evaluate(() => window.__ds.ui.startGame('cow'));
 await wait(500);
 await play(35);

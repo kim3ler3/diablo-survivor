@@ -1,4 +1,4 @@
-// 디아블로 서바이버 v2.2 — 로컬 dist headless 검증
+// 다크 서바이버스 v2.2 — 로컬 dist headless 검증
 // 체력바(발밑·HUD) · 3배속 · 계정 가입/로그인/기록 · 진행도 1%당 1금전 정산(클리어·패배·중도 나가기) ·
 // 공/방/체 100강 × 50금전 영구 강화와 전투 반영을 전수 검사한다.
 import http from 'node:http';
@@ -329,7 +329,7 @@ check('방어 배율 0.625 반영(defMul)', Math.abs(sb.defMul - 0.625) < 1e-6, 
 const taken = await js(() => window.__ds.game.debug.hurtTake(100));
 check('방어 100강 → 받는 피해 100 → 62.5', Math.abs(taken - 62.5) < 0.01, `taken ${taken}`);
 const hpAfter = (await state()).hp;
-check('체력 100강 → 최대 166 (v2.6 아마존 104 × 1.6)', (await state()).maxHp === 166 && Math.abs(hpAfter - (166 - 62.5)) <= 1, `hp ${hpAfter}`);
+check('체력 100강 → 최대 166 (v2.6 추적자 104 × 1.6)', (await state()).maxHp === 166 && Math.abs(hpAfter - (166 - 62.5)) <= 1, `hp ${hpAfter}`);
 await js(() => {
   window.__ds.game.debug.god();
   window.__ds.game.player.hp = window.__ds.game.player.maxHp;

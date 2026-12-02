@@ -357,7 +357,7 @@ await shot(pc, '20-pc-1280-mobs-boss');
 await pc.close();
 }
 
-// ---------- 7. 지옥·카우 바닥에서의 대비 ----------
+// ---------- 7. 지옥·들소 바닥에서의 대비 ----------
 if (want('stage')) {
 for (const stage of ['hell', 'cow']) {
   const q = await open({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, stage);

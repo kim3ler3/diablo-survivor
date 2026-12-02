@@ -2,7 +2,7 @@
 //
 // Node 에서 게임 코드를 직접 돌려(DOM·오디오 스텁) 다음을 확인한다.
 //   A. 버전·PHASE D 데이터 계약 — 수치가 바뀐 무기는 정확히 10종, 나머지는 v2.8.4 값 그대로
-//   B. 구조 — 히드라 '연사' 탄환 상한 3발(§6-7)
+//   B. 구조 — 불씨뱀 '연사' 탄환 상한 3발(§6-7)
 //   C. 무기 단독 성능 — 18종 모두 (1) 피해 집계 100% (2) 초월 > Lv.5
 //   D. 1배속 vs 3배속 — 같은 시드·같은 판에서 피해·시간이 허용 오차 안
 //   E. 표본 판 — 3직업 × 3난이도(숲) 고정 시드에서 승패·레벨이 기대 범위
@@ -101,7 +101,7 @@ const untouchedOk = Object.entries(UNTOUCHED).every(([id, [lv5, evo]]) => W[id].
 check('PHASE D 대상이 아닌 8종은 v2.8.4 수치 그대로(Lv.5·초월 피해)', untouchedOk, Object.keys(UNTOUCHED).join(','));
 check('활성 18종 · 패시브 3/3/3/3/3/3 유지', data.ACTIVE_WEAPON_IDS.length === 18 && Object.values(data.PASSIVES).length === 6 && data.ACTIVE_WEAPON_IDS.every((id) => W[id].passive && data.PASSIVES[W[id].passive]));
 
-// ---------- B. 히드라 탄환 상한 ----------
+// ---------- B. 불씨뱀 탄환 상한 ----------
 {
   const g = new Game({ draw() {} }, {});
   g.setViewport(390, 844);
@@ -112,7 +112,7 @@ check('활성 18종 · 패시브 3/3/3/3/3/3 유지', data.ACTIVE_WEAPON_IDS.len
   w.evo = true; w.lv = 5;
   g.wpns.push(w);
   const s = weaponStats(g, w);
-  check('히드라 — 연사 Lv.5에서도 탄환 3발 상한', s.shells === 3, `shells ${s.shells} · towers ${s.towers}`);
+  check('불씨뱀 — 연사 Lv.5에서도 탄환 3발 상한', s.shells === 3, `shells ${s.shells} · towers ${s.towers}`);
 }
 
 // ---------- C. 무기 단독 성능 ----------
@@ -268,7 +268,7 @@ if (summaryFiles.every((f) => fs.existsSync(f))) {
   check('시작 무기 피해 비중 70% 이하', Object.values(startShare).every((v) => v <= 70), Object.entries(startShare).map(([k, v]) => `${k}:${v}%`).join(' · '));
   const top = Object.entries(after.weapons).sort((a, b) => b[1].dmg_share - a[1].dmg_share)[0];
   check('단일 무기 최대 피해 비중 70% 이하', top[1].dmg_share <= 70, `${top[0]} ${top[1].dmg_share}%`);
-  // 봇은 직업 시작 무기의 사거리를 유지한다(소서리스 300px) — 발밑에서 터지는 생존형(파열)은 구조적으로 피해가 0에 가깝다.
+  // 봇은 직업 시작 무기의 사거리를 유지한다(서리술사 300px) — 발밑에서 터지는 생존형(파열)은 구조적으로 피해가 0에 가깝다.
   // 그런 무기의 실효는 '접근 저지' 프로브(measure-weapons)로 따로 본다. 여기서는 그런 예외가 2종을 넘지 않는지만 본다.
   const dead = Object.entries(after.weapons).filter(([id, v]) => v.owned >= 40 && v.dmg_share < 1);
   check('40판 이상 장착 무기 중 피해 비중 1% 미만은 2종 이하(근접 생존형 예외)', dead.length <= 2, dead.map(([id, v]) => `${id} ${v.dmg_share}%`).join(', ') || '없음');

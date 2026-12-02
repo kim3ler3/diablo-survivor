@@ -1,4 +1,4 @@
-// 디아블로 서바이버 v2.0 — 라이브(GitHub Pages) headless Chromium 검증
+// 다크 서바이버스 v2.0 — 라이브(GitHub Pages) headless Chromium 검증
 // https://kim3ler3.github.io/diablo-survivor/ 를 직접 열어 줌·직업별 고유 스킬 분리·레이아웃을 검사한다.
 import fs from 'node:fs';
 import chromium from '/workspace/.tmp/pptr/node_modules/@sparticuz/chromium/build/index.js';
@@ -126,11 +126,11 @@ await shot('home-390x844');
 
 // ---------- 2. 영웅별 고유 스킬 4종 카드 ----------
 const SKILLS = {
-  amazon: ['멀티플 샷', '라이트닝 퓨리', '가이드 애로우', '이몰레이션 애로우'],
-  sorceress: ['프로즌 오브', '블리자드', '체인 라이트닝', '메테오'],
-  barbarian: ['휠윈드', '더블 스로우', '프렌지', '워 크라이'],
-  paladin: ['블레시드 해머', '피스트 오브 더 헤븐스', '홀리 볼트', '홀리 쇼크'],
-  necromancer: ['본 스피어', '포이즌 노바', '시체 폭발', '티스'],
+  amazon: ['갈래 사격', '뇌창 폭풍', '추적 사격', '불꽃 사격'],
+  sorceress: ['얼음 구체', '서리 폭풍', '연쇄 번개', '유성 낙하'],
+  barbarian: ['회오리 베기', '쌍도끼 투척', '광폭 연격', '전장의 외침'],
+  paladin: ['성스러운 망치', '성광 기둥', '성광 창', '성광 파동'],
+  necromancer: ['뼈 창', '맹독 고리', '시체 폭발', '뼈 이빨'],
 };
 for (const [heroId, names] of Object.entries(SKILLS)) {
   await page.evaluate((h) => document.querySelector(`.hero-card[data-hero="${h}"]`).click(), heroId);
@@ -147,7 +147,7 @@ await page.evaluate(() => {
 await sleep(600);
 let st = await state();
 check('게임 시작(phase playing)', st.phase === 'playing', st.phase);
-check('아마존 시작 스킬 = 멀티플 샷', st.weapons[0]?.id === 'multiShot', JSON.stringify(st.weapons));
+check('추적자 시작 스킬 = 갈래 사격', st.weapons[0]?.id === 'multiShot', JSON.stringify(st.weapons));
 check('기본 줌 0.5', Math.abs(st.zoom - 0.5) < 0.002 && Math.abs(st.zoomTarget - 0.5) < 0.002, `${st.zoom} / ${st.zoomTarget}`);
 const vw = await page.evaluate(() => window.innerWidth);
 const vh = await page.evaluate(() => window.innerHeight);

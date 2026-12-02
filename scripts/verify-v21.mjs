@@ -1,4 +1,4 @@
-// 디아블로 서바이버 v2.1 — 로컬 dist headless 검증 (v2.0 전체 + 걷기 애니메이션·배경 디테일·타격감)
+// 다크 서바이버스 v2.1 — 로컬 dist headless 검증 (v2.0 전체 + 걷기 애니메이션·배경 디테일·타격감)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -173,22 +173,22 @@ check('영웅 5종 카드', heroCount === 5, `카드 ${heroCount}개`);
 const heroImgsOk = await page.evaluate(() => [...document.querySelectorAll('.hero-card-img')].every((i) => i.complete && i.naturalWidth > 200));
 check('영웅 일러스트 5장 로드', heroImgsOk);
 const heroNames = await page.evaluate(() => [...document.querySelectorAll('.hero-card-name')].map((e) => e.textContent));
-check('영웅 이름 5직업', ['아마존', '소서리스', '바바리안', '팔라딘', '네크로맨서'].every((n) => heroNames.includes(n)), heroNames.join(','));
+check('영웅 이름 5직업', ['추적자', '서리술사', '광전사', '성기사', '강령술사'].every((n) => heroNames.includes(n)), heroNames.join(','));
 await sleep(300);
 await shot('home-390x844');
 
 // ---------- 2. 영웅 카드의 고유 스킬 4종 표시 ----------
 const expected = {
-  amazon: ['멀티플 샷', '라이트닝 퓨리', '회전 표창', '확산탄', '화살비', '관통 사격'],
-  sorceress: ['프로즌 오브', '블리자드', '체인 라이트닝', '메테오', '파열', '히드라'],
-  barbarian: ['휠윈드', '더블 스로우', '선조의 망치', '대지 강타', '결정타', '발 구르기'],
-  paladin: ['블레시드 해머', '피스트 오브 더 헤븐스', '홀리 볼트', '홀리 쇼크'],
-  necromancer: ['본 스피어', '포이즌 노바', '시체 폭발', '티스'],
+  amazon: ['갈래 사격', '뇌창 폭풍', '회전 표창', '확산탄', '화살비', '관통 사격'],
+  sorceress: ['얼음 구체', '서리 폭풍', '연쇄 번개', '유성 낙하', '파열', '불씨뱀'],
+  barbarian: ['회오리 베기', '쌍도끼 투척', '고대의 망치', '대지 강타', '결정타', '발 구르기'],
+  paladin: ['성스러운 망치', '성광 기둥', '성광 창', '성광 파동'],
+  necromancer: ['뼈 창', '맹독 고리', '시체 폭발', '뼈 이빨'],
 };
 const expectedEvo = {
-  amazon: ['윈드포스 폭풍', '타이탄의 복수', '귀환하는 칼날', '파쇄 폭풍', '하늘의 장송곡', '종말의 화살'],
-  sorceress: ['영원한 겨울', '절대영도', '폭풍의 군주', '탈 라샤의 분노', '빙하의 파열', '쌍둥이 비늘'],
-  barbarian: ['불멸왕의 선풍', '쌍둥이 회오리', '세 영웅의 심판', '갈라진 대지', '최후의 일격', '지진의 발'],
+  amazon: ['천둥깃 폭풍', '뇌창의 복수', '귀환하는 칼날', '파쇄 폭풍', '하늘의 장송곡', '종말의 화살'],
+  sorceress: ['영원한 겨울', '절대영도', '폭풍의 군주', '용암의 심판', '빙하의 파열', '쌍둥이 비늘'],
+  barbarian: ['폭군의 선풍', '쌍둥이 회오리', '세 영웅의 심판', '갈라진 대지', '최후의 일격', '지진의 발'],
   paladin: ['천상의 심판', '천벌', '구원의 빛', '정의의 오라'],
   necromancer: ['뼈의 폭풍', '맹독의 바다', '죽음의 연쇄', '심연의 송곳니'],
 };
@@ -201,7 +201,7 @@ for (const [heroId, names] of Object.entries(expected)) {
   check(`${heroId} 홈에 초월 진화 ${expectedEvo[heroId].length}종 안내`, expectedEvo[heroId].every((n) => arsenal.includes(n)) && arsenal.length === expectedEvo[heroId].length, arsenal.join(' · '));
 }
 
-check('타 직업 스킬 풀 분리(총 30종 · 아마존 6종)', (await page.evaluate(() => window.__ds.heroSkills('amazon').length)) === 6);
+check('타 직업 스킬 풀 분리(총 30종 · 추적자 6종)', (await page.evaluate(() => window.__ds.heroSkills('amazon').length)) === 6);
 
 // ---------- 3. 게임 시작 + 기본 줌 0.5 ----------
 await page.evaluate(() => document.querySelector('.hero-card[data-hero="amazon"]').click());
@@ -211,7 +211,7 @@ await page.click('.stage-card[data-stage="forest"]');
 await sleep(500);
 let st = await state();
 check('게임 시작 — phase playing', st.phase === 'playing', JSON.stringify({ phase: st.phase, hero: st.hero }));
-check('아마존 시작 스킬 = 멀티플 샷', st.weapons[0]?.id === 'multiShot', JSON.stringify(st.weapons));
+check('추적자 시작 스킬 = 갈래 사격', st.weapons[0]?.id === 'multiShot', JSON.stringify(st.weapons));
 check('기본 줌 0.5 (기존 대비 시야 2배)', Math.abs(st.zoom - 0.5) < 0.001 && Math.abs(st.zoomTarget - 0.5) < 0.001, `zoom ${st.zoom} / target ${st.zoomTarget}`);
 const vw = await page.evaluate(() => window.innerWidth);
 const vh = await page.evaluate(() => window.innerHeight);
@@ -478,8 +478,8 @@ await advance(20);
 st = await state();
 check('자동 공격으로 적 처치', st.kills > 15, `처치 ${st.kills}`);
 check('레벨업/보석 획득', st.level > 1 || st.xp > 0, `레벨 ${st.level} · xp ${st.xp}`);
-// v2.8.2 — 아마존 활성 6종(가이드·이몰레이션은 비활성). 무기 풀은 6종이므로 카드도 그 안에서만 나온다.
-check('레벨업마다 아마존 스킬만', st.weapons.every((w) => ['multiShot', 'lightningFury', 'returningChakram', 'shardburst', 'arrowstorm', 'piercer'].includes(w.id)), JSON.stringify(st.weapons.map((w) => w.id)));
+// v2.8.2 — 추적자 활성 6종(추적 사격·불꽃 사격은 비활성). 무기 풀은 6종이므로 카드도 그 안에서만 나온다.
+check('레벨업마다 추적자 스킬만', st.weapons.every((w) => ['multiShot', 'lightningFury', 'returningChakram', 'shardburst', 'arrowstorm', 'piercer'].includes(w.id)), JSON.stringify(st.weapons.map((w) => w.id)));
 await shot('combat-amazon');
 
 await page.evaluate(() => window.__ds.game.debug.setTime(57));
@@ -550,7 +550,7 @@ for (const [heroId, stage] of [
   await sleep(500);
   if (heroId === 'necromancer') await shot(`play-${heroId}`);
 }
-// 네크로맨서 시체 폭발용 킬 유도
+// 강령술사 시체 폭발용 킬 유도
 await page.evaluate(() => {
   const g = window.__ds.game;
   for (let i = 0; i < 40; i++) {

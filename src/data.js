@@ -1,10 +1,10 @@
-// 디아블로 서바이버 — 게임 데이터 (영웅 · 직업별 고유 스킬 · 패시브 · 몬스터 · 스테이지)
+// 다크 서바이버스 — 게임 데이터 (영웅 · 직업별 고유 스킬 · 패시브 · 몬스터 · 스테이지)
 
 export const HEROES = [
   {
     id: 'amazon',
     enabled: true,
-    name: '아마존',
+    name: '추적자',
     title: '바람의 사냥꾼',
     img: 'assets/hero/amazon-portrait.webp',
     walkImg: 'assets/hero-amazon-walk.png',
@@ -19,7 +19,7 @@ export const HEROES = [
   {
     id: 'sorceress',
     enabled: true,
-    name: '소서리스',
+    name: '서리술사',
     title: '얼음의 현자',
     img: 'assets/hero/sorceress-portrait.webp',
     walkImg: 'assets/hero-sorceress-walk.png',
@@ -34,7 +34,7 @@ export const HEROES = [
   {
     id: 'barbarian',
     enabled: true,
-    name: '바바리안',
+    name: '광전사',
     title: '분노의 전사',
     img: 'assets/hero/barbarian-portrait.webp',
     walkImg: 'assets/hero-barbarian-walk.png',
@@ -49,8 +49,8 @@ export const HEROES = [
   {
     id: 'paladin',
     enabled: false,
-    name: '팔라딘',
-    title: '빛의 성기사',
+    name: '성기사',
+    title: '빛의 서약',
     img: 'assets/hero-paladin.png',
     walkImg: 'assets/hero-paladin-walk.png',
     weapon: 'blessedHammer',
@@ -64,7 +64,7 @@ export const HEROES = [
   {
     id: 'necromancer',
     enabled: false,
-    name: '네크로맨서',
+    name: '강령술사',
     title: '죽음의 지배자',
     img: 'assets/hero-necromancer.png',
     walkImg: 'assets/hero-necromancer-walk.png',
@@ -79,8 +79,8 @@ export const HEROES = [
 ];
 
 // ---------- v2.7.0 초기 출시 콘텐츠 — 활성 직업 3종 ----------
-// 초기 출시에서는 아마존·소서리스·바바리안만 선택할 수 있다.
-// 비활성 직업(팔라딘·네크로맨서)의 능력치·고유 스킬·무기·초월 진화·패시브 효과(팔라딘 초당 재생 등)와
+// 초기 출시에서는 추적자·서리술사·광전사만 선택할 수 있다.
+// 비활성 직업(성기사·강령술사)의 능력치·고유 스킬·무기·초월 진화·패시브 효과(성기사 초당 재생 등)와
 // 직업 ID는 지우지 않고 그대로 보존한다. 재활성화는 아래 enabled 값만 true로 바꾸면 된다.
 export const heroById = (id) => HEROES.find((h) => h.id === id) || null;
 
@@ -111,17 +111,17 @@ export const resolveHeroId = (id) => (isHeroEnabled(id) ? id : DEFAULT_HERO_ID);
 // levels[0] = Lv.1 … levels[4] = Lv.5, evoStats = 초월 성능
 // owner: 이 스킬의 직업. 레벨업·보물상자 카드에는 현재 직업(owner)의 스킬만 등장한다.
 export const WEAPONS = {
-  // ===== 🏹 아마존 =====
+  // ===== 🏹 추적자 =====
   multiShot: {
     id: 'multiShot',
     owner: 'amazon',
-    name: '멀티플 샷',
+    name: '갈래 사격',
     kind: '화살',
     icon: 'fanArrow',
     color: '#9be08a',
     flavor: '부채꼴로 화살을 흩뿌려 사방의 악마를 꿰뚫는다.',
     passive: 'projectiles',
-    evo: { id: 'windforceStorm', name: '윈드포스 폭풍', color: '#a8ffcc', flavor: '폭풍의 바람이 수십 갈래 화살이 되어 쏟아진다.' },
+    evo: { id: 'windforceStorm', name: '천둥깃 폭풍', color: '#a8ffcc', flavor: '폭풍의 바람이 수십 갈래 화살이 되어 쏟아진다.' },
     levels: [
       { dmg: 20, cd: 0.92, count: 3, spread: 0.3, pierce: 2, speed: 640 },
       { dmg: 23, cd: 0.84, count: 4, spread: 0.34, pierce: 2, speed: 660 },
@@ -134,7 +134,7 @@ export const WEAPONS = {
   lightningFury: {
     id: 'lightningFury',
     owner: 'amazon',
-    name: '라이트닝 퓨리',
+    name: '뇌창 폭풍',
     kind: '번개',
     icon: 'javelin',
     color: '#c9b6ff',
@@ -142,7 +142,7 @@ export const WEAPONS = {
     // v2.8.4 PHASE B — 신속 → 영혼 자석. 사거리 980의 최장거리 견제기라 처치가 화면 밖에서 일어나고,
     // 보석이 멀리 떨어져 떨어진다. 흡수 범위(+18%/Lv)가 이 무기의 실제 손실(멀리 떨어진 보석)을 직접 줄여 준다.
     passive: 'magnet',
-    evo: { id: 'titanRevenge', name: '타이탄의 복수', color: '#e4d8ff', flavor: '티탄의 창이 폭풍을 부르고, 번개가 사방으로 갈라진다.' },
+    evo: { id: 'titanRevenge', name: '뇌창의 복수', color: '#e4d8ff', flavor: '티탄의 창이 폭풍을 부르고, 번개가 사방으로 갈라진다.' },
     levels: [
       { dmg: 26, cd: 1.55, speed: 900, pierce: 3, split: 6, splitDmg: 0.7, splitRange: 230 },
       { dmg: 31, cd: 1.42, speed: 910, pierce: 3, split: 7, splitDmg: 0.72, splitRange: 245 },
@@ -156,10 +156,10 @@ export const WEAPONS = {
   guidedArrow: {
     id: 'guidedArrow',
     owner: 'amazon',
-    // v2.8.2 — 아마존 6종 재편: '유도 화살' 역할은 관통 사격·회전 표창이 이어받는다.
+    // v2.8.2 — 추적자 6종 재편: '유도 화살' 역할은 관통 사격·회전 표창이 이어받는다.
     // 데이터(levels·evoStats·evo·passive)와 공격 로직(weapons.js case)은 그대로 보존하고 플래그만 끈다.
     enabled: false,
-    name: '가이드 애로우',
+    name: '추적 사격',
     kind: '화살',
     icon: 'homingArrow',
     color: '#ffe0a0',
@@ -180,7 +180,7 @@ export const WEAPONS = {
     owner: 'amazon',
     // v2.8.2 — '폭발 화살' 역할은 확산탄이 이어받는다. 데이터·로직 보존, 플래그만 끈다.
     enabled: false,
-    name: '이몰레이션 애로우',
+    name: '불꽃 사격',
     kind: '화염',
     icon: 'fireArrow',
     color: '#ff9a52',
@@ -196,7 +196,7 @@ export const WEAPONS = {
     ],
     evoStats: { dmg: 96, cd: 0.74, count: 3, radius: 140, burn: 4.0, speed: 700, pierce: 3 },
   },
-  // ---- v2.8.2 신규 4종 (아마존) ----
+  // ---- v2.8.2 신규 4종 (추적자) ----
   // 회전 표창 — 기본 공격부터 나갔다 돌아오는 왕복 투척(방향별 대상 1회 = 최대 2타).
   // 초월(귀환하는 칼날): 표창 수는 그대로 두고 '관통 + 복귀 피해'를 올려 DPS 폭증을 막는다(복귀 배율 backMul).
   returningChakram: {
@@ -287,11 +287,11 @@ export const WEAPONS = {
     evoStats: { dmg: 252, cd: 0.58, pierce: 14, speed: 1280, r: 11, life: 1.35, grow: 0.2, growCap: 1.9 },
   },
 
-  // ===== ❄️ 소서리스 =====
+  // ===== ❄️ 서리술사 =====
   frozenOrb: {
     id: 'frozenOrb',
     owner: 'sorceress',
-    name: '프로즌 오브',
+    name: '얼음 구체',
     kind: '냉기',
     icon: 'orb',
     color: '#8fd8ff',
@@ -310,7 +310,7 @@ export const WEAPONS = {
   blizzard: {
     id: 'blizzard',
     owner: 'sorceress',
-    name: '블리자드',
+    name: '서리 폭풍',
     kind: '냉기',
     icon: 'blizzard',
     color: '#b9e8ff',
@@ -329,7 +329,7 @@ export const WEAPONS = {
   chainLightning: {
     id: 'chainLightning',
     owner: 'sorceress',
-    name: '체인 라이트닝',
+    name: '연쇄 번개',
     kind: '번개',
     icon: 'bolt',
     color: '#b9a6ff',
@@ -350,13 +350,13 @@ export const WEAPONS = {
   meteor: {
     id: 'meteor',
     owner: 'sorceress',
-    name: '메테오',
+    name: '유성 낙하',
     kind: '화염',
     icon: 'meteor',
     color: '#ff8a52',
     flavor: '불타는 운석이 무리 한가운데로 떨어진다.',
     passive: 'attackPower',
-    evo: { id: 'talRasha', name: '탈 라샤의 분노', color: '#ffb46b', flavor: '탈 라샤의 분노가 하늘을 불태운다.' },
+    evo: { id: 'talRasha', name: '용암의 심판', color: '#ffb46b', flavor: '심판의 불길이 하늘을 불태운다.' },
     levels: [
       { dmg: 52, cd: 2.4, count: 1, radius: 72, delay: 0.7 },
       { dmg: 64, cd: 2.15, count: 1, radius: 78, delay: 0.66 },
@@ -367,10 +367,10 @@ export const WEAPONS = {
     // v2.8.5 PHASE D — 단일 1,936 · 6기 1,986(전 무기 1위, Lv.5의 7배). 초월 피해 −18%·불길 3.6→3.1.
     evoStats: { dmg: 160, cd: 0.92, count: 5, radius: 132, delay: 0.42, burn: 3.1 },
   },
-  // ---- v2.8.3 신규 2종 (소서리스) ----
+  // ---- v2.8.3 신규 2종 (서리술사) ----
   // 파열 — 자기 중심 즉발 원형 폭발 + 빙결/둔화(근접 자폭·생존기).
-  //   블리자드(원거리 지정 지속 장판)와 역할이 겹치지 않도록 '내 발밑에서 터지는 서릿폭발'로 한정하고,
-  //   남는 서리(field)는 초월에서만 2.4초로 짧게 남긴다(블리자드 장판 2.0~2.8초와 범위·연출 모두 다름).
+  //   서리 폭풍(원거리 지정 지속 장판)와 역할이 겹치지 않도록 '내 발밑에서 터지는 서릿폭발'로 한정하고,
+  //   남는 서리(field)는 초월에서만 2.4초로 짧게 남긴다(서리 폭풍 장판 2.0~2.8초와 범위·연출 모두 다름).
   //   자해 없음 — areaDamage는 적만 대상으로 하고 잔류 서리는 friendly:true.
   frostburst: {
     id: 'frostburst',
@@ -390,7 +390,7 @@ export const WEAPONS = {
       { dmg: 72, cd: 2.4, radius: 178, freeze: 0.68, slow: 0.58, slowDur: 1.8, knock: 70, bossStunMul: 0.45, pull: 400, pullForce: 380 },
     ],
     // PHASE E — 기여 0.02%(장착 66판 중 5판 0피해). 반경(근접 자폭 정체성)은 그대로 두고
-    //   "서릿조각이 적을 끌어당긴 다음 터지는" 당김(pull)을 붙였다. 원거리에서 싸우는 소서리스도
+    //   "서릿조각이 적을 끌어당긴 다음 터지는" 당김(pull)을 붙였다. 원거리에서 싸우는 서리술사도
     //   적이 붙기 전에 한 번 모아서 터뜨릴 수 있고, 붙은 적은 그대로 얼린다.
     // v2.8.5 PHASE D — 단일 33 · 6기 40 DPS(전 무기 최하위). 피해 +25%, 초월 92→118 · 잔류 서리 14→20.
     evoStats: {
@@ -398,13 +398,13 @@ export const WEAPONS = {
       fieldLife: 2.4, fieldTick: 0.45, fieldDmg: 20, fieldRadius: 132, fieldFreeze: 0.2,
     },
   },
-  // 히드라 — 설치형 자동 사격탑. 새 엔티티 배열 없이 기존 hazards에 shoot 훅으로 구현한다.
+  // 불씨뱀 — 설치형 자동 사격탑. 새 엔티티 배열 없이 기존 hazards에 shoot 훅으로 구현한다.
   //   hazards 항목이 곧 탑이며, 수명 동안 shootEvery 마다 사거리 안 최근접 적에게 화염탄을 쏜다.
   //   설치 수 상한 = towers(동시 설치 최대). 투사체는 src='emberWyrm'로 발사되어 피해가 100% 이 무기로 집계된다.
   emberWyrm: {
     id: 'emberWyrm',
     owner: 'sorceress',
-    name: '히드라',
+    name: '불씨뱀',
     kind: '소환',
     icon: 'hydra',
     color: '#ffb066',
@@ -423,17 +423,17 @@ export const WEAPONS = {
     evoStats: { dmg: 66, cd: 3.5, life: 10, shootEvery: 0.5, range: 760, speed: 660, shells: 2, towers: 2, pierce: 2 },
   },
 
-  // ===== 🪓 바바리안 =====
+  // ===== 🪓 광전사 =====
   whirlwind: {
     id: 'whirlwind',
     owner: 'barbarian',
-    name: '휠윈드',
+    name: '회오리 베기',
     kind: '근접',
     icon: 'whirl',
     color: '#ffa04d',
     flavor: '쌍수 검풍이 영웅을 감싸며 사방을 갈아 버린다.',
     passive: 'attackSpeed',
-    evo: { id: 'immortalWhirl', name: '불멸왕의 선풍', color: '#ffd08a', flavor: '불멸왕의 분노가 회오리가 되어 지옥을 삼킨다.' },
+    evo: { id: 'immortalWhirl', name: '폭군의 선풍', color: '#ffd08a', flavor: '폭군의 분노가 회오리가 되어 지옥을 삼킨다.' },
     levels: [
       { dmg: 16, radius: 86, band: 24, spin: 10, blades: 2, hitCd: 0.3 },
       { dmg: 19, radius: 94, band: 26, spin: 10.5, blades: 2, hitCd: 0.28 },
@@ -446,7 +446,7 @@ export const WEAPONS = {
   doubleThrow: {
     id: 'doubleThrow',
     owner: 'barbarian',
-    name: '더블 스로우',
+    name: '쌍도끼 투척',
     kind: '투척',
     icon: 'axe',
     color: '#ffc06a',
@@ -465,12 +465,12 @@ export const WEAPONS = {
     // v2.8.5 PHASE D — 단일 1,814(Lv.5의 7.3배, 전 무기 1위) · 6기 874. 복귀 피해 배율 1→0.65 · 주기 0.30→0.34.
     evoStats: { dmg: 44, cd: 0.34, count: 6, pierce: 6, speed: 860, returnDmgMul: 0.65 },
   },
-  // ---- v2.8.1 신규 4종 (바바리안) ----
-  // 선조의 망치 — 전방 근접 3연타(무거운 강타). 초월: 전방·좌우 3방향 강타
+  // ---- v2.8.1 신규 4종 (광전사) ----
+  // 고대의 망치 — 전방 근접 3연타(무거운 강타). 초월: 전방·좌우 3방향 강타
   hammerOfAncients: {
     id: 'hammerOfAncients',
     owner: 'barbarian',
-    name: '선조의 망치',
+    name: '고대의 망치',
     kind: '근접',
     icon: 'maul',
     color: '#ffb35c',
@@ -553,12 +553,12 @@ export const WEAPONS = {
     evoStats: { dmg: 38, cd: 1.9, radius: 215, stun: 1.35, knock: 210, bossStunMul: 0.25, chain: 3, chainGap: 0.22, lastStun: 1.6, lastDmgMul: 1.3, lastRadiusMul: 1.12 },
   },
   // ---- v2.8.1 비활성(데이터·초월·공격 로직 전부 보존) ----
-  // 프렌지의 '근접 단일' 역할은 결정타가, 워 크라이의 '원형 CC' 역할은 발 구르기가 이어받는다.
+  // 광폭 연격의 '근접 단일' 역할은 결정타가, 전장의 외침의 '원형 CC' 역할은 발 구르기가 이어받는다.
   frenzy: {
     id: 'frenzy',
     owner: 'barbarian',
     enabled: false,
-    name: '프렌지',
+    name: '광폭 연격',
     kind: '근접',
     icon: 'slash',
     color: '#ff8a5c',
@@ -578,7 +578,7 @@ export const WEAPONS = {
     id: 'warCry',
     owner: 'barbarian',
     enabled: false,
-    name: '워 크라이',
+    name: '전장의 외침',
     kind: '함성',
     icon: 'shout',
     color: '#ffb86b',
@@ -595,11 +595,11 @@ export const WEAPONS = {
     evoStats: { dmg: 104, cd: 1.3, radius: 285, stun: 1.0, knock: 210 },
   },
 
-  // ===== 🛡️ 팔라딘 =====
+  // ===== 🛡️ 성기사 =====
   blessedHammer: {
     id: 'blessedHammer',
     owner: 'paladin',
-    name: '블레시드 해머',
+    name: '성스러운 망치',
     kind: '신성',
     icon: 'hammer',
     color: '#ffd98a',
@@ -618,7 +618,7 @@ export const WEAPONS = {
   fistOfHeavens: {
     id: 'fistOfHeavens',
     owner: 'paladin',
-    name: '피스트 오브 더 헤븐스',
+    name: '성광 기둥',
     kind: '신성',
     icon: 'pillar',
     color: '#fff0a8',
@@ -637,7 +637,7 @@ export const WEAPONS = {
   holyBolt: {
     id: 'holyBolt',
     owner: 'paladin',
-    name: '홀리 볼트',
+    name: '성광 창',
     kind: '신성',
     icon: 'holyBolt',
     color: '#ffeeb0',
@@ -656,7 +656,7 @@ export const WEAPONS = {
   holyShock: {
     id: 'holyShock',
     owner: 'paladin',
-    name: '홀리 쇼크',
+    name: '성광 파동',
     kind: '신성',
     icon: 'aura',
     color: '#ffe08a',
@@ -673,11 +673,11 @@ export const WEAPONS = {
     evoStats: { dmg: 56, cd: 0.48, radius: 230, stun: 0.38, arcs: 5 },
   },
 
-  // ===== 💀 네크로맨서 =====
+  // ===== 💀 강령술사 =====
   boneSpear: {
     id: 'boneSpear',
     owner: 'necromancer',
-    name: '본 스피어',
+    name: '뼈 창',
     kind: '뼈',
     icon: 'spear',
     color: '#e6e1d0',
@@ -696,7 +696,7 @@ export const WEAPONS = {
   poisonNova: {
     id: 'poisonNova',
     owner: 'necromancer',
-    name: '포이즌 노바',
+    name: '맹독 고리',
     kind: '독',
     icon: 'poison',
     color: '#8de08a',
@@ -734,7 +734,7 @@ export const WEAPONS = {
   teeth: {
     id: 'teeth',
     owner: 'necromancer',
-    name: '티스',
+    name: '뼈 이빨',
     kind: '뼈',
     icon: 'teeth',
     color: '#efe8d2',
@@ -851,16 +851,16 @@ export const MAX_PASSIVES = PASSIVE_IDS.length; // 6 (패시브 종류 수 = 슬
 //   brute   느리고 단단하며 넉백을 덜 받는다
 // 수치는 모두 '그 몹의 기본값에 대한 배율/초'이며 난이도·시간 배율은 기존 경로에서 그대로 곱해진다.
 export const MOBS = {
-  fallen: { id: 'fallen', name: '폴른', img: 'assets/mob/fallen-walk.webp', hp: 15, speed: 66, dmg: 6, xp: 1, size: 44, gold: 1, trait: 'pack', packMin: 2, packMax: 4 },
-  goatman: { id: 'goatman', name: '고트맨', img: 'assets/mob/goatman-walk.webp', hp: 23, speed: 74, dmg: 7, xp: 1, size: 48, gold: 1, trait: 'charger', charge: { cd: 4.6, range: 320, wind: 0.34, dur: 0.3, mul: 3.0 } },
+  fallen: { id: 'fallen', name: '잿불 임프', img: 'assets/mob/fallen-walk.webp', hp: 15, speed: 66, dmg: 6, xp: 1, size: 44, gold: 1, trait: 'pack', packMin: 2, packMax: 4 },
+  goatman: { id: 'goatman', name: '뿔염소 사냥꾼', img: 'assets/mob/goatman-walk.webp', hp: 23, speed: 74, dmg: 7, xp: 1, size: 48, gold: 1, trait: 'charger', charge: { cd: 4.6, range: 320, wind: 0.34, dur: 0.3, mul: 3.0 } },
   skeleton: { id: 'skeleton', name: '해골', img: 'assets/mob/skeleton-walk.webp', hp: 19, speed: 58, dmg: 6, xp: 1, size: 46, gold: 1, trait: 'shooter', shot: { cd: 3.8, range: 340, keep: 205, speed: 280, mul: 0.3, count: 1, spread: 0, color: '#e6dfc6', boltR: 7 } },
   zombie: { id: 'zombie', name: '좀비', img: 'assets/mob/zombie-walk.webp', hp: 40, speed: 44, dmg: 9, xp: 2, size: 52, gold: 2, trait: 'brute', knockResist: 0.5 },
-  flayer: { id: 'flayer', name: '플레이어', img: 'assets/mob/flayer-walk.webp', hp: 26, speed: 88, dmg: 8, xp: 1, size: 44, gold: 1, trait: 'charger', charge: { cd: 2.8, range: 250, wind: 0.22, dur: 0.22, mul: 3.4 } },
-  venomlord: { id: 'venomlord', name: '독군주', img: 'assets/mob/venomlord-walk.webp', hp: 52, speed: 50, dmg: 11, xp: 2, size: 56, gold: 2, trait: 'shooter', shot: { cd: 4.4, range: 380, keep: 235, speed: 230, mul: 0.22, count: 2, spread: 0.22, color: '#8de08a', boltR: 8, slow: 0.3, slowDur: 1.2 } },
-  deathlord: { id: 'deathlord', name: '죽음군주', img: 'assets/mob/deathlord-walk.webp', hp: 72, speed: 56, dmg: 13, xp: 3, size: 60, gold: 3, trait: 'shooter', shot: { cd: 4.8, range: 430, keep: 270, speed: 230, mul: 0.2, count: 2, spread: 0.34, color: '#b98cff', boltR: 9, slow: 0.22, slowDur: 1.0 } },
-  scarab: { id: 'scarab', name: '스카라브', img: 'assets/mob/scarab-walk.webp', hp: 22, speed: 96, dmg: 6, xp: 1, size: 38, gold: 1, trait: 'pack', packMin: 3, packMax: 5 },
-  cow: { id: 'cow', name: '카우', img: 'assets/mob/cow-walk.webp', hp: 44, speed: 62, dmg: 9, xp: 2, size: 52, gold: 2, trait: 'brute', knockResist: 0.35 },
-  cowChampion: { id: 'cowChampion', name: '카우 투사', img: 'assets/mob/cowChampion-walk.webp', hp: 108, speed: 54, dmg: 15, xp: 4, size: 66, gold: 4, trait: 'charger', charge: { cd: 5.2, range: 380, wind: 0.46, dur: 0.34, mul: 2.7 } },
+  flayer: { id: 'flayer', name: '가죽벗김 도살자', img: 'assets/mob/flayer-walk.webp', hp: 26, speed: 88, dmg: 8, xp: 1, size: 44, gold: 1, trait: 'charger', charge: { cd: 2.8, range: 250, wind: 0.22, dur: 0.22, mul: 3.4 } },
+  venomlord: { id: 'venomlord', name: '독날개 군주', img: 'assets/mob/venomlord-walk.webp', hp: 52, speed: 50, dmg: 11, xp: 2, size: 56, gold: 2, trait: 'shooter', shot: { cd: 4.4, range: 380, keep: 235, speed: 230, mul: 0.22, count: 2, spread: 0.22, color: '#8de08a', boltR: 8, slow: 0.3, slowDur: 1.2 } },
+  deathlord: { id: 'deathlord', name: '뼈갑 군주', img: 'assets/mob/deathlord-walk.webp', hp: 72, speed: 56, dmg: 13, xp: 3, size: 60, gold: 3, trait: 'shooter', shot: { cd: 4.8, range: 430, keep: 270, speed: 230, mul: 0.2, count: 2, spread: 0.34, color: '#b98cff', boltR: 9, slow: 0.22, slowDur: 1.0 } },
+  scarab: { id: 'scarab', name: '모래딱정', img: 'assets/mob/scarab-walk.webp', hp: 22, speed: 96, dmg: 6, xp: 1, size: 38, gold: 1, trait: 'pack', packMin: 3, packMax: 5 },
+  cow: { id: 'cow', name: '들소', img: 'assets/mob/cow-walk.webp', hp: 44, speed: 62, dmg: 9, xp: 2, size: 52, gold: 2, trait: 'brute', knockResist: 0.35 },
+  cowChampion: { id: 'cowChampion', name: '들소 투사', img: 'assets/mob/cowChampion-walk.webp', hp: 108, speed: 54, dmg: 15, xp: 4, size: 66, gold: 4, trait: 'charger', charge: { cd: 5.2, range: 380, wind: 0.46, dur: 0.34, mul: 2.7 } },
 };
 
 /** 몹 정의에서 특성 설정을 안전하게 꺼낸다(특성이 없으면 null) */
@@ -874,7 +874,7 @@ export const mobTrait = (def) => (def && def.trait ? def.trait : null);
 //   gap = 다음 공격까지 추격 시간
 export const BOSSES = {
   andariel: {
-    id: 'andariel', name: '안다리엘', title: '고통의 여왕', img: 'assets/boss/andariel.webp',
+    id: 'andariel', name: '라스', title: '고통의 시녀', img: 'assets/boss/andariel.webp',
     hp: 2200, speed: 62, dmg: 20, size: 148, xp: 40, gold: 60,
     style: '역병의 장판',
     pattern: {
@@ -886,7 +886,7 @@ export const BOSSES = {
     },
   },
   duriel: {
-    id: 'duriel', name: '듀리엘', title: '고통의 군주', img: 'assets/boss/duriel.webp',
+    id: 'duriel', name: '벨로그', title: '빙결의 군주', img: 'assets/boss/duriel.webp',
     hp: 2800, speed: 56, dmg: 24, size: 156, xp: 50, gold: 80,
     style: '고통의 돌진',
     pattern: {
@@ -898,7 +898,7 @@ export const BOSSES = {
     },
   },
   diablo: {
-    id: 'diablo', name: '디아블로', title: '공포의 군주', img: 'assets/boss/diablo.webp',
+    id: 'diablo', name: '카르가스', title: '재앙의 심장', img: 'assets/boss/diablo.webp',
     hp: 4200, speed: 58, dmg: 28, size: 172, xp: 90, gold: 150,
     style: '공포의 탄막',
     pattern: {
@@ -910,19 +910,19 @@ export const BOSSES = {
     },
   },
   cowKing: {
-    id: 'cowKing', name: '카우 킹', title: '목초지의 폭군', img: 'assets/boss/cowKing.webp',
+    id: 'cowKing', name: '모르그', title: '뿔왕', img: 'assets/boss/cowKing.webp',
     hp: 3800, speed: 60, dmg: 26, size: 164, xp: 80, gold: 130,
     style: '대지 강타',
     pattern: {
       gap: 2.8,
       attacks: [
         { kind: 'slam', name: '도약 강타', warn: 1.15, active: 0.1, recover: 1.2, radius: 168, dmgMul: 1.0, color: '#ffb15c' },
-        { kind: 'summon', name: '카우 소환', warn: 0.95, active: 0.2, recover: 1.0, count: 4, radius: 105, mob: 'cow', color: '#c8a04a' },
+        { kind: 'summon', name: '들소 소환', warn: 0.95, active: 0.2, recover: 1.0, count: 4, radius: 105, mob: 'cow', color: '#c8a04a' },
       ],
     },
   },
   mephisto: {
-    id: 'mephisto', name: '메피스토', title: '증오의 군주', img: 'assets/boss/mephisto.webp',
+    id: 'mephisto', name: '사베른', title: '증오의 군주', img: 'assets/boss/mephisto.webp',
     hp: 2600, speed: 60, dmg: 22, size: 152, xp: 55, gold: 90,
     style: '증오의 저격',
     pattern: {
@@ -934,7 +934,7 @@ export const BOSSES = {
     },
   },
   baal: {
-    id: 'baal', name: '바알', title: '파괴의 군주', img: 'assets/boss/baal.webp',
+    id: 'baal', name: '드라코스', title: '파괴의 군주', img: 'assets/boss/baal.webp',
     hp: 3000, speed: 54, dmg: 25, size: 160, xp: 60, gold: 100,
     style: '파괴의 군세',
     pattern: {
@@ -949,18 +949,18 @@ export const BOSSES = {
 
 // ---------- 스테이지 ----------
 // PHASE D — 스테이지 3종의 '플레이 감각'을 데이터로 구분한다(새 스테이지·새 몹 없음).
-//   weights  일반 몹 등장 비율(합 100). 이전에는 이 목록이 실제 스폰에 쓰이지 않아 3스테이지 모두 폴른만 나왔다.
+//   weights  일반 몹 등장 비율(합 100). 이전에는 이 목록이 실제 스폰에 쓰이지 않아 3스테이지 모두 잿불 임프만 나왔다.
 //   spawn    { interval: 기본 간격 배율(클수록 느림), batchEvery: 초당 한 마리씩 늘어나는 묶음 주기,
 //              packChance/packMul: 무리(팩) 스폰 확률, pressure: [초, 배율] 키프레임 — 1보다 작으면 더 자주 나온다 }
 //   events   스테이지별 압박 순간(긴장 곡선). at(초)에 몹을 한꺼번에 내보낸다 — 새 몹이 아니라 그 스테이지 몹만 쓴다.
-//   bossHpMul/bossGapMul  보스 체력·공격 간격 배율(스테이지 특색: 지옥은 빠른 공세, 카우는 묵직한 체력)
+//   bossHpMul/bossGapMul  보스 체력·공격 간격 배율(스테이지 특색: 지옥은 빠른 공세, 들소는 묵직한 체력)
 //   mood     전투 분위기 문구(HUD·선택 화면 설명용, 판정에는 영향 없음)
 export const STAGES = [
   {
     id: 'forest',
     name: '어둠의 숲',
     sub: 'THE DARK WOOD',
-    desc: '뒤틀린 고목과 안개가 깔린 숲. 폴른 무리가 떼로 몰려오고, 해골 궁수가 뒤에서 쏜다.',
+    desc: '뒤틀린 고목과 안개가 깔린 숲. 잿불 임프 무리가 떼로 몰려오고, 해골 궁수가 뒤에서 쏜다.',
     duration: 180,
     floor: 'forest',
     art: 'assets/boss/andariel.webp',
@@ -976,15 +976,15 @@ export const STAGES = [
       pressure: [[0, 1.18], [45, 1.06], [90, 0.98], [135, 0.9], [180, 0.82]],
     },
     events: [
-      { at: 48, kind: 'surge', mob: 'fallen', count: 12, toast: '숲의 습격', sub: '폴른 무리가 사방에서 몰려온다' },
+      { at: 48, kind: 'surge', mob: 'fallen', count: 12, toast: '숲의 습격', sub: '잿불 임프 무리가 사방에서 몰려온다' },
       { at: 96, kind: 'line', mob: 'skeleton', count: 8, toast: '뼈의 사격선', sub: '해골 궁수가 일제히 시위를 당긴다' },
-      { at: 148, kind: 'surge', mob: 'goatman', count: 7, toast: '고트맨의 돌격', sub: '뿔 달린 무리가 달려든다' },
+      { at: 148, kind: 'surge', mob: 'goatman', count: 7, toast: '뿔염소 사냥꾼의 돌격', sub: '뿔 달린 무리가 달려든다' },
     ],
     bossHpMul: 1.0,
     bossGapMul: 1.0,
-    // 스테이지 몹 풀의 기본 체력·공격력 보정(평균 체력: 숲 20.7 / 지옥 33.7 / 카우 41.0)
+    // 스테이지 몹 풀의 기본 체력·공격력 보정(평균 체력: 숲 20.7 / 지옥 33.7 / 들소 41.0)
     //  · 몹 구성만 바꾸면 스테이지 난이도가 2배씩 뛰므로, 풀의 평균을 기준선에 맞춘다.
-    //  · 카우는 의도적으로 조금 더 두껍게(×0.68 ≈ 27.9) 남겨 "묵직함"을 유지한다.
+    //  · 들소는 의도적으로 조금 더 두껍게(×0.68 ≈ 27.9) 남겨 "묵직함"을 유지한다.
     mobHpMul: 1.0,
     mobDmgMul: 1.0,
     mood: '안개와 고목 · 느린 시작과 후반의 무리 파도',
@@ -996,7 +996,7 @@ export const STAGES = [
     id: 'hell',
     name: '지옥 성채',
     sub: 'THE HELLFORGE',
-    desc: '용암이 흐르는 성채. 플레이어가 파고들고 독군주·죽음군주가 탄을 뿌린다 — 사방에서 날아오는 것을 피해야 한다.',
+    desc: '용암이 흐르는 성채. 가죽벗김 도살자가 파고들고 독날개 군주·뼈갑 군주가 탄을 뿌린다 — 사방에서 날아오는 것을 피해야 한다.',
     duration: 180,
     floor: 'hell',
     art: 'assets/boss/mephisto.webp',
@@ -1012,9 +1012,9 @@ export const STAGES = [
       pressure: [[0, 1.0], [45, 0.94], [90, 0.9], [135, 0.87], [180, 0.85]],
     },
     events: [
-      { at: 40, kind: 'surge', mob: 'flayer', count: 10, toast: '플레이어의 습격', sub: '칼날이 사방에서 튀어나온다' },
-      { at: 88, kind: 'ring', mob: 'venomlord', count: 5, toast: '독군주의 포위', sub: '초록 탄이 사방을 봉쇄한다' },
-      { at: 132, kind: 'line', mob: 'deathlord', count: 5, toast: '죽음군주의 행렬', sub: '죽음이 일렬로 다가온다' },
+      { at: 40, kind: 'surge', mob: 'flayer', count: 10, toast: '가죽벗김 도살자의 습격', sub: '칼날이 사방에서 튀어나온다' },
+      { at: 88, kind: 'ring', mob: 'venomlord', count: 5, toast: '독날개 군주의 포위', sub: '초록 탄이 사방을 봉쇄한다' },
+      { at: 132, kind: 'line', mob: 'deathlord', count: 5, toast: '뼈갑 군주의 행렬', sub: '죽음이 일렬로 다가온다' },
     ],
     bossHpMul: 1.05,
     bossGapMul: 0.92,
@@ -1027,9 +1027,9 @@ export const STAGES = [
   },
   {
     id: 'cow',
-    name: '카우 목초지',
-    sub: 'MOO MOO FARM',
-    desc: '초록 목초지에 피가 뿌려진 카우의 땅. 묵직한 카우 떼와 스카라브 소용돌이가 앞을 막는다.',
+    name: '잿빛 목초지',
+    sub: 'ASHEN PASTURE',
+    desc: '초록 목초지에 피가 뿌려진 들소의 땅. 묵직한 들소 떼와 모래딱정 소용돌이가 앞을 막는다.',
     duration: 180,
     floor: 'cow',
     art: 'assets/boss/cowKing.webp',
@@ -1045,9 +1045,9 @@ export const STAGES = [
       pressure: [[0, 1.08], [40, 1.0], [85, 0.93], [130, 0.89], [180, 0.84]],
     },
     events: [
-      { at: 36, kind: 'surge', mob: 'cow', count: 9, toast: '카우 떼의 질주', sub: '목초지가 발굽 소리로 가득하다' },
-      { at: 84, kind: 'ring', mob: 'scarab', count: 10, toast: '스카라브 소용돌이', sub: '딱정벌레가 소용돌이를 그린다' },
-      { at: 136, kind: 'surge', mob: 'cowChampion', count: 4, toast: '카우 투사의 돌격', sub: '거구가 몸을 낮추고 달려든다' },
+      { at: 36, kind: 'surge', mob: 'cow', count: 9, toast: '들소 떼의 질주', sub: '목초지가 발굽 소리로 가득하다' },
+      { at: 84, kind: 'ring', mob: 'scarab', count: 10, toast: '모래딱정 소용돌이', sub: '딱정벌레가 소용돌이를 그린다' },
+      { at: 136, kind: 'surge', mob: 'cowChampion', count: 4, toast: '들소 투사의 돌격', sub: '거구가 몸을 낮추고 달려든다' },
     ],
     bossHpMul: 1.12,
     bossGapMul: 1.04,

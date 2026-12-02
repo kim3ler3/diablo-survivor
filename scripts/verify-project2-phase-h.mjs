@@ -131,7 +131,7 @@ const activeHeroes = content.heroes.filter((h) => h.active && h.enabled);
 const activeWeapons = content.weapons.filter((w) => w.active);
 const activeEvolutions = activeWeapons.filter((w) => w.evoId);
 check('A1 버전 3.0.0 후보', content.version === '3.0.0', content.version);
-check('A2 기존 직업 3종 활성(바바리안·아마존·소서리스)', activeHeroes.length === 3 && ['barbarian', 'amazon', 'sorceress'].every((id) => activeHeroes.some((h) => h.id === id)), activeHeroes.map((h) => h.id).join(','));
+check('A2 기존 직업 3종 활성(광전사·추적자·서리술사)', activeHeroes.length === 3 && ['barbarian', 'amazon', 'sorceress'].every((id) => activeHeroes.some((h) => h.id === id)), activeHeroes.map((h) => h.id).join(','));
 check('A3 비활성 직업 2종은 잠겨 있다(총 5종 정의)', content.heroes.length === 5 && content.heroes.filter((h) => !h.active).length === 2, content.heroes.map((h) => `${h.id}:${h.active}`).join(' '));
 check('A4 일반 무기 18종 활성', activeWeapons.length === 18, `${activeWeapons.length}종`);
 check('A5 초월 무기 18종 연결', activeEvolutions.length === 18 && activeEvolutions.every((w) => w.evoId && w.evoId !== w.id), `${activeEvolutions.length}종`);
@@ -214,7 +214,7 @@ const boss1 = await js(async () => {
   const s = g.getSnapshot();
   return { id: b?.id, hp: b?.hp, telegraphs: s.bossTelegraphs, rings: s.bossRings, bossCount: s.bossCount, queue: s.bossQueue };
 });
-check('B6 첫 보스가 전장 순서대로 등장한다(어둠의 숲 → 안다리엘)', boss1.id === 'andariel' && boss1.bossCount === 1, `${boss1.id}`);
+check('B6 첫 보스가 전장 순서대로 등장한다(어둠의 숲 → 라스)', boss1.id === 'andariel' && boss1.bossCount === 1, `${boss1.id}`);
 check('B7 보스 패턴(예고·장판/링)이 실제로 동작한다', boss1.telegraphs + boss1.rings > 0, `telegraph ${boss1.telegraphs} · ring ${boss1.rings}`);
 const bossKill = await js(async () => {
   const g = window.__ds.game;
@@ -242,7 +242,7 @@ const finalBoss = await js(async () => {
   const s = g.getSnapshot();
   return { id: b?.id, finalPhase: s.finalPhase, defeated: s.finalBossDefeated, bossKills: s.bossKills, phase: s.phase };
 });
-check('B11 최종 보스(디아블로) 처치로 승리 조건이 선다', finalBoss.id === 'diablo' && finalBoss.defeated === true && finalBoss.bossKills === 2, JSON.stringify(finalBoss));
+check('B11 최종 보스(카르가스) 처치로 승리 조건이 선다', finalBoss.id === 'diablo' && finalBoss.defeated === true && finalBoss.bossKills === 2, JSON.stringify(finalBoss));
 await shot('play-finalboss');
 
 console.log('\n===== C. 성능 최적화 유지 (PROJECT 1) =====');

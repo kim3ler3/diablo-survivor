@@ -1,4 +1,4 @@
-// 디아블로 서바이버 — PROJECT 2 PHASE F · 저장 계층 (버전 · 백업 · 용량 오류 · 체크섬)
+// 다크 서바이버스 — PROJECT 2 PHASE F · 저장 계층 (버전 · 백업 · 용량 오류 · 체크섬)
 //
 // 이 모듈은 "브라우저에 무엇을 어떻게 남기는가"만 담당한다. 계정 내용의 의미(금전·강화·기록·도전과제·도감)는
 // account.js가 정규화하고, 여기서는 그 결과를 안전하게 읽고 쓰는 도구만 제공한다.
@@ -387,7 +387,7 @@ export function readImport(text) {
   if (!parsed.ok) return { ok: false, reason: 'parse', msg: 'JSON 형식이 아니에요(파일이 깨졌거나 다른 파일).' };
   const v = parsed.value;
   if (!v || typeof v !== 'object' || Array.isArray(v)) return { ok: false, reason: 'shape', msg: '내보내기 파일 형식이 아니에요.' };
-  if (v.format !== FORMAT) return { ok: false, reason: 'format', msg: '디아블로 서바이버 내보내기 파일이 아니에요.' };
+  if (v.format !== FORMAT) return { ok: false, reason: 'format', msg: '다크 서바이버스 내보내기 파일이 아니에요.' };
   const version = Number(v.version);
   if (!Number.isInteger(version) || version < 1) return { ok: false, reason: 'version', msg: '버전 정보가 없어요.' };
   if (version > DATA_VERSION) {

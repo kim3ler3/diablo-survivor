@@ -2,7 +2,7 @@
 //
 // 확인하는 것
 //   A. 아트 사양 — 18종 일반 + 18종 초월의 표식·궤적·잔상·효과음이 모두 정의되고 서로 다른가
-//   B. 직업별 시각 언어 — 바바리안(타격·회전·균열·충격) / 아마존(투사체·관통·파편·낙하) / 소서리스(냉기·번개·화염·소환)
+//   B. 직업별 시각 언어 — 광전사(타격·회전·균열·충격) / 추적자(투사체·관통·파편·낙하) / 서리술사(냉기·번개·화염·소환)
 //   C. 피해·판정 불변 — 무기 수치 스냅샷(HEAD^) 완전 동일 + 연출 on/off 시뮬레이션의 피해·타격·처치 동일
 //   D. 초월 층 — 런타임에서 일반보다 레이어·잔상이 많고, 초월 전용 효과음이 실제로 재생되는가
 //   E. 가독성 예산 — FX 상수 불변 · 레이어 알파 상한 · 실제 캔버스 밝은 픽셀 비율
@@ -115,7 +115,7 @@ function dummy(g, dx, dy, opts = {}) {
   const p = g.player;
   const hp = opts.hp === undefined ? 1e9 : opts.hp;
   const e = {
-    id: ++ENT, typeId: 'fallen', def: { id: 'fallen', name: '폴른', size: 44 },
+    id: ++ENT, typeId: 'fallen', def: { id: 'fallen', name: '잿불 임프', size: 44 },
     x: p.x + dx, y: p.y + dy, r: opts.r === undefined ? 16 : opts.r, size: 44,
     hp, maxHp: hp, speed: 0, dmg: 0, xp: 0, gold: 0, elite: !!opts.elite, boss: false,
     flash: 0, atkT: 1e9, slowT: 0, slow: 0, stun: 0, freezeT: 0, knockX: 0, knockY: 0,
@@ -169,7 +169,7 @@ check('효과음 동시 발음 상한 구조 불변(SFX_FAMILY_MAX·SFX_GLOBAL)'
 note('\n========== B. 직업별 시각 언어 ==========');
 const byClass = { barbarian: [], amazon: [], sorceress: [] };
 for (const id of ACTIVE) byClass[HERO_OF[id]].push(id);
-check('직업별 6종씩(바바리안·아마존·소서리스)', byClass.barbarian.length === 6 && byClass.amazon.length === 6 && byClass.sorceress.length === 6, `${byClass.barbarian.length}/${byClass.amazon.length}/${byClass.sorceress.length}`);
+check('직업별 6종씩(광전사·추적자·서리술사)', byClass.barbarian.length === 6 && byClass.amazon.length === 6 && byClass.sorceress.length === 6, `${byClass.barbarian.length}/${byClass.amazon.length}/${byClass.sorceress.length}`);
 for (const [cls, ids] of Object.entries(byClass)) {
   const fams = ids.map((id) => ART[id].fam);
   check(`${cls} 6종의 시각 계열이 모두 다르다`, new Set(fams).size === 6, fams.join(','));
@@ -177,9 +177,9 @@ for (const [cls, ids] of Object.entries(byClass)) {
 const famSets = Object.fromEntries(Object.entries(byClass).map(([c, ids]) => [c, new Set(ids.map((id) => ART[id].fam))]));
 const cross = [...famSets.barbarian].filter((f) => famSets.amazon.has(f) || famSets.sorceress.has(f)).concat([...famSets.amazon].filter((f) => famSets.sorceress.has(f)));
 check('직업 사이에 시각 계열이 겹치지 않는다', cross.length === 0, cross.join(',') || '겹침 0');
-check('바바리안 = 회전·타격·균열·충격 계열(whirl/twinAxe/hammer/fissure/thrust/stomp)', ['whirl', 'twinAxe', 'hammer', 'fissure', 'thrust', 'stomp'].every((f) => famSets.barbarian.has(f)));
-check('아마존 = 투사체·관통·파편·낙하 계열(fan/bolt/disc/shards/rain/lance)', ['fan', 'bolt', 'disc', 'shards', 'rain', 'lance'].every((f) => famSets.amazon.has(f)));
-check('소서리스 = 원소 4종(냉기·번개·화염·소환)이 모두 있다', ['frost', 'storm', 'fire', 'summon'].every((e) => byClass.sorceress.some((id) => ART[id].element === e)), byClass.sorceress.map((id) => ART[id].element).join(','));
+check('광전사 = 회전·타격·균열·충격 계열(whirl/twinAxe/hammer/fissure/thrust/stomp)', ['whirl', 'twinAxe', 'hammer', 'fissure', 'thrust', 'stomp'].every((f) => famSets.barbarian.has(f)));
+check('추적자 = 투사체·관통·파편·낙하 계열(fan/bolt/disc/shards/rain/lance)', ['fan', 'bolt', 'disc', 'shards', 'rain', 'lance'].every((f) => famSets.amazon.has(f)));
+check('서리술사 = 원소 4종(냉기·번개·화염·소환)이 모두 있다', ['frost', 'storm', 'fire', 'summon'].every((e) => byClass.sorceress.some((id) => ART[id].element === e)), byClass.sorceress.map((id) => ART[id].element).join(','));
 const rgbOf = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 check('원소별 무기 색이 계열을 따른다(냉기=푸른 계열, 화염·소환=따뜻한 계열, 번개=보라)', byClass.sorceress.every((id) => {
   const [r, g2, b] = rgbOf(data.WEAPONS[id].color);
@@ -194,7 +194,7 @@ check('원소별 무기 색이 계열을 따른다(냉기=푸른 계열, 화염�
 const impactShapes = new Set(ACTIVE.map((id) => ART[id].impactExtra.shape));
 check('타격 표식 도형이 8종 이상으로 갈린다', impactShapes.size >= 8, `${impactShapes.size}종: ${[...impactShapes].join(',')}`);
 const haze = ACTIVE.filter((id) => ART[id].evo.hazard).map((id) => `${id}:${ART[id].evo.hazard}`);
-check('지면에 남는 초월 무기 6종(블리자드·화살비·메테오·파열·히드라·휠윈드)은 고유 지면 레이어를 갖는다', ['blizzard', 'arrowstorm', 'meteor', 'frostburst', 'emberWyrm', 'whirlwind'].every((id) => !!ART[id].evo.hazard), haze.join(' '));
+check('지면에 남는 초월 무기 6종(서리 폭풍·화살비·유성 낙하·파열·불씨뱀·회오리 베기)은 고유 지면 레이어를 갖는다', ['blizzard', 'arrowstorm', 'meteor', 'frostburst', 'emberWyrm', 'whirlwind'].every((id) => !!ART[id].evo.hazard), haze.join(' '));
 const hzStyles = new Set(ACTIVE.map((id) => ART[id].evo.hazard).filter(Boolean));
 check('지면 레이어 스타일이 6종 모두 다르다', hzStyles.size === 6, `${hzStyles.size}종`);
 
@@ -202,7 +202,18 @@ check('지면 레이어 스타일이 6종 모두 다르다', hzStyles.size === 6
 // C. 피해·판정 불변
 // ============================================================
 note('\n========== C. 피해·판정 불변 ==========');
-const snapOf = (mod) => JSON.stringify(Object.fromEntries(Object.entries(mod.WEAPONS).map(([k, w]) => [k, { levels: w.levels, evoStats: w.evoStats, evo: w.evo, passive: w.passive, enabled: w.enabled !== false }])));
+// v3.2.0 IP 표시명 교체 — evo.name/flavor 는 화면 문자열이라 계약에서 제외한다(수치·ID·구조는 그대로 대조).
+const DISPLAY_KEYS = new Set(['name', 'title', 'desc', 'sub', 'flavor', 'style', 'mood', 'toast']);
+const stripDisplay = (v) => {
+  if (Array.isArray(v)) return v.map(stripDisplay);
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const [k, x] of Object.entries(v)) if (!(DISPLAY_KEYS.has(k) && typeof x === 'string')) o[k] = stripDisplay(x);
+    return o;
+  }
+  return v;
+};
+const snapOf = (mod) => JSON.stringify(stripDisplay(Object.fromEntries(Object.entries(mod.WEAPONS).map(([k, w]) => [k, { levels: w.levels, evoStats: w.evoStats, evo: w.evo, passive: w.passive, enabled: w.enabled !== false }]))));
 let baseData = null;
 try {
   const baseSrc = execSync('git show 0120b55:src/data.js', { cwd: REPO, encoding: 'utf8' });
@@ -213,7 +224,7 @@ try {
   note('  (기준 커밋 0120b55의 data.js를 읽지 못했다: ' + String(err).slice(0, 80) + ')');
 }
 if (baseData) {
-  check('30종 무기의 수치(레벨·초월·패시브)가 PHASE D 기준 커밋과 완전히 동일', snapOf(data) === snapOf(baseData), 'levels/evoStats/evo/passive 전 필드');
+  check('30종 무기의 수치(레벨·초월·패시브)가 PHASE D 기준 커밋과 완전히 동일(표시명 제외)', snapOf(data) === snapOf(baseData), 'levels/evoStats/evo/passive/ID 전 필드');
 } else {
   check('기준 커밋 스냅샷 비교', false, 'git show 실패');
 }
@@ -331,7 +342,7 @@ for (const id of hzIds) {
 }
 check('지면 레이어가 있는 6종은 초월 장판/회전 궤적에서 실제로 그려진다', hzIds.length === 6 && hzBad.length === 0, hzBad.join(',') || `${hzIds.length}/6`);
 const wr = runWeapon('whirlwind', true);
-check('휠윈드 초월은 칼날 잔상 2겹을 남긴다', (wr.g.lastGeom || []).length >= 0 && wr.bag.hz.some((h) => h.style === 'blades'), wr.bag.hz[0] ? wr.bag.hz[0].style : '없음');
+check('회오리 베기 초월은 칼날 잔상 2겹을 남긴다', (wr.g.lastGeom || []).length >= 0 && wr.bag.hz.some((h) => h.style === 'blades'), wr.bag.hz[0] ? wr.bag.hz[0].style : '없음');
 
 // ============================================================
 // E. 가독성 예산

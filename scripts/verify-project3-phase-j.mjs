@@ -97,13 +97,27 @@ check('A18 저장소 예외에도 기본값으로 동작(시크릿 모드)', Q.r
 
 // ============================================================
 section('B. 시뮬레이션 무관 — 전투 소스 무변경 · 품질 분기에 난수 없음');
-let diffOut = '';
+// v3.2.0 IP 표시명 교체 — 주석·화면 문자열만 바뀌었는지 본다(걷어낸 소스가 PHASE I 커밋과 동일해야 한다).
+const canonSrc = (src) => src
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/\/\/[^\n]*/g, '')
+  .replace(/'[^'\n]*'/g, (m) => (/[가-힣]/.test(m) || /\s/.test(m.slice(1, -1)) ? "''" : m));
+const htmlCanon = (s) => s
+  .replace(/<title>[^<]*<\/title>/, '<title></title>')
+  .replace(/content="[^"]*"/g, 'content=""')
+  .replace(/>[^<>]*[가-힣][^<>]*</g, '><');
+let srcChanged = [];
 try {
-  diffOut = execSync('git diff --stat 9796fc6 -- src/game.js src/weapons.js src/fx.js src/data.js src/account.js src/codex.js src/challenges.js src/rewards.js src/spatial.js src/sprites.js index.html', { cwd: REPO, encoding: 'utf8' });
+  for (const f of ['src/game.js', 'src/weapons.js', 'src/fx.js', 'src/data.js', 'src/account.js', 'src/codex.js', 'src/challenges.js', 'src/rewards.js', 'src/spatial.js', 'src/sprites.js']) {
+    const base = execSync(`git show 9796fc6:${f}`, { cwd: REPO, encoding: 'utf8' });
+    if (canonSrc(fs.readFileSync(path.join(REPO, f), 'utf8')) !== canonSrc(base)) srcChanged.push(f);
+  }
+  const baseHtml = execSync('git show 9796fc6:index.html', { cwd: REPO, encoding: 'utf8' });
+  if (htmlCanon(fs.readFileSync(path.join(REPO, 'index.html'), 'utf8')) !== htmlCanon(baseHtml)) srcChanged.push('index.html');
 } catch (e) {
-  diffOut = String(e);
+  srcChanged = ['(git show 실패: ' + String(e.message).slice(0, 60) + ')'];
 }
-check('B1 전투·데이터·계정 소스·index.html 무변경(diff 0)', diffOut.trim() === '', diffOut.trim().split('\n').slice(-1).join(' '));
+check('B1 전투·데이터·계정 소스·index.html 무변경(주석·표시명 제외 diff 0)', srcChanged.length === 0, srcChanged.join(',') || '코드 변경 0');
 const renderSrc = fs.readFileSync(path.join(SRC, 'render.js'), 'utf8');
 let baseRenderSrc = '';
 try {

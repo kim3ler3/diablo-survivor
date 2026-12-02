@@ -72,7 +72,7 @@ if (MODE) {
   console.log(`모드 적용: ${MODE} → game.dmgMode=${applied}`);
 }
 
-// 판 시작 — 소서리스(연쇄 번개·메테오·블리자드·프로즌 오브) · 지옥 성채 · 보통
+// 판 시작 — 서리술사(연쇄 번개·유성 낙하·서리 폭풍·얼음 구체) · 지옥 성채 · 보통
 await js(() => {
   const ds = window.__ds;
   ds.game.phase = 'menu';

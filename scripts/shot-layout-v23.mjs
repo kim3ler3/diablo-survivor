@@ -296,7 +296,7 @@ async function runViewport(vp) {
 // ---------- 4해상도 감사 ----------
 for (const vp of VIEWPORTS) await runViewport(vp);
 
-// ---------- 영웅 전환 확인 (아마존 → 소서리스) ----------
+// ---------- 영웅 전환 확인 (추적자 → 서리술사) ----------
 await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
 await sleep(300);
 const heroSwitch = await page.evaluate(async () => {
@@ -317,7 +317,7 @@ const heroSwitch = await page.evaluate(async () => {
     await new Promise((r) => setTimeout(r, 120));
     out.push({ id, ...snap() });
   }
-  // 아마존으로 복귀
+  // 추적자로 복귀
   document.querySelector('#hero-list .hero-card[data-hero="amazon"]').click();
   await new Promise((r) => setTimeout(r, 120));
   return out;

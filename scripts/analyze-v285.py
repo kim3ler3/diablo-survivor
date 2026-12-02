@@ -15,11 +15,11 @@ ap.add_argument('--label', default='')
 a = ap.parse_args()
 
 HEROES = ['amazon', 'sorceress', 'barbarian']
-HERO_KO = {'amazon': '아마존', 'sorceress': '소서리스', 'barbarian': '바바리안'}
+HERO_KO = {'amazon': '추적자', 'sorceress': '서리술사', 'barbarian': '광전사'}
 DIFFS = ['easy', 'normal', 'hard']
 DIFF_KO = {'easy': '쉬움', 'normal': '보통', 'hard': '어려움'}
 STAGES = ['forest', 'hell', 'cow']
-STAGE_KO = {'forest': '숲', 'hell': '지옥', 'cow': '카우'}
+STAGE_KO = {'forest': '숲', 'hell': '지옥', 'cow': '목초지'}
 
 def load(pattern):
     rows, metas, seen = [], [], set()

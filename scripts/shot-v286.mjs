@@ -132,7 +132,7 @@ const shot = async (p, name) => {
   console.log('SHOT', name);
 };
 
-// ---------- 1·2. 모바일 소서리스 — 일반 / 초월 비교 ----------
+// ---------- 1·2. 모바일 서리술사 — 일반 / 초월 비교 ----------
 for (const [evo, name] of [[false, '01-mobile-sorceress-base'], [true, '02-mobile-sorceress-evo']]) {
   const p = await open({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await p.evaluate((evo) => {
@@ -147,7 +147,7 @@ for (const [evo, name] of [[false, '01-mobile-sorceress-base'], [true, '02-mobil
   await p.close();
 }
 
-// ---------- 3. 모바일 바바리안 근접 ----------
+// ---------- 3. 모바일 광전사 근접 ----------
 let p = await open({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await p.evaluate(() => {
   const t = window.__t;
@@ -160,7 +160,7 @@ await sleep(120);
 await shot(p, '03-mobile-barbarian-base');
 await p.close();
 
-// ---------- 4. 모바일 아마존 원거리(초월) ----------
+// ---------- 4. 모바일 추적자 원거리(초월) ----------
 p = await open({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await p.evaluate(() => {
   const t = window.__t;

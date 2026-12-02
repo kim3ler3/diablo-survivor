@@ -85,7 +85,7 @@ async function signup(page) {
 }
 
 async function toBattle(page, stage = 'forest', diff = 'easy') {
-  await click(page, `.hero-card[data-hero="sorceress"]`, '소서리스');
+  await click(page, `.hero-card[data-hero="sorceress"]`, '서리술사');
   await sleep(150);
   await click(page, `#diff-btns .diff-btn[data-diff="${diff}"]`, diff);
   await sleep(150);

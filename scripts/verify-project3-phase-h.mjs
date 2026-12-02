@@ -162,7 +162,7 @@ for (const id of WEAPON_IDS) {
 }
 check('무기 18종 모두 자기 직업의 기본 공격 결을 얹는다', classMismatch.length === 0, classMismatch.join(',') || '18/18');
 const heroWeaponClass = data.HEROES.filter((h) => sfxData.CLASS_OF_WEAPON[h.weapon]).map((h) => `${h.id}:${sfxData.CLASS_OF_WEAPON[h.weapon]}`);
-check('영웅 시작 무기가 직업과 맞는다(아마존·소서리스·바바리안)', data.HEROES.filter((h) => sfxData.CLASS_OF_WEAPON[h.weapon]).every((h) => sfxData.CLASS_OF_WEAPON[h.weapon] === h.id) && heroWeaponClass.length >= 3, heroWeaponClass.join(' '));
+check('영웅 시작 무기가 직업과 맞는다(추적자·서리술사·광전사)', data.HEROES.filter((h) => sfxData.CLASS_OF_WEAPON[h.weapon]).every((h) => sfxData.CLASS_OF_WEAPON[h.weapon] === h.id) && heroWeaponClass.length >= 3, heroWeaponClass.join(' '));
 
 // --- 속성 ---
 const byElement = { fire: [], frost: [], storm: [], none: [] };
@@ -438,13 +438,21 @@ check('정지 뒤에는 새 음이 예약되지 않는다', Audio.musicState().n
 // F-1. 전투 회귀 (노드) — 소스 무변경 + 같은 시드 900스텝
 // ============================================================
 section('F. 회귀 — 전투 소스 무변경 · 900스텝 오디오 on/off 동일');
-let diffOut = '';
+// v3.2.0 IP 표시명 교체 — 주석과 화면 문자열만 바뀌었는지 본다(주석·표시 문자열을 걷어낸 소스가 PHASE F 커밋과 동일).
+const canonSrc = (src) => src
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/\/\/[^\n]*/g, '')
+  .replace(/'[^'\n]*'/g, (m) => (/[가-힣]/.test(m) || /\s/.test(m.slice(1, -1)) ? "''" : m));
+let srcChanged = [];
 try {
-  diffOut = execSync('git diff --stat 2fcef04 -- src/game.js src/weapons.js src/fx.js src/data.js', { cwd: REPO, encoding: 'utf8' });
+  for (const f of ['src/game.js', 'src/weapons.js', 'src/fx.js', 'src/data.js']) {
+    const base = execSync(`git show 2fcef04:${f}`, { cwd: REPO, encoding: 'utf8' });
+    if (canonSrc(fs.readFileSync(path.join(REPO, f), 'utf8')) !== canonSrc(base)) srcChanged.push(f);
+  }
 } catch (e) {
-  diffOut = String(e.stdout || '');
+  srcChanged = ['(git show 실패: ' + String(e.message).slice(0, 60) + ')'];
 }
-check('전투·무기·연출·데이터 소스에 변경이 없다(PHASE H는 소리 전용)', diffOut.trim() === '', diffOut.trim().split('\n').pop() || '변경 0');
+check('전투·무기·연출·데이터 소스의 코드는 그대로다(PHASE H는 소리 전용 · v3.2.0은 주석·표시명만)', srcChanged.length === 0, srcChanged.join(',') || '코드 변경 0');
 
 function seedMath(seed = 12345) {
   let s = seed >>> 0 || 1;
@@ -707,7 +715,7 @@ if (!fs.existsSync(htmlPath)) {
   check('5테마 모두 NaN 샘플이 없다', idsD.every((id) => themeMetrics[id].nan === 0));
   check('테마마다 파형이 다르다(제로크로싱·저역 비율 조합)', new Set(idsD.map((id) => `${Math.round(themeMetrics[id].zcr / 5)}|${Math.round(themeMetrics[id].lowRatio * 50)}`)).size === 5, idsD.map((id) => `${id}:${themeMetrics[id].zcr}/${themeMetrics[id].lowRatio}`).join(' '));
   check('숲 테마는 밝고(고역 많음) 지옥·보스는 어둡다(저역 많음)', themeMetrics.forest.zcr > themeMetrics.hell.zcr * 2 && themeMetrics.hell.lowRatio > themeMetrics.forest.lowRatio + 0.15, `숲 zcr ${themeMetrics.forest.zcr} · 지옥 ${themeMetrics.hell.zcr} / 저역 ${themeMetrics.forest.lowRatio} vs ${themeMetrics.hell.lowRatio}`);
-  check('보스 테마가 가장 크다(피크·RMS 모두 카우보다 크다)', themeMetrics.boss.peak > themeMetrics.cow.peak && themeMetrics.boss.rms > themeMetrics.cow.rms, `boss ${themeMetrics.boss.peak}/${themeMetrics.boss.rms} · cow ${themeMetrics.cow.peak}/${themeMetrics.cow.rms}`);
+  check('보스 테마가 가장 크다(피크·RMS 모두 들소보다 크다)', themeMetrics.boss.peak > themeMetrics.cow.peak && themeMetrics.boss.rms > themeMetrics.cow.rms, `boss ${themeMetrics.boss.peak}/${themeMetrics.boss.rms} · cow ${themeMetrics.cow.peak}/${themeMetrics.cow.rms}`);
   check('메뉴 테마는 타격 없이 조용히 깔린다(피크가 보스의 0.85배 미만)', themeMetrics.menu.peak < themeMetrics.boss.peak * 0.85 && !themeMetrics.menu.music.byKind.kick, `${themeMetrics.menu.peak} vs ${themeMetrics.boss.peak}`);
   check('BGM 렌더 콘솔 오류 0건', idsD.every((id) => themeMetrics[id].errors.length === 0), idsD.map((id) => themeMetrics[id].errors[0] || '').filter(Boolean).join(' | ') || '0건');
 
@@ -729,7 +737,7 @@ if (!fs.existsSync(htmlPath)) {
     const b = sfxMetrics[evoN];
     return Math.abs(a.zcr - b.zcr) / Math.max(a.zcr, b.zcr) > 0.02 || Math.abs(a.rms - b.rms) / Math.max(a.rms, b.rms) > 0.05 || Math.abs(a.peak - b.peak) / Math.max(a.peak, b.peak) > 0.05;
   })(), `${baseN} ${sfxMetrics[baseN].rms}/${sfxMetrics[baseN].zcr} · ${evoN} ${sfxMetrics[evoN].rms}/${sfxMetrics[evoN].zcr}`);
-  check('무기 효과음이 실전에서 소리를 낸다(표본 아마존 기본·초월 · 정의 36종 정규화)', sfxMetrics[baseN].rms > 0.001 && sfxMetrics[evoN].rms > 0.001, `${sfxMetrics[baseN].rms} / ${sfxMetrics[evoN].rms}`);
+  check('무기 효과음이 실전에서 소리를 낸다(표본 추적자 기본·초월 · 정의 36종 정규화)', sfxMetrics[baseN].rms > 0.001 && sfxMetrics[evoN].rms > 0.001, `${sfxMetrics[baseN].rms} / ${sfxMetrics[evoN].rms}`);
   check('효과음 렌더 콘솔 오류 0건', sfxList.every((n) => sfxMetrics[n].errors.length === 0), sfxList.map((n) => sfxMetrics[n].errors[0] || '').filter(Boolean).join(' | ') || '0건');
 
   // ---------- D3. 동시 폭주 ----------

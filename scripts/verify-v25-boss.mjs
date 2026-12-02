@@ -143,12 +143,12 @@ let s1 = await snap();
 check('1 60초 보스 정상 등장', !!s1.boss && s1.boss.id === 'andariel' && s1.time >= 60 && s1.time < 61.6, `t=${s1.time} boss=${JSON.stringify(s1.boss)}`);
 check('1 보스 상태 = 등장(arriving)', s1.bossStatus === 'arriving' || s1.bossStatus === 'fighting', s1.bossStatus);
 check('1 보스 인덱스 진행 · 대기열 없음', s1.bossIndex === 1 && s1.bossQueue.length === 0, `index=${s1.bossIndex} queue=${JSON.stringify(s1.bossQueue)}`);
-check('1 체력 = 안다리엘 기본(2200 × v2.6 1.35 = 2970)', s1.boss && s1.boss.maxHp === 2970, String(s1.boss && s1.boss.maxHp));
+check('1 체력 = 라스 기본(2200 × v2.6 1.35 = 2970)', s1.boss && s1.boss.maxHp === 2970, String(s1.boss && s1.boss.maxHp));
 const alert1 = await js(() => {
   const g = window.__ds.game;
   return { alert: g.bossAlert ? { name: g.bossAlert.name, life: g.bossAlert.life } : null, banner: g.banner ? g.banner.text : null, rings: g.effects.filter((e) => e.type === 'shockRing').length };
 });
-check('1 보스 등장 알림(배너+충격파)', !!alert1.alert && alert1.alert.name === '안다리엘' && alert1.alert.life === 1.8 && alert1.rings >= 2 && alert1.banner === null, JSON.stringify(alert1));
+check('1 보스 등장 알림(배너+충격파)', !!alert1.alert && alert1.alert.name === '라스' && alert1.alert.life === 1.8 && alert1.rings >= 2 && alert1.banner === null, JSON.stringify(alert1));
 
 // ================= 2. 60초 보스 제한 시간 내 처치 =================
 await killBoss();
@@ -181,7 +181,7 @@ let s3 = await snap();
 check('3 보스 생존 중 120초 도달 — 중복 스폰 없음', s3.boss && s3.boss.id === 'andariel' && s3.bossCount === 1, `boss=${s3.boss && s3.boss.id} count=${s3.bossCount}`);
 check('3 120초 보스가 대기열에 등록', s3.bossQueue.length === 1 && s3.bossQueue[0].id === 'duriel', JSON.stringify(s3.bossQueue));
 check('3 보스 상태 = 전투 중', s3.bossStatus === 'fighting', s3.bossStatus);
-check('3 체력바는 안다리엘 유지', (await domBoss()).name === '안다리엘', JSON.stringify(await domBoss()));
+check('3 체력바는 라스 유지', (await domBoss()).name === '라스', JSON.stringify(await domBoss()));
 check('10 동시에 활성 보스 1마리', s3.bossCount === 1, String(s3.bossCount));
 
 // ================= 4. 이전 보스 처치 후 대기 중이던 120초 보스 등장 =================
@@ -191,14 +191,14 @@ const s4a = await snap();
 check('4 보스 처치 직후 — 다음 보스는 아직 대기', s4a.boss === null && s4a.bossQueue.length === 1, `status=${s4a.bossStatus} queue=${JSON.stringify(s4a.bossQueue)}`);
 await sleep(260);
 const d4 = await domBoss();
-check('4-UI 다음 보스 대기 안내 표시', d4.nextHidden === false && d4.nextText.includes('듀리엘'), JSON.stringify({ hidden: d4.nextHidden, text: d4.nextText }));
+check('4-UI 다음 보스 대기 안내 표시', d4.nextHidden === false && d4.nextText.includes('벨로그'), JSON.stringify({ hidden: d4.nextHidden, text: d4.nextText }));
 await step(3.2);
 const s4 = await snap();
 check('4 대기하던 120초 보스 등장', !!s4.boss && s4.boss.id === 'duriel' && s4.bossQueue.length === 0, `boss=${s4.boss && s4.boss.id} queue=${JSON.stringify(s4.bossQueue)}`);
 check('4 등장 순번은 원래 예정 인덱스(체력 1.06배 × 1.35)', s4.boss && Math.round(s4.boss.maxHp) === Math.round(2800 * 1.06 * 1.35), s4.boss && String(s4.boss.maxHp));
 await sleep(200);
 const d4b = await domBoss();
-check('4-UI 대기 안내 사라지고 보스 바 표시', d4b.nextHidden === true && d4b.hidden === false && d4b.name === '듀리엘', JSON.stringify(d4b));
+check('4-UI 대기 안내 사라지고 보스 바 표시', d4b.nextHidden === true && d4b.hidden === false && d4b.name === '벨로그', JSON.stringify(d4b));
 
 // ================= 6. 120초 보스 미처치 상태로 180초 도달 → 최종 보스 대기열 =================
 await makeBossUnkillable();
@@ -355,12 +355,12 @@ for (const row of patternRows) {
   check(`패턴-${row.id} 빈틈 취약 1.25배`, Math.abs(row.vulnMax - 1.25) < 0.001, String(row.vulnMax));
 }
 const ev = (id) => patternRows.find((r) => r.id === id);
-check('패턴-듀리엘 돌진 이동 실측', ev('duriel').dash > 0, String(ev('duriel').dash));
-check('패턴-디아블로 방사 탄막 실측', ev('diablo').ebullets > 10, String(ev('diablo').ebullets));
-check('패턴-메피스토 조준 탄막 실측', ev('mephisto').ebullets >= 5, String(ev('mephisto').ebullets));
-check('패턴-듀리엘·디아블로 확산 파동 실측', ev('duriel').rings > 0 && ev('diablo').rings > 0, `${ev('duriel').rings}/${ev('diablo').rings}`);
-check('패턴-안다리엘·메피스토 장판 전조 실측', ev('andariel').bossTg > 0 && ev('mephisto').bossTg > 0, `${ev('andariel').bossTg}/${ev('mephisto').bossTg}`);
-check('패턴-카우킹·바알 강타 전조 실측', ev('cowKing').bossTg > 0 && ev('baal').bossTg > 0, `${ev('cowKing').bossTg}/${ev('baal').bossTg}`);
+check('패턴-벨로그 돌진 이동 실측', ev('duriel').dash > 0, String(ev('duriel').dash));
+check('패턴-카르가스 방사 탄막 실측', ev('diablo').ebullets > 10, String(ev('diablo').ebullets));
+check('패턴-사베른 조준 탄막 실측', ev('mephisto').ebullets >= 5, String(ev('mephisto').ebullets));
+check('패턴-벨로그·카르가스 확산 파동 실측', ev('duriel').rings > 0 && ev('diablo').rings > 0, `${ev('duriel').rings}/${ev('diablo').rings}`);
+check('패턴-라스·사베른 장판 전조 실측', ev('andariel').bossTg > 0 && ev('mephisto').bossTg > 0, `${ev('andariel').bossTg}/${ev('mephisto').bossTg}`);
+check('패턴-들소킹·드라코스 강타 전조 실측', ev('cowKing').bossTg > 0 && ev('baal').bossTg > 0, `${ev('cowKing').bossTg}/${ev('baal').bossTg}`);
 check('패턴-소환 보스 3종 전투 유지', ev('andariel').states.includes('recover') && ev('cowKing').names.length >= 2 && ev('baal').names.length >= 2, JSON.stringify(patternRows.map((r) => [r.id, r.names])));
 
 // 빈틈 피해 배율 실측 — 같은 100 피해가 빈틈 중에는 125
@@ -392,7 +392,7 @@ await js(() => {
 await thaw(); // 실시간 루프로 HUD 갱신
 await sleep(220);
 const hudFull = await domBoss();
-check('HUD 보스 바 표시 · 이름', hudFull.hidden === false && hudFull.name === '안다리엘', JSON.stringify(hudFull));
+check('HUD 보스 바 표시 · 이름', hudFull.hidden === false && hudFull.name === '라스', JSON.stringify(hudFull));
 // 실시간 루프에서 게이지 폭을 rAF마다 표본해 트레일 지연과 수렴을 실측한다(피해도 표본 첫 프레임에 적용)
 const samples = await js(
   () =>
@@ -445,7 +445,7 @@ await thaw();
 await shot('hud-boss-pattern');
 
 // ================= 스크린샷 — 보스 UI · 전조 · 대기열 =================
-// 안다리엘 장판 전조
+// 라스 장판 전조
 await newRun('sorceress');
 await js(() => {
   const g = window.__ds.game;
@@ -460,7 +460,7 @@ await page.waitForFunction(() => window.__ds.game.boss && window.__ds.game.boss.
 await sleep(200);
 await shot('boss-andariel-zone-telegraph');
 
-// 듀리엘 돌진 전조
+// 벨로그 돌진 전조
 await newRun('sorceress');
 await js(() => {
   const g = window.__ds.game;
@@ -478,7 +478,7 @@ await page.waitForFunction(() => window.__ds.game.boss && window.__ds.game.boss.
 await sleep(250);
 await shot('boss-duriel-charge-telegraph');
 
-// 디아블로 탄막
+// 카르가스 탄막
 await newRun('amazon');
 await js(() => {
   const g = window.__ds.game;
@@ -512,7 +512,7 @@ await page.waitForFunction(() => window.__ds.game.bossQueue.length > 0, { timeou
 await sleep(400);
 await shot('boss-queue-hud');
 const dq = await domBoss(true);
-check('대기열 등록 시 HUD 안내 표시', dq.hidden === false && dq.nextHidden === false && dq.nextText.includes('듀리엘'), JSON.stringify(dq));
+check('대기열 등록 시 HUD 안내 표시', dq.hidden === false && dq.nextHidden === false && dq.nextText.includes('벨로그'), JSON.stringify(dq));
 
 // 빈틈 연출
 await newRun('sorceress');
@@ -536,7 +536,7 @@ await newRun('sorceress');
 await js(() => {
   const g = window.__ds.game;
   // 시드 고정 — 이 실행은 보스 위치(spawnPosition)·패턴 선택·적 이동이 모두 Math.random 을 쓴다.
-  // 시드가 없으면 같은 코드·같은 빌드에서도 판마다 결과가 달라져(디아블로를 210초 안에 못 잡는 회차 발생)
+  // 시드가 없으면 같은 코드·같은 빌드에서도 판마다 결과가 달라져(카르가스를 210초 안에 못 잡는 회차 발생)
   // 실제로는 게임 버그가 아닌데 실패로 기록된다. 이 판 전용 결정론적 RNG 로 교체한다.
   let a = 0x5d2a1c3 | 0;
   window.__origRandom = Math.random;

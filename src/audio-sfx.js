@@ -1,7 +1,7 @@
-// 디아블로 서바이버 — PHASE H: 효과음 확장 정의 (합성 파라미터만)
+// 다크 서바이버스 — PHASE H: 효과음 확장 정의 (합성 파라미터만)
 //
 // 이 파일은 **소리 데이터와 정책**만 담는다. 피해량·쿨다운·판정·확률과는 아무 관계가 없다.
-//  · CLASS_LAYERS : 직업별 기본 공격의 '몸통' — 바바리안(철퇴·도끼의 무게) · 아마존(시위·투창의 바람) · 소서리스(영창의 울림)
+//  · CLASS_LAYERS : 직업별 기본 공격의 '몸통' — 광전사(철퇴·도끼의 무게) · 추적자(시위·투창의 바람) · 서리술사(영창의 울림)
 //  · ELEMENT_LAYERS : 속성별 특성 — 화염(폭발·연소) · 냉기(얼음 파쇄·냉기 파동) · 번개(방전·천둥)
 //  · WEAPON_IMPACT : 무기 18종의 '한 방' 트랜지언트(공격음에 한 겹으로 섞인다)
 //  · EXTRA_SFX : 새 효과음(승리 등) — 기존 fx.js/SFX_SPEC 은 건드리지 않는다(PHASE E/F 회귀 보존)
@@ -80,7 +80,7 @@ export const CLASS_OF_WEAPON = (() => {
   return Object.freeze(m);
 })();
 
-export const CLASS_LABELS = Object.freeze({ amazon: '아마존', sorceress: '소서리스', barbarian: '바바리안' });
+export const CLASS_LABELS = Object.freeze({ amazon: '추적자', sorceress: '서리술사', barbarian: '광전사' });
 
 // ---------- 레이어 도우미 ----------
 const N = (band, dur, gain, q = 1.2, rate = 1) => ({ type: 'noise', band, dur, gain, q, rate });
@@ -88,9 +88,9 @@ const O = (wave, f, dur, gain, lp = null) => ({ type: 'osc', wave, f, dur, gain,
 
 // ---------- 직업별 기본 공격 '몸통' ----------
 // 무기 18종은 각자 고유한 시전음(SFX_SPEC)을 갖고 있고, 여기에 직업의 몸통 레이어가 한 겹 더해진다.
-//  · 바바리안: 낮게 깔리는 육중한 몸 + 거친 흙/쇳가루 → 철퇴·도끼의 무게
-//  · 아마존: 시위가 튕기는 고역 + 공기를 가르는 바람 → 활·투창의 속도
-//  · 소서리스: 두 성분의 낮은 울림(포먼트) + 숨결 → 마법 영창
+//  · 광전사: 낮게 깔리는 육중한 몸 + 거친 흙/쇳가루 → 철퇴·도끼의 무게
+//  · 추적자: 시위가 튕기는 고역 + 공기를 가르는 바람 → 활·투창의 속도
+//  · 서리술사: 두 성분의 낮은 울림(포먼트) + 숨결 → 마법 영창
 export const CLASS_LAYERS = Object.freeze({
   barbarian: [
     O('triangle', [148, 46], 0.2, 0.085, [1200, 320]),

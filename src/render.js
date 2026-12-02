@@ -1,4 +1,4 @@
-// 디아블로 서바이버 — Canvas 2D 렌더러 (던전 바닥 · 캐릭터 스프라이트 · 이펙트 · 피해 숫자)
+// 다크 서바이버스 — Canvas 2D 렌더러 (던전 바닥 · 캐릭터 스프라이트 · 이펙트 · 피해 숫자)
 import { HEROES, WEAPONS, MOBS, BOSSES, WORLD } from './data.js';
 import { weaponStats, orbitLayout } from './weapons.js';
 import { FX, WEAPON_FX, WEAPON_ART, ALLY_STYLE, ENEMY_STYLE, STATUS_FX, EVO_LAYER, ART_LAYER_ALPHA_MAX } from './fx.js';
@@ -2419,7 +2419,7 @@ export class Renderer {
   }
 
   drawHazards(ctx, game, view) {
-    // v2.8.6 — 같은 종류의 장판이 겹겹이 쌓이면(메테오 불길 등) 화면이 안개가 된다.
+    // v2.8.6 — 같은 종류의 장판이 겹겹이 쌓이면(유성 낙하 불길 등) 화면이 안개가 된다.
     //   · 불길은 최신 8개만 그리고, 겹친 수만큼 불투명도를 낮춘다(피해는 그대로 전부 적용된다)
     const kindOf = (hz) => hz.kind || 'fire';
     let fireTotal = 0;
@@ -2444,7 +2444,7 @@ export class Renderer {
       const ice = kind === 'ice';
       const poison = kind === 'poison';
       if (kind === 'hydra') {
-        // v2.8.3 히드라 — 장판이 아니라 '설치물'로 보이게: 마법진 + 불씨 몸통 + 세 갈래 목
+        // v2.8.3 불씨뱀 — 장판이 아니라 '설치물'로 보이게: 마법진 + 불씨 몸통 + 세 갈래 목
         ctx.save();
         const pop = Math.min(1, hz.t / 0.3);
         const sc = 0.62 + pop * 0.38;
@@ -2558,7 +2558,7 @@ export class Renderer {
         continue;
       }
       if (kind === 'frost') {
-        // v2.8.3 파열 잔류 서리 — 각진 얼음 균열판(블리자드의 부드러운 원형 장판과 구분)
+        // v2.8.3 파열 잔류 서리 — 각진 얼음 균열판(서리 폭풍의 부드러운 원형 장판과 구분)
         ctx.save();
         ctx.globalAlpha = 0.92 * Math.max(0, k);
         const fg = ctx.createRadialGradient(hz.x, hz.y, hz.r * 0.1, hz.x, hz.y, hz.r);
@@ -2706,7 +2706,7 @@ export class Renderer {
       ctx.arc(hz.x, hz.y, hz.r, 0, TAU);
       ctx.stroke();
       if (ice) {
-        // 블리자드 — 바닥에 깔린 얼음판(육각 결정)이 서로 맞물려 보이게(단색 원으로 뜨지 않게)
+        // 서리 폭풍 — 바닥에 깔린 얼음판(육각 결정)이 서로 맞물려 보이게(단색 원으로 뜨지 않게)
         ctx.strokeStyle = 'rgba(214,246,255,0.34)';
         ctx.lineWidth = 1.2;
         const cells = [{ x: 0, y: 0, s: 0.3 }];
@@ -2763,7 +2763,7 @@ export class Renderer {
         ctx.arc(hz.x + Math.cos(a) * rr, hz.y + Math.sin(a) * rr * 0.86, 2.5 + (i % 3), 0, TAU);
         ctx.fill();
       }
-      // 블리자드 — 하늘에서 쏟아지는 얼음 기둥
+      // 서리 폭풍 — 하늘에서 쏟아지는 얼음 기둥
       if (ice) {
         const n = hz.icicles || 8;
         for (let i = 0; i < n; i++) {
@@ -2809,7 +2809,7 @@ export class Renderer {
   }
 
   drawTelegraphs(ctx, game, view) {
-    // 같은 자리에 여러 예고가 겹칠 수 있다(메테오 5발 등). '채우는 원'은 종류별로 몇 개만 칠하고
+    // 같은 자리에 여러 예고가 겹칠 수 있다(유성 낙하 5발 등). '채우는 원'은 종류별로 몇 개만 칠하고
     // 나머지는 테두리·카운트다운만 그린다 — 반투명 채우기가 겹겹이 쌓여 화면이 안개가 되는 것을 막는다.
     const fillBudget = new Map();
     const FILL_MAX = { meteor: 3, seismic: 3, bossZone: 2, bossSlam: 1, default: 3 };
@@ -3737,7 +3737,7 @@ export class Renderer {
         ctx.stroke();
         ctx.restore();
       } else if (pr.kind === 'piercerArrow') {
-        // 관통 사격 — 길고 밝은 직선 화살(멀티플 샷의 짧은 부채 화살과 확실히 다르게)
+        // 관통 사격 — 길고 밝은 직선 화살(갈래 사격의 짧은 부채 화살과 확실히 다르게)
         ctx.rotate(pr.angle);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
@@ -3808,7 +3808,7 @@ export class Renderer {
         ctx.lineTo(-2, 0);
         ctx.stroke();
       } else if (pr.kind === 'hydraShell') {
-        // v2.8.3 히드라 화염탄 — 작은 불덩이(그라디언트 없이 단색 층으로 그려 비용을 억제)
+        // v2.8.3 불씨뱀 화염탄 — 작은 불덩이(그라디언트 없이 단색 층으로 그려 비용을 억제)
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = hexA(pr.color || '#ffb066', 0.32);
@@ -3825,7 +3825,7 @@ export class Renderer {
         ctx.fill();
         ctx.restore();
       } else if (pr.kind === 'orb') {
-        // 프로즌 오브 — 각진 얼음 구체(파편과 확실히 다른 한 덩이 실루엣)
+        // 얼음 구체 — 각진 얼음 구체(파편과 확실히 다른 한 덩이 실루엣)
         const r = pr.r;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
@@ -3864,7 +3864,7 @@ export class Renderer {
         ctx.fill();
         ctx.restore();
       } else if (pr.kind === 'shard') {
-        // 프로즌 오브 파편 — 얇은 얼음 바늘(많이 날아도 하얗게 뭉치지 않게 낮은 불투명도)
+        // 얼음 구체 파편 — 얇은 얼음 바늘(많이 날아도 하얗게 뭉치지 않게 낮은 불투명도)
         ctx.rotate(pr.angle);
         ctx.fillStyle = hexA('#d6f3ff', 0.66);
         ctx.beginPath();
@@ -4010,7 +4010,7 @@ export class Renderer {
       ctx.arc(p.x + Math.cos(a + spread) * s.radius, p.y + Math.sin(a + spread) * s.radius, 3.2, 0, TAU);
       ctx.fill();
     }
-    // 초월(불멸왕의 선풍) — 바깥 고리와 룬이 한 겹 더 돈다 + 칼날 잔상이 뒤따라 돈다
+    // 초월(폭군의 선풍) — 바깥 고리와 룬이 한 겹 더 돈다 + 칼날 잔상이 뒤따라 돈다
     if (wpn.evo) {
       // 지면 레이어('blades') — 반대로 도는 두 칼날 호가 회전 궤적의 바탕을 만든다
       const wArt = WEAPON_ART.whirlwind;
@@ -4023,7 +4023,7 @@ export class Renderer {
         ctx.restore();
       }
       this.vis('whirlEcho', wpn.id, p.x, p.y, s.radius, { echoes: 2, evo: true });
-      // PHASE E — 회전 궤적의 잔상: 칼날마다 뒤처진 호 2겹(휠윈드만의 실루엣)
+      // PHASE E — 회전 궤적의 잔상: 칼날마다 뒤처진 호 2겹(회오리 베기만의 실루엣)
       for (let i = 0; i < n; i++) {
         const a = wpn.orbit + (i / n) * TAU;
         for (let j = 1; j <= 2; j++) {
@@ -4595,7 +4595,7 @@ export class Renderer {
    * 플레이어 애니메이션 상태 — 우선순위: 사망 > 피격 > 공격/시전 > 이동 > 대기.
    *
    * 자동 공격 게임이라 '이동'과 '공격'이 동시에 성립한다. 상·하체 분리 합성은 무기 궤적이
-   * 낮게 지나가는 프레임(바바리안 강타·아마존 사격)에서 무기를 잘라 먹어 오히려 어색해지므로,
+   * 낮게 지나가는 프레임(광전사 강타·추적자 사격)에서 무기를 잘라 먹어 오히려 어색해지므로,
    *   · 상태는 위 우선순위로 하나만 그린다(겹쳐 그리지 않는다)
    *   · 걷기 위상(p.walkPhase)은 상태와 무관하게 계속 흐른다 → 공격이 끝나면 다리 자세가 이어져 끊기지 않는다
    *   · 모든 상태가 같은 골반 앵커(ax)·발끝(foot)을 공유한다 → 상태가 바뀌어도 캐릭터가 튀지 않는다
@@ -4674,7 +4674,7 @@ export class Renderer {
         return;
       }
     }
-    // ---- 레거시: 비활성 직업(팔라딘·네크로맨서) 4프레임 걷기 시트 ----
+    // ---- 레거시: 비활성 직업(성기사·강령술사) 4프레임 걷기 시트 ----
     const walkImg = this.getImg(this.walkSrc(hero));
     if (p.moving && walkImg) {
       const frame = Math.floor(((p.walkPhase % WALK_FRAMES) + WALK_FRAMES) % WALK_FRAMES);
@@ -5229,7 +5229,7 @@ export class Renderer {
         }
         ctx.restore();
       } else if (e.type === 'hammerSlam') {
-        // 선조의 망치 — 두꺼운 호 + 착지 충격(일반 베기(slash)와 구분되는 '무거운' 강타)
+        // 고대의 망치 — 두꺼운 호 + 착지 충격(일반 베기(slash)와 구분되는 '무거운' 강타)
         this.vis('hammerSlam', e.src || 'hammerOfAncients', e.x, e.y, e.radius, { arc: e.arc, angle: e.angle });
         const kk = clamp((e.t - (e.delay || 0)) / Math.max(0.001, e.life - (e.delay || 0)), 0, 1);
         const f = 1 - kk;
@@ -5318,7 +5318,7 @@ export class Renderer {
         }
         ctx.restore();
       } else if (e.type === 'hydraSpit') {
-        // v2.8.3 히드라 발사 불티 — 입에서 뻗는 짧은 화염 쐐기
+        // v2.8.3 불씨뱀 발사 불티 — 입에서 뻗는 짧은 화염 쐐기
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const kk = clamp(e.t / e.life, 0, 1);
@@ -6178,7 +6178,7 @@ export class Renderer {
     ctx.fillStyle = hexA(col, 0.7);
     ctx.lineWidth = 1.4;
     switch (style) {
-      case 'whiteout': // 블리자드 — 회전하는 냉기 나선 두 겹
+      case 'whiteout': // 서리 폭풍 — 회전하는 냉기 나선 두 겹
         for (let arm = 0; arm < 2; arm++) {
           ctx.beginPath();
           for (let i = 0; i <= 20; i++) {
@@ -6204,7 +6204,7 @@ export class Renderer {
         }
         this.drawGlyphShape(ctx, 'ring', R * 0.9, 0);
         break;
-      case 'pillar': // 메테오 잔불 — 솟는 불기둥 3개
+      case 'pillar': // 유성 낙하 잔불 — 솟는 불기둥 3개
         for (let i = 0; i < 3; i++) {
           const a = (i / 3) * TAU;
           const bx = Math.cos(a) * R * 0.42;
@@ -6215,7 +6215,7 @@ export class Renderer {
           ctx.stroke();
         }
         break;
-      case 'scales': // 히드라 — 비늘 테두리 두 겹
+      case 'scales': // 불씨뱀 — 비늘 테두리 두 겹
         for (let ring = 0; ring < 2; ring++) {
           ctx.beginPath();
           for (let i = 0; i <= 18; i++) {
@@ -6259,7 +6259,7 @@ export class Renderer {
           ctx.stroke();
         }
         break;
-      case 'blades': // 휠윈드 — 반대로 도는 두 칼날 호
+      case 'blades': // 회오리 베기 — 반대로 도는 두 칼날 호
         for (const dir of [1, -1]) {
           ctx.beginPath();
           ctx.arc(0, 0, R * 0.82, dir > 0 ? 0 : Math.PI, dir > 0 ? 1.5 : Math.PI + 1.5);

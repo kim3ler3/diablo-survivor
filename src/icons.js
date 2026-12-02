@@ -1,4 +1,4 @@
-// 디아블로 서바이버 — PHASE I · 통일 아이콘 시스템 (다크 판타지 룬 각인)
+// 다크 서바이버스 — PHASE I · 통일 아이콘 시스템 (다크 판타지 룬 각인)
 //
 //  · 32×32 그리드 · 2.3px 주선 + 채움 실루엣 + 1.5px 디테일의 한 가지 화법
 //  · 모든 아이콘은 "먹선(ink)" 레이어를 먼저 깔아 어떤 배경에서도 윤곽이 서게 한다
@@ -569,7 +569,7 @@ CH.clearHell = [
 ];
 
 CH.clearCow = [
-  // 카우벨 — 목초지의 정복을 다른 실루엣으로
+  // 들소 방울 — 목초지의 정복을 다른 실루엣으로
   F('M11.4 10.4 L20.6 10.4 L23.6 22.4 C19 24.4 13 24.4 8.4 22.4 Z', 1),
   S('M16 10.4 L16 7.4', 2.2, 1),
   S(circ(16, 5.4, 2.4), 2.0, 1),
@@ -938,24 +938,24 @@ export const challengeIconId = (id) => `challenge.${id}`;
 
 // 이름 — 보고서·아이콘 시트·검증에서 쓴다 (게임 표기와 같은 이름)
 const WEAPON_NAME = {
-  multiShot: '멀티플 샷', lightningFury: '라이트닝 퓨리', returningChakram: '회전 표창', shardburst: '확산탄',
-  arrowstorm: '화살비', piercer: '관통 사격', frozenOrb: '프로즌 오브', blizzard: '블리자드',
-  chainLightning: '체인 라이트닝', meteor: '메테오', frostburst: '파열', emberWyrm: '히드라',
-  whirlwind: '휠윈드', doubleThrow: '더블 스로우', hammerOfAncients: '선조의 망치',
+  multiShot: '갈래 사격', lightningFury: '뇌창 폭풍', returningChakram: '회전 표창', shardburst: '확산탄',
+  arrowstorm: '화살비', piercer: '관통 사격', frozenOrb: '얼음 구체', blizzard: '서리 폭풍',
+  chainLightning: '연쇄 번개', meteor: '유성 낙하', frostburst: '파열', emberWyrm: '불씨뱀',
+  whirlwind: '회오리 베기', doubleThrow: '쌍도끼 투척', hammerOfAncients: '고대의 망치',
   seismicSlam: '대지 강타', decisiveStrike: '결정타', groundStomp: '발 구르기',
 };
 const EVO_NAME = {
-  multiShot: '윈드포스 폭풍', lightningFury: '타이탄의 복수', returningChakram: '귀환하는 칼날', shardburst: '파쇄 폭풍',
+  multiShot: '천둥깃 폭풍', lightningFury: '뇌창의 복수', returningChakram: '귀환하는 칼날', shardburst: '파쇄 폭풍',
   arrowstorm: '하늘의 장송곡', piercer: '종말의 화살', frozenOrb: '영원한 겨울', blizzard: '절대영도',
-  chainLightning: '폭풍의 군주', meteor: '탈 라샤의 분노', frostburst: '빙하의 파열', emberWyrm: '쌍둥이 비늘',
-  whirlwind: '불멸왕의 선풍', doubleThrow: '쌍둥이 회오리', hammerOfAncients: '세 영웅의 심판',
+  chainLightning: '폭풍의 군주', meteor: '용암의 심판', frostburst: '빙하의 파열', emberWyrm: '쌍둥이 비늘',
+  whirlwind: '폭군의 선풍', doubleThrow: '쌍둥이 회오리', hammerOfAncients: '세 영웅의 심판',
   seismicSlam: '갈라진 대지', decisiveStrike: '최후의 일격', groundStomp: '지진의 발',
 };
 const PASSIVE_NAME = {
   attackPower: '분노', attackSpeed: '신속', moveSpeed: '질풍', magnet: '영혼 자석', vitality: '불굴', projectiles: '연사',
 };
-const CLASS_NAME = { amazon: '아마존', sorceress: '소서리스', barbarian: '바바리안' };
-const STAGE_NAME = { forest: '어둠의 숲', hell: '지옥 성채', cow: '카우 목초지' };
+const CLASS_NAME = { amazon: '추적자', sorceress: '서리술사', barbarian: '광전사' };
+const STAGE_NAME = { forest: '어둠의 숲', hell: '지옥 성채', cow: '잿빛 목초지' };
 const UPGRADE_NAME = { atk: '공격력', def: '방어력', hp: '체력' };
 
 // 아이콘 시트/검증용 기본 색 — 실제 화면은 각자 의미 색을 넘긴다
@@ -999,12 +999,12 @@ const CH_COLOR = {
   zeroUpgradeWin: '#9be0c8',
 };
 const CH_NAME = {
-  firstVictory: '첫 승리', clearForest: '어둠의 숲 정복', clearHell: '지옥 성채 정복', clearCow: '카우 목초지 정복',
+  firstVictory: '첫 승리', clearForest: '어둠의 숲 정복', clearHell: '지옥 성채 정복', clearCow: '잿빛 목초지 정복',
   allStages: '세 전장의 지배자', clearHard: '지옥의 심장을 넘어', clearHardAll: '어려움 전장 정복',
   heroAmazon: '바람의 사냥꾼', heroSorceress: '얼음의 현자', heroBarbarian: '분노의 전사',
   allHeroes: '세 영웅의 길', evolveThree: '삼중 초월', codexAllWeapons: '무기 수집가',
   codexAllEvolutions: '초월의 대가', kill500: '학살자', kill1000: '지옥의 학살',
-  bossDiablo: '공포의 군주 격파', bossCowKing: '목초지의 폭군 격파', bossAll: '여섯 군주 사냥',
+  bossDiablo: '재앙의 심장 격파', bossCowKing: '뿔왕 격파', bossAll: '여섯 군주 사냥',
   zeroUpgradeWin: '맨몸의 승리',
 };
 for (const id of CHALLENGE_IDS) {

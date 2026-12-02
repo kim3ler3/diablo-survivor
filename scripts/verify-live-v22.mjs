@@ -1,4 +1,4 @@
-// 디아블로 서바이버 v2.2 — 라이브(GitHub Pages) 검증
+// 다크 서바이버스 v2.2 — 라이브(GitHub Pages) 검증
 // https://kim3ler3.github.io/diablo-survivor/ 를 직접 열어 체력바·3배속·계정·정산·영구강화를 확인한다.
 import fs from 'node:fs';
 import chromium from '/workspace/.tmp/pptr/node_modules/@sparticuz/chromium/build/index.js';

@@ -1,9 +1,9 @@
-// v2.8.3 — 소서리스 무기 6종·초월 6종(파열·히드라 신규) 로컬 dist 검증
+// v2.8.3 — 서리술사 무기 6종·초월 6종(파열·불씨뱀 신규) 로컬 dist 검증
 //  1) 데이터: 활성 직업 3종 · 직업별 6종(총 18종) · 초월 18종 · 짝 패시브 6종 연결 · 비활성 콘텐츠 보존
 //  2) 카드·슬롯·HUD: 신규 2종 카드 등장, 비활성·타 직업 혼입 0건, 4번째 무기 차단, 초월 6/6, HUD 9칸
 //  3) 실제 피해: 18종 Lv.1~5·초월, 전 30종 집계 100%, 단일 보스/다수 DPS, 투사체 상한
 //  4) 파열: 빙결·둔화(CC), 자해 0, 집계 100%, 초월 잔류 서리, 사망·재시작·스테이지 변경 잔류 0
-//  5) 히드라: 설치 수 상한, 설치 위치, 투사체 집계 100%, 자해 0, 수명, 사망·재시작·스테이지 변경 완전 제거
+//  5) 불씨뱀: 설치 수 상한, 설치 위치, 투사체 집계 100%, 자해 0, 수명, 사망·재시작·스테이지 변경 완전 제거
 //  6) C(5,2)=10개 조합 40초, 1배속/3배속, 실제 생존 플레이, 3해상도(390×844·1280×800·844×390) 화면
 // 사용: node scripts/verify-v283-sorceress.mjs
 import http from 'node:http';
@@ -41,7 +41,7 @@ await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const lines = [];
 // 단계 분할 실행 — 한 호출(300초) 안에 끝나도록 core / play / media 로 나눠 돌린다.
-// DS_STAGE=core : 데이터·카드·피해·파열·히드라·조합·배속 / play : 실제 생존 플레이 / media : 스크린샷·화면
+// DS_STAGE=core : 데이터·카드·피해·파열·불씨뱀·조합·배속 / play : 실제 생존 플레이 / media : 스크린샷·화면
 const STAGE = process.env.DS_STAGE || 'all';
 const doCore = STAGE === 'all' || STAGE === 'core';
 const doPlay = STAGE === 'all' || STAGE === 'play';
@@ -69,20 +69,20 @@ const SOR_EVO = {
   frozenOrb: ['eternalWinter', '영원한 겨울'],
   blizzard: ['absoluteZero', '절대영도'],
   chainLightning: ['stormLord', '폭풍의 군주'],
-  meteor: ['talRasha', '탈 라샤의 분노'],
+  meteor: ['talRasha', '용암의 심판'],
   frostburst: ['glacierBurst', '빙하의 파열'],
   emberWyrm: ['twinFangs', '쌍둥이 비늘'],
 };
 const SOR_PASSIVE = { frozenOrb: 'attackPower', blizzard: 'attackSpeed', chainLightning: 'attackSpeed', meteor: 'attackPower', frostburst: 'vitality', emberWyrm: 'magnet' };
 const INACTIVE_WEAPONS = ['frenzy', 'warCry', 'guidedArrow', 'immolationArrow'];
 
-check('활성 직업 3종 = 아마존·소서리스·바바리안', dataMod.ACTIVE_HERO_IDS.join(',') === 'amazon,sorceress,barbarian', dataMod.ACTIVE_HERO_IDS.join(','));
-check('소서리스 활성 무기 정확히 6종(시작 무기 포함)', JSON.stringify(dataMod.weaponsFor('sorceress')) === JSON.stringify(SOR6), dataMod.weaponsFor('sorceress').join(','));
+check('활성 직업 3종 = 추적자·서리술사·광전사', dataMod.ACTIVE_HERO_IDS.join(',') === 'amazon,sorceress,barbarian', dataMod.ACTIVE_HERO_IDS.join(','));
+check('서리술사 활성 무기 정확히 6종(시작 무기 포함)', JSON.stringify(dataMod.weaponsFor('sorceress')) === JSON.stringify(SOR6), dataMod.weaponsFor('sorceress').join(','));
 check('시작 무기 = frozenOrb', dataMod.heroById('sorceress').weapon === 'frozenOrb', dataMod.heroById('sorceress').weapon);
-check('기존 유지 4종 = 프로즌 오브·블리자드·체인 라이트닝·메테오', ['frozenOrb', 'blizzard', 'chainLightning', 'meteor'].every((id) => dataMod.weaponsFor('sorceress').includes(id)));
+check('기존 유지 4종 = 얼음 구체·서리 폭풍·연쇄 번개·유성 낙하', ['frozenOrb', 'blizzard', 'chainLightning', 'meteor'].every((id) => dataMod.weaponsFor('sorceress').includes(id)));
 check(
   '신규 2종은 새 ID로 추가(기존 ID 덮어쓰기 없음)',
-  dataMod.WEAPONS.frostburst.owner === 'sorceress' && dataMod.WEAPONS.emberWyrm.owner === 'sorceress' && dataMod.WEAPONS.frostburst.name === '파열' && dataMod.WEAPONS.emberWyrm.name === '히드라',
+  dataMod.WEAPONS.frostburst.owner === 'sorceress' && dataMod.WEAPONS.emberWyrm.owner === 'sorceress' && dataMod.WEAPONS.frostburst.name === '파열' && dataMod.WEAPONS.emberWyrm.name === '불씨뱀',
   `${dataMod.WEAPONS.frostburst.name}/${dataMod.WEAPONS.emberWyrm.name}`,
 );
 check(
@@ -90,7 +90,7 @@ check(
   Object.entries(SOR_EVO).every(([id, [evoId, name]]) => dataMod.WEAPONS[id].evo.id === evoId && dataMod.WEAPONS[id].evo.name === name),
   Object.entries(SOR_EVO).map(([id, [e, n]]) => `${id}:${n}`).join(' · '),
 );
-check('짝 패시브 배치(기존 4종 유지 · 파열=불굴 · 히드라=영혼 자석)', Object.entries(SOR_PASSIVE).every(([id, p]) => dataMod.WEAPONS[id].passive === p), SOR6.map((id) => `${id}:${dataMod.WEAPONS[id].passive}`).join(' · '));
+check('짝 패시브 배치(기존 4종 유지 · 파열=불굴 · 불씨뱀=영혼 자석)', Object.entries(SOR_PASSIVE).every(([id, p]) => dataMod.WEAPONS[id].passive === p), SOR6.map((id) => `${id}:${dataMod.WEAPONS[id].passive}`).join(' · '));
 const pairing = {};
 for (const id of dataMod.ACTIVE_WEAPON_IDS) {
   const p = dataMod.WEAPONS[id].passive;
@@ -102,7 +102,7 @@ check(
   Object.entries(pairing).map(([k, v]) => `${k}:${v}`).join(' · '),
 );
 check(
-  '비활성 4종 데이터·초월·수치 보존(프렌지·워 크라이·가이드·이몰레이션)',
+  '비활성 4종 데이터·초월·수치 보존(광폭 연격·전장의 외침·추적 사격·불꽃 사격)',
   INACTIVE_WEAPONS.every((id) => dataMod.WEAPONS[id].enabled === false && dataMod.WEAPONS[id].levels.length === 5 && dataMod.WEAPONS[id].evo && dataMod.WEAPONS[id].evoStats) &&
     dataMod.WEAPONS.frenzy.evoStats.dmg === 112 && dataMod.WEAPONS.warCry.evoStats.dmg === 104 && dataMod.WEAPONS.guidedArrow.evo.name === '추적 폭풍' && dataMod.WEAPONS.immolationArrow.evo.name === '불사조 화염폭풍',
   INACTIVE_WEAPONS.map((id) => `${id}:${dataMod.WEAPONS[id].levels.length}단계`).join(' · '),
@@ -110,14 +110,14 @@ check(
 check('무기 정의 30종(기존 28 + v2.8.3 신규 2)', Object.keys(dataMod.WEAPONS).length === 30, `${Object.keys(dataMod.WEAPONS).length}종`);
 check('비활성 무기 4종 목록 일치', Object.values(dataMod.WEAPONS).filter((w) => w.enabled === false).map((w) => w.id).sort().join(',') === [...INACTIVE_WEAPONS].sort().join(','), Object.values(dataMod.WEAPONS).filter((w) => w.enabled === false).map((w) => w.id).join(','));
 check('활성 무기 총 18종', dataMod.ACTIVE_WEAPON_IDS.length === 18, dataMod.ACTIVE_WEAPON_IDS.length + '종');
-check('직업별 6종(아마존·소서리스·바바리안)', ['amazon', 'sorceress', 'barbarian'].every((h) => dataMod.weaponsFor(h).length === 6), ['amazon', 'sorceress', 'barbarian'].map((h) => `${h}:${dataMod.weaponsFor(h).length}`).join(','));
+check('직업별 6종(추적자·서리술사·광전사)', ['amazon', 'sorceress', 'barbarian'].every((h) => dataMod.weaponsFor(h).length === 6), ['amazon', 'sorceress', 'barbarian'].map((h) => `${h}:${dataMod.weaponsFor(h).length}`).join(','));
 check('초월 18종(활성 무기 전부 evo 보유)', dataMod.ACTIVE_WEAPON_IDS.every((id) => dataMod.WEAPONS[id].evo && dataMod.WEAPONS[id].evo.id), dataMod.ACTIVE_WEAPON_IDS.filter((id) => !dataMod.WEAPONS[id].evo).join(',') || '18/18');
 check('슬롯 상한 유지(무기 3 · 패시브 6)', dataMod.MAX_WEAPONS === 3 && dataMod.MAX_PASSIVES === 6);
-check('팔라딘·네크로맨서 데이터 보존(비활성 직업 2종)', dataMod.HEROES.filter((h) => h.enabled === false).map((h) => h.id).join(',') === 'paladin,necromancer');
+check('성기사·강령술사 데이터 보존(비활성 직업 2종)', dataMod.HEROES.filter((h) => h.enabled === false).map((h) => h.id).join(',') === 'paladin,necromancer');
 
-// 기존 콘텐츠 무변경(JSON 완전 일치) — 바바리안·아마존 12종 + 소서리스 기존 4종
+// 기존 콘텐츠 무변경(JSON 완전 일치) — 광전사·추적자 12종 + 서리술사 기존 4종
 const stableIds = [...dataMod.weaponsFor('barbarian'), ...dataMod.weaponsFor('amazon'), 'frozenOrb', 'blizzard', 'chainLightning', 'meteor'];
-// v2.8.4 PHASE B — 선조의 망치의 짝 패시브만 attackPower → moveSpeed로 의도 변경(수치·초월은 그대로).
+// v2.8.4 PHASE B — 고대의 망치의 짝 패시브만 attackPower → moveSpeed로 의도 변경(수치·초월은 그대로).
 // v2.8.5 PHASE D — 18종 밸런스 조정으로 10종의 수치가 의도적으로 바뀌었다. 그 10종을 빼고 나머지가 v2.8.2 그대로인지 본다.
 const PHASE_D_TOUCHED = new Set(['chainLightning', 'meteor', 'frostburst', 'emberWyrm', 'returningChakram', 'hammerOfAncients', 'seismicSlam', 'groundStomp', 'whirlwind', 'doubleThrow']);
 // PHASE E — 피해량은 그대로 두고 '지원 수치(관통·연쇄·유지거리 등)'만 조정한 무기.
@@ -132,8 +132,8 @@ check(`PHASE D/E 대상이 아닌 기존 무기 ${stableList.length}종 데이�
   const same = Object.entries(dmgSpec).every(([id, [lv5, evo]]) => dataMod.WEAPONS[id].levels[4].dmg === lv5 && dataMod.WEAPONS[id].evoStats.dmg === evo);
   check('PHASE E 대상 6종의 주 피해량(Lv.5·초월)은 PHASE D 값 그대로 — 지원 수치만 조정', same, Object.entries(dmgSpec).map(([id, v]) => `${id} ${v.join('/')}`).join(' · '));
 }
-check('PHASE D — 소서리스 4종 수치 상향(체인 42→48 · 메테오초월 196→160 하향 · 파열 58→72 · 히드라 34→44)', dataMod.WEAPONS.chainLightning.levels[4].dmg === 48 && dataMod.WEAPONS.meteor.evoStats.dmg === 160 && dataMod.WEAPONS.frostburst.levels[4].dmg === 72 && dataMod.WEAPONS.emberWyrm.levels[4].dmg === 44, 'v2.8.2 대비 의도 변경');
-check('PHASE B — 바꾼 짝 패시브는 2종뿐(선조의 망치 분노→질풍 · 라이트닝 퓨리 신속→영혼 자석)', dataMod.WEAPONS.hammerOfAncients.passive === 'moveSpeed' && dataMod.WEAPONS.lightningFury.passive === 'magnet' && prev.WEAPONS.hammerOfAncients.passive === 'attackPower' && prev.WEAPONS.lightningFury.passive === 'attackSpeed', `망치 ${prev.WEAPONS.hammerOfAncients.passive}→${dataMod.WEAPONS.hammerOfAncients.passive} · 퓨리 ${prev.WEAPONS.lightningFury.passive}→${dataMod.WEAPONS.lightningFury.passive}`);
+check('PHASE D — 서리술사 4종 수치 상향(체인 42→48 · 유성 낙하초월 196→160 하향 · 파열 58→72 · 불씨뱀 34→44)', dataMod.WEAPONS.chainLightning.levels[4].dmg === 48 && dataMod.WEAPONS.meteor.evoStats.dmg === 160 && dataMod.WEAPONS.frostburst.levels[4].dmg === 72 && dataMod.WEAPONS.emberWyrm.levels[4].dmg === 44, 'v2.8.2 대비 의도 변경');
+check('PHASE B — 바꾼 짝 패시브는 2종뿐(고대의 망치 분노→질풍 · 뇌창 폭풍 신속→영혼 자석)', dataMod.WEAPONS.hammerOfAncients.passive === 'moveSpeed' && dataMod.WEAPONS.lightningFury.passive === 'magnet' && prev.WEAPONS.hammerOfAncients.passive === 'attackPower' && prev.WEAPONS.lightningFury.passive === 'attackSpeed', `망치 ${prev.WEAPONS.hammerOfAncients.passive}→${dataMod.WEAPONS.hammerOfAncients.passive} · 퓨리 ${prev.WEAPONS.lightningFury.passive}→${dataMod.WEAPONS.lightningFury.passive}`);
 // PHASE D — 몹·스테이지·난이도는 구조가 의도적으로 바뀌었으므로, '기본값'만 골라 비교한다.
 {
   const core = (m) => ({ id: m.id, name: m.name, img: m.img, hp: m.hp, speed: m.speed, dmg: m.dmg, xp: m.xp, size: m.size, gold: m.gold });
@@ -180,7 +180,7 @@ installHelpers = () =>
       const e = {
         id: (T._id = (T._id || 9000) + 1),
         typeId: boss ? 'diablo' : 'fallen',
-        def: boss ? { id: 'diablo', name: '디아블로', size: 172 } : { id: 'fallen', name: '폴른', size: 44 },
+        def: boss ? { id: 'diablo', name: '카르가스', size: 172 } : { id: 'fallen', name: '잿불 임프', size: 44 },
         x: p.x + (o.dx || 0),
         y: p.y + (o.dy || 0),
         r: boss ? 58 : o.r || 16,
@@ -337,7 +337,7 @@ check('콘텐츠 모드 active', summary.mode === 'active', summary.mode);
 check('활성 무기 18종', summary.weapons.filter((w) => w.active).length === 18, summary.weapons.filter((w) => w.active).map((w) => w.id).join(','));
 check('활성 직업 3종', summary.heroes.filter((h) => h.active).length === 3 && summary.heroes.filter((h) => h.active).map((h) => h.id).join(',') === 'amazon,sorceress,barbarian', summary.heroes.map((h) => `${h.id}:${h.active}`).join(','));
 check(
-  '소서리스 활성 6종 = 시작 무기 + 신규 2종',
+  '서리술사 활성 6종 = 시작 무기 + 신규 2종',
   JSON.stringify(summary.weapons.filter((w) => w.owner === 'sorceress' && w.active).map((w) => w.id)) === JSON.stringify(SOR6),
   summary.weapons.filter((w) => w.owner === 'sorceress' && w.active).map((w) => w.id).join(','),
 );
@@ -351,7 +351,7 @@ check(
 );
 check('슬롯 상한(무기 3 · 패시브 6 · HUD 9칸)', (await js(() => window.__ds.slots.maxWeapons)) === 3 && (await js(() => window.__ds.slots.maxPassives)) === 6 && (await js(() => window.__ds.slots.maxSlots)) === 9);
 const skills = await js(() => window.__ds.heroSkills('sorceress'));
-check('heroSkills(소서리스) = 6종', skills.length === 6 && skills.map((s) => s.id).join(',') === SOR6.join(','), skills.map((s) => s.name).join(' · '));
+check('heroSkills(서리술사) = 6종', skills.length === 6 && skills.map((s) => s.id).join(',') === SOR6.join(','), skills.map((s) => s.name).join(' · '));
 
 // ---------- C. 카드 · 슬롯 · HUD · 초월 ----------
 note('\n========== C. 레벨업 카드 · 슬롯 3 · HUD 9칸 · 초월 18종 ==========');
@@ -371,7 +371,7 @@ const cardAudit = await js(() => {
   };
 });
 check('신규 무기 카드 2종 모두 등장', ['frostburst', 'emberWyrm'].every((id) => cardAudit.weaponNew.includes(id)), cardAudit.weaponNew.join(','));
-check('카드에 비활성 콘텐츠 0건(팔라딘·네크로맨서·프렌지·워 크라이·가이드·이몰레이션)', cardAudit.disabled.length === 0, cardAudit.disabled.join(',') || '없음');
+check('카드에 비활성 콘텐츠 0건(성기사·강령술사·광폭 연격·전장의 외침·추적 사격·불꽃 사격)', cardAudit.disabled.length === 0, cardAudit.disabled.join(',') || '없음');
 check('카드에 타 직업 무기 0건', cardAudit.foreign.length === 0, cardAudit.foreign.join(',') || '없음');
 check('카드에 패시브 6종 모두 등장', cardAudit.passive.length === 6, cardAudit.passive.join(','));
 
@@ -412,8 +412,8 @@ const evoAudit = await js(() => {
   }
   return out;
 });
-for (const e of evoAudit.filter((x) => x.hero === 'sorceress')) check(`소서리스 초월 획득·발동 — ${SOR_EVO[e.id][1]}`, e.ok && e.evoId === e.expect, e.ok ? e.evoId : JSON.stringify(e.cards));
-check('소서리스 초월 6/6 획득·발동', evoAudit.filter((e) => e.hero === 'sorceress' && e.ok).length === 6, `${evoAudit.filter((e) => e.hero === 'sorceress' && e.ok).length}/6`);
+for (const e of evoAudit.filter((x) => x.hero === 'sorceress')) check(`서리술사 초월 획득·발동 — ${SOR_EVO[e.id][1]}`, e.ok && e.evoId === e.expect, e.ok ? e.evoId : JSON.stringify(e.cards));
+check('서리술사 초월 6/6 획득·발동', evoAudit.filter((e) => e.hero === 'sorceress' && e.ok).length === 6, `${evoAudit.filter((e) => e.hero === 'sorceress' && e.ok).length}/6`);
 check('전 직업 초월 18/18 획득·발동', evoAudit.filter((e) => e.ok).length === 18, `${evoAudit.filter((e) => e.ok).length}/18`);
 check('초월 조건(무기 Lv.5 + 짝 패시브 Lv.1) 유지 — 패시브 없으면 카드 미등장', evoAudit.every((e) => e.noPassiveEvolve === 0), evoAudit.filter((e) => e.noPassiveEvolve !== 0).map((e) => e.id).join(',') || '18/18');
 
@@ -521,7 +521,7 @@ for (const id of allIds) {
 const badAudit = audit.filter((r) => r.ratio < 0.99 || r.total <= 0);
 check('전 무기(30종) 피해 집계 99% 이상 — 누락 0건', badAudit.length === 0, badAudit.map((b) => `${b.id}:${b.ratio}`).join(',') || `${audit.length}종 100%`);
 
-// 피해원별 집계 — 히드라(직접 탄환) vs 파열(직접/잔류 서리)
+// 피해원별 집계 — 불씨뱀(직접 탄환) vs 파열(직접/잔류 서리)
 const partsAudit = (RES.partsAudit = await js(() => {
   const T = window.__t;
   const out = {};
@@ -548,15 +548,15 @@ const partsAudit = (RES.partsAudit = await js(() => {
 }));
 note(`  파열 Lv.5: 직접 ${partsAudit.burstBase.parts.direct?.dmg || 0} / 잔류(dot) ${partsAudit.burstBase.parts.dot?.dmg || 0}`);
 note(`  파열 초월: 직접 ${partsAudit.burstEvo.parts.direct?.dmg || 0} / 잔류(dot) ${partsAudit.burstEvo.parts.dot?.dmg || 0}`);
-note(`  히드라 Lv.5: 직접 ${partsAudit.wyrmBase.parts.direct?.dmg || 0} (${partsAudit.wyrmBase.parts.direct?.hits || 0}타)`);
-note(`  히드라 초월: 직접 ${partsAudit.wyrmEvo.parts.direct?.dmg || 0} (${partsAudit.wyrmEvo.parts.direct?.hits || 0}타)`);
+note(`  불씨뱀 Lv.5: 직접 ${partsAudit.wyrmBase.parts.direct?.dmg || 0} (${partsAudit.wyrmBase.parts.direct?.hits || 0}타)`);
+note(`  불씨뱀 초월: 직접 ${partsAudit.wyrmEvo.parts.direct?.dmg || 0} (${partsAudit.wyrmEvo.parts.direct?.hits || 0}타)`);
 check('파열 직접 피해 집계(src=frostburst)', (partsAudit.burstBase.parts.direct?.dmg || 0) > 0, JSON.stringify(partsAudit.burstBase.parts));
 check('파열 기본형에는 잔류 장판 없음(즉발 전용)', (partsAudit.burstBase.parts.dot?.dmg || 0) === 0, JSON.stringify(partsAudit.burstBase.parts));
 check('파열 초월 — 잔류 서리 틱 피해가 같은 무기로 집계', (partsAudit.burstEvo.parts.dot?.dmg || 0) > 0, JSON.stringify(partsAudit.burstEvo.parts));
 const sumParts = (o) => Object.values(o).reduce((a, b) => a + b.dmg, 0);
 check('파열 초월 피해원 합 = 총 피해(누락·중복 없음)', Math.abs(sumParts(partsAudit.burstEvo.parts) - partsAudit.burstEvo.total) <= 2, `${sumParts(partsAudit.burstEvo.parts)} vs ${partsAudit.burstEvo.total}`);
-check('히드라 — 탄환 피해가 전부 emberWyrm으로 집계', Math.abs(sumParts(partsAudit.wyrmBase.parts) - partsAudit.wyrmBase.total) <= 2 && (partsAudit.wyrmBase.parts.direct?.hits || 0) > 0, `${sumParts(partsAudit.wyrmBase.parts)} vs ${partsAudit.wyrmBase.total}`);
-check('히드라 초월 — 탄환 피해 누락 0', Math.abs(sumParts(partsAudit.wyrmEvo.parts) - partsAudit.wyrmEvo.total) <= 2 && (partsAudit.wyrmEvo.parts.direct?.dmg || 0) > 0, `${sumParts(partsAudit.wyrmEvo.parts)} vs ${partsAudit.wyrmEvo.total}`);
+check('불씨뱀 — 탄환 피해가 전부 emberWyrm으로 집계', Math.abs(sumParts(partsAudit.wyrmBase.parts) - partsAudit.wyrmBase.total) <= 2 && (partsAudit.wyrmBase.parts.direct?.hits || 0) > 0, `${sumParts(partsAudit.wyrmBase.parts)} vs ${partsAudit.wyrmBase.total}`);
+check('불씨뱀 초월 — 탄환 피해 누락 0', Math.abs(sumParts(partsAudit.wyrmEvo.parts) - partsAudit.wyrmEvo.total) <= 2 && (partsAudit.wyrmEvo.parts.direct?.dmg || 0) > 0, `${sumParts(partsAudit.wyrmEvo.parts)} vs ${partsAudit.wyrmEvo.total}`);
 
 // DPS — 단일 보스 / 다수 6기
 note('\n  — DPS 실측(단일 보스 15초 / 다수 6기 15초, Lv.5·초월) —');
@@ -688,7 +688,7 @@ const burstEvo = await js(() => {
 });
 check('파열 초월 — 발밑에 잔류 서리 생성(같은 무기로 집계)', burstEvo.sawField > 0 && burstEvo.src === 'frostburst', JSON.stringify({ saw: burstEvo.sawField, src: burstEvo.src }));
 check('파열 초월 — 잔류 서리는 아군 장판(friendly)이라 자해 없음', burstEvo.friendly === true && burstEvo.hurt === 0, JSON.stringify({ friendly: burstEvo.friendly, hurt: burstEvo.hurt }));
-check('파열 초월 — 잔류 서리가 블리자드 장판보다 짧고 좁다(2.4초·132 < 블리자드 2.4~2.8초·144~190)', burstEvo.life <= 2.45 && burstEvo.r <= 135, `${burstEvo.life}초 · r${burstEvo.r}`);
+check('파열 초월 — 잔류 서리가 서리 폭풍 장판보다 짧고 좁다(2.4초·132 < 서리 폭풍 2.4~2.8초·144~190)', burstEvo.life <= 2.45 && burstEvo.r <= 135, `${burstEvo.life}초 · r${burstEvo.r}`);
 
 const burstDiff = await js(() => {
   const T = window.__t;
@@ -709,8 +709,8 @@ const burstDiff = await js(() => {
   };
   return { burst: snap('frostburst', false), blizzard: snap('blizzard', false) };
 });
-check('파열(원형)과 블리자드(지정 장판) — 기본형 장판 종류가 다르다', !burstDiff.burst.hazards.includes('ice') && burstDiff.blizzard.hazards.includes('ice'), `파열 [${burstDiff.burst.hazards.join(',')}] / 블리자드 [${burstDiff.blizzard.hazards.join(',')}]`);
-check('거리 200의 단일 적 — 블리자드는 맞고 파열(반경 178)은 닿지 않는다(근접 자폭 정체성)', burstDiff.blizzard.dmg > 0 && burstDiff.burst.dmg === 0, `블리자드 ${burstDiff.blizzard.dmg} vs 파열 ${burstDiff.burst.dmg}`);
+check('파열(원형)과 서리 폭풍(지정 장판) — 기본형 장판 종류가 다르다', !burstDiff.burst.hazards.includes('ice') && burstDiff.blizzard.hazards.includes('ice'), `파열 [${burstDiff.burst.hazards.join(',')}] / 서리 폭풍 [${burstDiff.blizzard.hazards.join(',')}]`);
+check('거리 200의 단일 적 — 서리 폭풍는 맞고 파열(반경 178)은 닿지 않는다(근접 자폭 정체성)', burstDiff.blizzard.dmg > 0 && burstDiff.burst.dmg === 0, `서리 폭풍 ${burstDiff.blizzard.dmg} vs 파열 ${burstDiff.burst.dmg}`);
 
 const residue = await js(() => {
   const T = window.__t;
@@ -761,13 +761,13 @@ const residue = await js(() => {
 });
 note(`  사망: ${JSON.stringify(residue.death)}`);
 note(`  재시작: ${JSON.stringify(residue.restart)} / 스테이지 변경: ${JSON.stringify(residue.stage)} / 중도 나가기: ${JSON.stringify(residue.quit)}`);
-check('파열·히드라 — 사망 시 잔류 장판·설치물·탄환 0', residue.death.hazards === 0 && residue.death.proj === 0 && residue.death.phase === 'dead', JSON.stringify(residue.death));
-check('파열·히드라 — 재시작 시 잔류 0', residue.restart.hazards === 0 && residue.restart.proj === 0, JSON.stringify(residue.restart));
-check('파열·히드라 — 스테이지 변경 시 잔류 0(정리 전에는 존재)', residue.stage.hazards === 0 && residue.stage.proj === 0 && residue.stage.mid.hazards + residue.stage.mid.proj > 0 && residue.stage.stage === 'hell', JSON.stringify(residue.stage));
-check('파열·히드라 — 중도 나가기 시 잔류 0', residue.quit.hazards === 0 && residue.quit.proj === 0 && residue.quit.mid.hazards > 0, JSON.stringify(residue.quit));
+check('파열·불씨뱀 — 사망 시 잔류 장판·설치물·탄환 0', residue.death.hazards === 0 && residue.death.proj === 0 && residue.death.phase === 'dead', JSON.stringify(residue.death));
+check('파열·불씨뱀 — 재시작 시 잔류 0', residue.restart.hazards === 0 && residue.restart.proj === 0, JSON.stringify(residue.restart));
+check('파열·불씨뱀 — 스테이지 변경 시 잔류 0(정리 전에는 존재)', residue.stage.hazards === 0 && residue.stage.proj === 0 && residue.stage.mid.hazards + residue.stage.mid.proj > 0 && residue.stage.stage === 'hell', JSON.stringify(residue.stage));
+check('파열·불씨뱀 — 중도 나가기 시 잔류 0', residue.quit.hazards === 0 && residue.quit.proj === 0 && residue.quit.mid.hazards > 0, JSON.stringify(residue.quit));
 
-// ---------- F. 히드라 ----------
-note('\n========== F. 히드라 — 설치 수 상한 · 사거리 · 집계 100% · 수명 ==========');
+// ---------- F. 불씨뱀 ----------
+note('\n========== F. 불씨뱀 — 설치 수 상한 · 사거리 · 집계 100% · 수명 ==========');
 const wyrmCap = (lv, evo) =>
   js(
     (level, isEvo) => {
@@ -801,13 +801,13 @@ const wyrm1 = await wyrmCap(1, false);
 const wyrm5 = await wyrmCap(5, false);
 const wyrmEvo = await wyrmCap(5, true);
 note(`  Lv.1 최대 설치 ${wyrm1.maxTowers}기 · Lv.5 ${wyrm5.maxTowers}기 · 초월 ${wyrmEvo.maxTowers}기 (설치 위치 ${JSON.stringify(wyrm5.placement)})`);
-check('히드라 — 설치 수 상한 지켜짐(Lv.1 1기 · Lv.5 2기 · 초월 2기)', wyrm1.maxTowers <= 1 && wyrm5.maxTowers <= 2 && wyrmEvo.maxTowers <= 2 && wyrm1.maxTowers >= 1 && wyrm5.maxTowers === 2, `${wyrm1.maxTowers}/${wyrm5.maxTowers}/${wyrmEvo.maxTowers}`);
-check('히드라 — 설치물은 hazards 항목(새 엔티티 배열 없음) · shoot 훅 · src=emberWyrm', wyrm5.placement && wyrm5.placement.shoot === true && wyrm5.placement.src === 'emberWyrm', JSON.stringify(wyrm5.placement));
+check('불씨뱀 — 설치 수 상한 지켜짐(Lv.1 1기 · Lv.5 2기 · 초월 2기)', wyrm1.maxTowers <= 1 && wyrm5.maxTowers <= 2 && wyrmEvo.maxTowers <= 2 && wyrm1.maxTowers >= 1 && wyrm5.maxTowers === 2, `${wyrm1.maxTowers}/${wyrm5.maxTowers}/${wyrmEvo.maxTowers}`);
+check('불씨뱀 — 설치물은 hazards 항목(새 엔티티 배열 없음) · shoot 훅 · src=emberWyrm', wyrm5.placement && wyrm5.placement.shoot === true && wyrm5.placement.src === 'emberWyrm', JSON.stringify(wyrm5.placement));
 // 설치 코드는 place = min(170, max(80, 무리 거리)) — 최소 80px(캐릭터에 가려지지 않게)이 설계값이다.
 // 무리가 코앞(80 이하)일 때는 정확히 80이 나오므로 하한은 78로 둔다(상한 175 유지).
-check('히드라 — 설치 위치는 플레이어 주변(무리 방향 80~170px)', wyrm5.placement && wyrm5.placement.d <= 175 && wyrm5.placement.d >= 78, `거리 ${wyrm5.placement?.d}px`);
-check('히드라 — 탄환 피해 집계 100%(무기 피해 = 총 피해)', Math.abs(wyrm5.total - wyrm5.dmg) <= 2 && wyrm5.hits > 0, `${wyrm5.dmg} / ${wyrm5.total} (${wyrm5.hits}타)`);
-check('히드라 초월 — 탄환 피해 집계 100%', Math.abs(wyrmEvo.total - wyrmEvo.dmg) <= 2 && wyrmEvo.hits > 0, `${wyrmEvo.dmg} / ${wyrmEvo.total} (${wyrmEvo.hits}타)`);
+check('불씨뱀 — 설치 위치는 플레이어 주변(무리 방향 80~170px)', wyrm5.placement && wyrm5.placement.d <= 175 && wyrm5.placement.d >= 78, `거리 ${wyrm5.placement?.d}px`);
+check('불씨뱀 — 탄환 피해 집계 100%(무기 피해 = 총 피해)', Math.abs(wyrm5.total - wyrm5.dmg) <= 2 && wyrm5.hits > 0, `${wyrm5.dmg} / ${wyrm5.total} (${wyrm5.hits}타)`);
+check('불씨뱀 초월 — 탄환 피해 집계 100%', Math.abs(wyrmEvo.total - wyrmEvo.dmg) <= 2 && wyrmEvo.hits > 0, `${wyrmEvo.dmg} / ${wyrmEvo.total} (${wyrmEvo.hits}타)`);
 
 const wyrmLife = await js(() => {
   const T = window.__t;
@@ -831,7 +831,7 @@ const wyrmLife = await js(() => {
   }
   return { born, goneAt: gone, life: born.life, removed: !g.hazards.includes(t0) };
 });
-check('히드라 — 수명이 끝나면 스스로 사라진다', wyrmLife.removed && wyrmLife.goneAt >= wyrmLife.life - 0.1, `수명 ${wyrmLife.life}초 · 소멸 ${wyrmLife.goneAt}초`);
+check('불씨뱀 — 수명이 끝나면 스스로 사라진다', wyrmLife.removed && wyrmLife.goneAt >= wyrmLife.life - 0.1, `수명 ${wyrmLife.life}초 · 소멸 ${wyrmLife.goneAt}초`);
 
 const wyrmSafe = await js(() => {
   const T = window.__t;
@@ -851,7 +851,7 @@ const wyrmSafe = await js(() => {
   }
   return { hp0: Math.round(hp0), hp: Math.round(g.player.hp), hurt: g.hurtEvents, towers: g.hazards.filter((h) => h.kind === 'hydra').length, dmg: Math.round(g.dmgBy.emberWyrm ? g.dmgBy.emberWyrm.dmg : 0) };
 });
-check('히드라 — 설치물·화염탄 모두 자해 없음(체력 불변)', wyrmSafe.hp0 === wyrmSafe.hp && wyrmSafe.hurt === 0, `${wyrmSafe.hp0}→${wyrmSafe.hp} / hurt ${wyrmSafe.hurt}`);
+check('불씨뱀 — 설치물·화염탄 모두 자해 없음(체력 불변)', wyrmSafe.hp0 === wyrmSafe.hp && wyrmSafe.hurt === 0, `${wyrmSafe.hp0}→${wyrmSafe.hp} / hurt ${wyrmSafe.hurt}`);
 
 const wyrmRange = await js(() => {
   const T = window.__t;
@@ -869,7 +869,7 @@ const wyrmRange = await js(() => {
   const farShot = g.projectiles.filter((p) => p.kind === 'hydraShell').length;
   return { farShot, dmg: Math.round(g.dmgBy.emberWyrm ? g.dmgBy.emberWyrm.dmg : 0) };
 });
-check('히드라 — 사거리 밖 적에게는 발사하지 않는다', wyrmRange.farShot === 0 && wyrmRange.dmg === 0, JSON.stringify(wyrmRange));
+check('불씨뱀 — 사거리 밖 적에게는 발사하지 않는다', wyrmRange.farShot === 0 && wyrmRange.dmg === 0, JSON.stringify(wyrmRange));
 
 // ---------- G. 10개 조합 40초 ----------
 note('\n========== G. 시작 무기 포함 10개 조합(C(5,2)) 40초 플레이 ==========');
@@ -1056,9 +1056,9 @@ const soloCost = await js(() => {
   };
   return { burst: cost('frostburst', true), wyrm: cost('emberWyrm', true) };
 });
-note(`  신규 2종 단독 3배속(240기): 파열 초월 ${soloCost.burst}ms · 히드라 초월 ${soloCost.wyrm}ms`);
+note(`  신규 2종 단독 3배속(240기): 파열 초월 ${soloCost.burst}ms · 불씨뱀 초월 ${soloCost.wyrm}ms`);
 check('파열 초월 — 3배속 단독 비용 8ms 이하', soloCost.burst <= 8, `${soloCost.burst}ms`);
-check('히드라 초월 — 3배속 단독 비용 8ms 이하', soloCost.wyrm <= 8, `${soloCost.wyrm}ms`);
+check('불씨뱀 초월 — 3배속 단독 비용 8ms 이하', soloCost.wyrm <= 8, `${soloCost.wyrm}ms`);
 note(`  3배속 120기(후반 평균 밀집도): 평균 ${timing.three120.avg}ms / p95 ${timing.three120.p95}ms`);
 // 이 환경은 GPU 없는 헤드리스 CPU 렌더라 같은 조건에서도 측정 편차가 크다(§보고서). 240기 최악값은 22ms, 실제 밀집도 120기는 16.6ms를 기준으로 본다.
 check('3배속 업데이트 평균 22ms 이하(240기 최악값·헤드리스 CPU)', timing.three.avg <= 22, `${timing.three.avg}ms`);
@@ -1132,8 +1132,8 @@ check('실제 플레이 — 무적 모드 아님(전 난이도 중 피격·사�
 check('실제 플레이에서 투사체 상한 가드 내(엔진 가드 400 → 최대 401)', survival.every((r) => r.maxProj <= 401), survival.map((r) => r.maxProj).join(','));
 const survival2 = await survive('normal', ['blizzard', 'meteor', 'frostburst']);
 survival.push(survival2);
-note(`  normal(블리자드·메테오·파열) 생존 ${survival2.time}초 · 처치 ${survival2.kills} · 레벨 ${survival2.level} · 진행도 ${survival2.pct}% · 결과 ${survival2.phase}`);
-check('무적 모드가 아닌 두 번째 조합(블리자드·메테오·파열)도 정상 진행', survival2.kills > 0, JSON.stringify({ kills: survival2.kills, time: survival2.time, phase: survival2.phase }));
+note(`  normal(서리 폭풍·유성 낙하·파열) 생존 ${survival2.time}초 · 처치 ${survival2.kills} · 레벨 ${survival2.level} · 진행도 ${survival2.pct}% · 결과 ${survival2.phase}`);
+check('무적 모드가 아닌 두 번째 조합(서리 폭풍·유성 낙하·파열)도 정상 진행', survival2.kills > 0, JSON.stringify({ kills: survival2.kills, time: survival2.time, phase: survival2.phase }));
 
 await js(() => {
   const g = window.__ds.game;
@@ -1176,7 +1176,7 @@ const attackShot = async (id, evo, vp) => {
       g.bossAlert = null;
       g.enemies.length = 0;
       const p = g.player;
-      // 히드라는 '설치물'이 화면에 보이도록 적을 조금 멀리 배치한다(설치 위치 = 무리 방향 170px)
+      // 불씨뱀는 '설치물'이 화면에 보이도록 적을 조금 멀리 배치한다(설치 위치 = 무리 방향 170px)
       const spots = wid === 'emberWyrm' ? [[215, 10], [190, 120], [120, -205], [-215, 60], [-150, -170], [60, 230]] : [[120, 0], [80, 95], [-45, 130], [-135, 45], [-70, -125], [95, -120], [200, 70]];
       for (const [dx, dy] of spots) {
         const e = g.debug.spawnAt('fallen', p.x + dx, p.y + dy);
@@ -1251,7 +1251,7 @@ for (const [k, want] of Object.entries(FX_EXPECT)) {
   check(`스크린샷 ${k} — 고유 연출(${want}) 확인`, has, JSON.stringify({ fx: r.fx, proj: r.proj, hazards: r.hazards }));
 }
 check('파열 초월 스크린샷 — 잔류 서리(frost) 연출', shotFx['frostburst-evo'].hazards.includes('frost') || shotFx['frostburst-evo'].fx.includes('frostNova'), JSON.stringify({ hazards: shotFx['frostburst-evo'].hazards, fx: shotFx['frostburst-evo'].fx }));
-check('히드라 초월 스크린샷 — 설치물(hydra) + 화염탄(hydraShell)', shotFx['emberWyrm-evo'].hazards.includes('hydra') || shotFx['emberWyrm-evo'].proj.includes('hydraShell'), JSON.stringify({ hazards: shotFx['emberWyrm-evo'].hazards, proj: shotFx['emberWyrm-evo'].proj }));
+check('불씨뱀 초월 스크린샷 — 설치물(hydra) + 화염탄(hydraShell)', shotFx['emberWyrm-evo'].hazards.includes('hydra') || shotFx['emberWyrm-evo'].proj.includes('hydraShell'), JSON.stringify({ hazards: shotFx['emberWyrm-evo'].hazards, proj: shotFx['emberWyrm-evo'].proj }));
 const evoShotFail = SOR6.filter((id) => shotFx[`${id}-evo`].enemies === 0 || (shotFx[`${id}-evo`].texts === 0 && !shotFx[`${id}-evo`].hazards.length));
 check('초월 공격 스크린샷 6종 모두 확인', evoShotFail.length === 0, evoShotFail.join(',') || '6/6');
 
@@ -1291,7 +1291,7 @@ for (const vp of VPS) {
   await sleep(300);
   const a = await screenAudit();
   note(`  ${vp.name}: 홈 스킬칩 ${a.skillChips} · 초월칩 ${a.evoChips} · 문서폭 ${a.docW}/${a.vw} · 홈 스크롤 ${JSON.stringify(a.homeScroll)}`);
-  check(`${vp.name} 홈에 소서리스 무기 6종 표시`, a.skillChips === 6 && a.evoChips === 6, `${a.skillChips}/${a.evoChips}`);
+  check(`${vp.name} 홈에 서리술사 무기 6종 표시`, a.skillChips === 6 && a.evoChips === 6, `${a.skillChips}/${a.evoChips}`);
   check(`${vp.name} 스킬 칩 박스 밖 이탈 0건 · 문서 가로 넘침 0건`, a.skillOut === 0 && a.docW <= a.vw + 1, `${a.skillOut} / ${a.docW}`);
   if (vp.h >= 400) check(`${vp.name} 홈 시작 버튼 화면 안(스크롤 없이)`, a.footVisible === true, JSON.stringify(a.homeScroll));
   await shot(`home-sorceress-6weapons-${vp.name}`);
@@ -1332,8 +1332,8 @@ const finalState = await js(() => {
   };
 });
 check('최종 콘텐츠 모드 = active(테스트 모드 꺼짐)', finalState.mode === 'active', finalState.mode);
-check('홈 카드 3장(팔라딘·네크로맨서 미노출)', finalState.cards.length === 3, finalState.cards.join(','));
-check('최종 소서리스 무기 6종(비활성 0건 노출)', finalState.sorCards.length === 6 && finalState.disabledActive.length === 0, `${finalState.sorCards.join(',')} / 비활성노출 ${finalState.disabledActive.join(',') || '없음'}`);
+check('홈 카드 3장(성기사·강령술사 미노출)', finalState.cards.length === 3, finalState.cards.join(','));
+check('최종 서리술사 무기 6종(비활성 0건 노출)', finalState.sorCards.length === 6 && finalState.disabledActive.length === 0, `${finalState.sorCards.join(',')} / 비활성노출 ${finalState.disabledActive.join(',') || '없음'}`);
 check('콘솔 오류·경고 0건', logs.length === 0, logs.slice(0, 5).join(' | '));
 
 }

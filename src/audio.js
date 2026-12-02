@@ -1,4 +1,4 @@
-// 디아블로 서바이버 — Web Audio API 로 만든 다크 판타지 BGM · 효과음 (PHASE H 리뉴얼)
+// 다크 서바이버스 — Web Audio API 로 만든 다크 판타지 BGM · 효과음 (PHASE H 리뉴얼)
 //
 // 외부 음원은 0바이트다. 오실레이터·노이즈·웨이브셰이퍼·필터만으로 합성한다.
 //
@@ -1294,7 +1294,7 @@ export const Audio = {
     b.stop(t + 0.4);
   },
 
-  // 히드라 설치음
+  // 불씨뱀 설치음
   _sfx_hydra() {
     const t = ctx.currentTime;
     const o = ctx.createOscillator();
@@ -1324,7 +1324,7 @@ export const Audio = {
     src.stop(t + 0.3);
   },
 
-  // 히드라 화염탄 발사음
+  // 불씨뱀 화염탄 발사음
   _sfx_hydraSpit() {
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();

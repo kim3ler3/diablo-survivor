@@ -42,7 +42,7 @@ await p.close();
 p = await page({ width: 1280, height: 800, deviceScaleFactor: 1 });
 await p.screenshot({ path: `${OUT}/02-home-1280x800.png` });
 await p.close();
-// 3) 전투 — 바바리안 숲, 60초 진행(무기 3종 · 초월 1종)
+// 3) 전투 — 광전사 숲, 60초 진행(무기 3종 · 초월 1종)
 p = await page({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const info = await p.evaluate(async () => {
   const g = window.__ds.game;

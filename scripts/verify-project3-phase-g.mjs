@@ -121,7 +121,7 @@ function hueDist(a, b) {
 note('========== A. 바이옴 정의 ==========');
 const S = biomes.biomeSummary();
 check('3개 전장이 모두 정의되어 있다', IDS.length === 3 && IDS.every((id) => BIOMES[id]), IDS.join(','));
-check('전장 이름이 브리프와 일치한다', BIOMES.forest.name === '어둠의 숲' && BIOMES.hell.name === '지옥 성채' && BIOMES.cow.name === '카우 목초지', S.map((x) => x.name).join(' / '));
+check('전장 이름이 브리프와 일치한다', BIOMES.forest.name === '어둠의 숲' && BIOMES.hell.name === '지옥 성채' && BIOMES.cow.name === '잿빛 목초지', S.map((x) => x.name).join(' / '));
 const hueF = hue(BIOMES.forest.palette.hue);
 const hueH = hue(BIOMES.hell.palette.hue);
 const hueC = hue(BIOMES.cow.palette.hue);
@@ -244,13 +244,23 @@ note('\n========== E. 전투 불변 ==========');
 const gameSrc = fs.readFileSync(path.join(SRC, 'game.js'), 'utf8');
 const weapSrc = fs.readFileSync(path.join(SRC, 'weapons.js'), 'utf8');
 const fxSrc = fs.readFileSync(path.join(SRC, 'fx.js'), 'utf8');
-let diffOut = '';
+// v3.2.0 IP 표시명 교체 — 주석과 화면 문자열만 바뀌었는지 본다.
+//   주석·표시 문자열(한글 또는 공백 포함 문자열)을 걷어낸 소스가 PHASE F 커밋의 같은 파일과 **완전히 같아야** 한다.
+//   (숫자·ID·구조·코드가 한 글자라도 바뀌면 실패 — 완화가 아니라 표시 계층 분리다)
+const canonSrc = (src) => src
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/\/\/[^\n]*/g, '')
+  .replace(/'[^'\n]*'/g, (m) => (/[가-힣]/.test(m) || /\s/.test(m.slice(1, -1)) ? "''" : m));
+let srcChanged = [];
 try {
-  diffOut = execSync('git diff --stat 2fcef04 -- src/game.js src/weapons.js src/fx.js src/data.js', { cwd: REPO, encoding: 'utf8' });
+  for (const f of ['src/game.js', 'src/weapons.js', 'src/fx.js', 'src/data.js']) {
+    const base = execSync(`git show 2fcef04:${f}`, { cwd: REPO, encoding: 'utf8' });
+    if (canonSrc(fs.readFileSync(path.join(REPO, f), 'utf8')) !== canonSrc(base)) srcChanged.push(f);
+  }
 } catch (e) {
-  diffOut = String(e.stdout || '');
+  srcChanged = ['(git show 실패: ' + String(e.message).slice(0, 60) + ')'];
 }
-check('전투·무기·연출·데이터 소스에 변경이 없다(PHASE G는 그리기 전용)', diffOut.trim() === '', diffOut.trim().split('\n').slice(-1)[0] || '변경 0');
+check('전투·무기·연출·데이터 소스의 코드는 그대로다(PHASE G는 그리기 전용 · v3.2.0은 주석·표시명만)', srcChanged.length === 0, srcChanged.join(',') || '코드 변경 0');
 const ORIG_RANDOM = Math.random;
 function seedMath(seed = 12345) {
   let s = seed >>> 0 || 1;

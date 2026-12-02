@@ -74,7 +74,12 @@ const HEAD = {
 };
 
 // 시각 자산 경로·아이콘 이름만 다른 것은 밸런스가 아니다(그래픽 단계에서 바뀌는 유일한 데이터 필드).
+// v3.2.0(IP 표시명 교체) — 화면에 보이는 문자열(name·title·desc·sub·flavor·style·mood·toast)도 밸런스가 아니다.
+//   단, **양쪽 모두 문자열일 때만** 표시명으로 인정한다. 숫자·ID·불리언이 name 자리에 들어오는 경우는
+//   계약 위반으로 그대로 잡는다(수치·ID는 한 글자도 바뀌지 않아야 한다).
 const VISUAL_KEY = /(^|\.)(img|walkImg|art|portrait|icon|sfx|sound)$/;
+const DISPLAY_KEY = /(^|\.)(name|title|desc|sub|flavor|style|mood|toast)$/;
+const isDisplayStr = (x) => DISPLAY_KEY.test(x.path) && typeof x.base === 'string' && typeof x.head === 'string';
 function canon(v) {
   if (typeof v === 'function') return '[fn]' + v.toString().replace(/\s+/g, ' ').trim();
   if (typeof v === 'number' && !Number.isFinite(v)) return String(v);
@@ -100,9 +105,10 @@ function diffPaths(a, b, p = '') {
 function contractCheck(name, label, baseVal, headVal, count) {
   const d = diffPaths(canon(baseVal), canon(headVal));
   const visual = d.filter((x) => VISUAL_KEY.test(x.path));
-  const real = d.filter((x) => !VISUAL_KEY.test(x.path));
-  check(`${name} ${label}`, real.length === 0, `${count}${real.length ? ` · 차이 ${real.length}건: ${real.slice(0, 4).map((x) => x.path).join(', ')}` : ''}${visual.length ? ` · 시각 자산 경로 ${visual.length}건만 다름` : ''}`);
-  return { real, visual };
+  const display = d.filter(isDisplayStr);
+  const real = d.filter((x) => !VISUAL_KEY.test(x.path) && !isDisplayStr(x));
+  check(`${name} ${label}`, real.length === 0, `${count}${real.length ? ` · 차이 ${real.length}건: ${real.slice(0, 4).map((x) => x.path).join(', ')}` : ''}${visual.length ? ` · 시각 자산 경로 ${visual.length}건만 다름` : ''}${display.length ? ` · 표시명 ${display.length}건만 다름` : ''}`);
+  return { real, visual, display };
 }
 
 // ① 활성 직업 3종

@@ -1,4 +1,4 @@
-// 디아블로 서바이버 — 로컬 headless Chromium 검증 하네스
+// 다크 서바이버스 — 로컬 headless Chromium 검증 하네스
 // 390x844(모바일) / 768x700(갤럭시 Z 폴드 펼침) 두 뷰포트에서 게임플레이 전 기능과 레이아웃을 검사한다.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -202,7 +202,7 @@ await shot('home-390x844');
 await page.click('.hero-card[data-hero="sorceress"]');
 await sleep(200);
 const selName = await page.evaluate(() => document.querySelector('.hd-name')?.childNodes[0]?.textContent?.trim());
-check('소서리스 선택 시 상세 정보 갱신', selName === '소서리스', String(selName));
+check('서리술사 선택 시 상세 정보 갱신', selName === '서리술사', String(selName));
 await shot('home-select-sorceress');
 
 // ---------- 2. 스테이지 선택 ----------
@@ -217,7 +217,7 @@ await sleep(600);
 let st = await state();
 check('게임 시작 — phase playing', st.phase === 'playing', JSON.stringify({ phase: st.phase, hero: st.hero, stage: st.stage }));
 check('HUD 표시', await page.evaluate(() => !document.querySelector('#hud').classList.contains('hidden')));
-check('시작 무기 = 프로즌 오브', st.weapons[0]?.id === 'frozenOrb', JSON.stringify(st.weapons));
+check('시작 무기 = 얼음 구체', st.weapons[0]?.id === 'frozenOrb', JSON.stringify(st.weapons));
 const hudTime = await page.evaluate(() => document.querySelector('#hud-timer').textContent);
 check('제한시간 타이머 표시', /^\d\d:\d\d$/.test(hudTime), hudTime);
 await sleep(900);
