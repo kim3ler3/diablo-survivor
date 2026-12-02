@@ -305,6 +305,16 @@ export const SFX_SPEC = {
   stompKick: { family: 'ground', cd: 180, layers: [{ type: 'osc', wave: 'sine', f: [96, 40], dur: 0.3, gain: 0.26 }, { type: 'noise', band: [700, 240], q: 0.9, dur: 0.22, gain: 0.14, rate: 0.8 }] },
 };
 
+// ---------- PHASE F — 전투 피드백 효과음 ----------
+// 기존 효과음(hit/crit/kill/levelup)은 그대로 두고, '강한 공격·처형·정예/보스 처치'만 새로 만든다.
+// 무기 계열(family)을 두지 않으므로 계열 동시 발음 상한 구조(SFX_FAMILY_MAX)는 변하지 않는다.
+Object.assign(SFX_SPEC, {
+  heavyImpact: { cd: 95, layers: [{ type: 'osc', wave: 'sine', f: [150, 44], dur: 0.24, gain: 0.24 }, { type: 'noise', band: [1900, 420], q: 1.5, dur: 0.16, gain: 0.14, rate: 1.2 }] },
+  executeSlash: { cd: 150, layers: [{ type: 'noise', band: [6200, 1900], q: 3.8, dur: 0.16, gain: 0.16, rate: 2.8 }, { type: 'osc', wave: 'sawtooth', f: [880, 110], dur: 0.22, gain: 0.1, lp: [3200, 600] }] },
+  eliteDown: { cd: 220, layers: [{ type: 'osc', wave: 'sine', f: [118, 32], dur: 0.42, gain: 0.22 }, { type: 'noise', band: [760, 200], q: 0.9, dur: 0.3, gain: 0.14, rate: 0.9 }, { type: 'osc', wave: 'triangle', f: [420, 210], dur: 0.18, gain: 0.06 }] },
+  bossDown: { cd: 600, layers: [{ type: 'osc', wave: 'sawtooth', f: [92, 24], dur: 0.85, gain: 0.26, lp: [1200, 200] }, { type: 'noise', band: [520, 90], q: 0.7, dur: 0.9, gain: 0.18, rate: 0.6 }, { type: 'osc', wave: 'sine', f: [232, 58], dur: 0.55, gain: 0.12 }] },
+});
+
 // 계열별 동시 발음 상한 — 같은 계열이 여럿 터지면 소리가 뭉개지므로 동시에 이 수까지만 낸다.
 export const SFX_FAMILY_MAX = { bow: 2, thrown: 2, blade: 2, ground: 2, fire: 2, frost: 2, storm: 2, summon: 1 };
 // 전체 동시 발음·초당 발음 상한(모든 계열 합계)
@@ -563,3 +573,186 @@ for (const [id, art] of Object.entries(WEAPON_ART)) {
   };
 }
 export const EVO_SFX_IDS = Object.values(WEAPON_ART).map((a) => a.evo.sound);
+
+// =====================================================================================
+// PROJECT 3 PHASE F — 전투 피드백(타격감) 사양
+// -------------------------------------------------------------------------------------
+// "맞았다 / 강하게 맞았다 / 결정타다 / 죽었다 / 컸다"가 **한눈에 갈리도록** 이벤트 9종의
+// 연출 강도를 한 표에 고정한다. 이 표는 그리기·소리·흔들림의 세기만 담는다.
+//   · 피해량·확률·쿨다운·판정은 data.js / weapons.js / game.js 에만 있다(이 표는 읽지 않는다).
+//   · 시뮬레이션을 멈추는 히트스톱은 쓰지 않는다(브리프 §3). 강조는 '짧은 감속 없는' 섬광·파편·링·셰이크로만.
+//   · 흔들림 세기는 사용자 설정(0~100%)이 곱해진 뒤 적용된다 → shake 값은 '최대치'다.
+//   · 모든 값은 FX.effectAlphaMax(0.62)와 FX.shakeMax(18) 안에서만 쓴다.
+//
+// tier: 체감 강도 순위(1 일반 → 6 보스 처치). 검증이 이 순서와 수치 단조성을 확인한다.
+export const FEEDBACK_KINDS = ['hit', 'bossHit', 'heavy', 'crit', 'execute', 'kill', 'eliteKill', 'bossKill', 'levelUp'];
+
+export const HIT_FEEDBACK = {
+  // 1) 일반 피격 — 아주 짧은 점섬광 + 작은 링. 연속 타격에서도 리듬만 남긴다.
+  hit: {
+    id: 'hit', label: '일반 피격', tier: 1, color: '#fff1d6',
+    flash: { a: 0.30, dur: 0.07, tint: '#fff3d6' },
+    shards: { n: 1, speed: [80, 160], len: 5, r: 1.8, colors: ['#ffe9b0', '#d8c9a8'] },
+    ripple: { r: 20, a: 0.32, life: 0.12, width: 1.8 },
+    shock: null, swing: 0, pop: 0, screen: null,
+    shake: { amp: 0.7, dur: 0.07 }, sound: 'hit',
+  },
+  // 2) 보스 피격 — 보랏빛 섬광 + 두꺼운 링. '단단한 것을 때렸다'는 감각.
+  bossHit: {
+    id: 'bossHit', label: '보스 피격', tier: 2, color: '#c9a6ff',
+    flash: { a: 0.38, dur: 0.09, tint: '#d8c0ff' },
+    shards: { n: 2, speed: [90, 190], len: 6, r: 2.0, colors: ['#e6d8ff', '#b9a6e0', '#cfc4b4'] },
+    ripple: { r: 34, a: 0.36, life: 0.14, width: 2.4 },
+    shock: null, swing: 0, pop: 0, screen: null,
+    shake: { amp: 1.6, dur: 0.09 }, sound: 'slam',
+  },
+  // 3) 강한 공격 — 금속 파편 + 지면 충격 + 공격 잔상. '무게'가 실린 한 방.
+  heavy: {
+    id: 'heavy', label: '강한 공격', tier: 3, color: '#ffd08a',
+    flash: { a: 0.48, dur: 0.11, tint: '#ffd9a0' },
+    shards: { n: 4, speed: [120, 300], len: 7, r: 2.4, colors: ['#ffd9a0', '#c9c2b4', '#e7decb'] },
+    ripple: { r: 36, a: 0.36, life: 0.14, width: 2.4 },
+    shock: null,
+    swing: 2, pop: 0.06, screen: null,
+    shake: { amp: 3.0, dur: 0.12 }, sound: 'heavyImpact',
+  },
+  // 4) 치명타 — 금빛 섬광 + 큰 링 + 화면 가장자리 미세한 금빛.
+  crit: {
+    id: 'crit', label: '치명타', tier: 4, color: '#ffe36b',
+    flash: { a: 0.60, dur: 0.13, tint: '#ffe36b' },
+    shards: { n: 6, speed: [150, 360], len: 9, r: 2.8, colors: ['#ffd66a', '#fff1c4', '#c9c2b4'] },
+    ripple: { r: 58, a: 0.42, life: 0.20, width: 3.0 },
+    shock: { r: 98, a: 0.42, life: 0.26, ticks: 12 },
+    swing: 3, pop: 0.075, screen: { a: 0.03, life: 0.16, color: '#ffd23f' },
+    shake: { amp: 4.2, dur: 0.14 }, sound: 'crit',
+  },
+  // 5) 처형 — 한 번 꺼지는 암전 + 세로 칼날(기존 executeFlash) + 흰 파편.
+  execute: {
+    id: 'execute', label: '처형', tier: 5, color: '#fff4e0',
+    flash: { a: 0.52, dur: 0.16, tint: '#ffd6a0' },
+    shards: { n: 8, speed: [160, 380], len: 10, r: 2.8, colors: ['#fff4e0', '#e7decb', '#c9a15a'] },
+    ripple: { r: 42, a: 0.42, life: 0.18, width: 2.6 },
+    shock: { r: 112, a: 0.46, life: 0.28, ticks: 14 },
+    swing: 2, pop: 0.05, screen: { a: 0.03, life: 0.2, color: '#ffe7c4' },
+    shake: { amp: 5.0, dur: 0.18 }, sound: 'executeSlash',
+  },
+  // 6) 몬스터 사망 — 사망 파편(금속·뼈·재)이 낮게 튄다. 흔들림은 거의 없음(연속 처치에서 어지럽지 않게).
+  kill: {
+    id: 'kill', label: '몬스터 사망', tier: 2, color: '#b07a4a',
+    flash: null,
+    shards: { n: 8, speed: [90, 240], len: 8, r: 2.2, colors: ['#c9c2b4', '#e7decb', '#8c8378', '#ff7a3a'] },
+    ripple: null, shock: null, swing: 0, pop: 0, screen: null,
+    shake: { amp: 1.0, dur: 0.08 }, sound: 'kill',
+  },
+  // 7) 정예 처치 — 사망 파편 + 지면 충격 링 + 금빛 화면.
+  eliteKill: {
+    id: 'eliteKill', label: '정예 처치', tier: 4, color: '#ffd06a',
+    flash: null,
+    shards: { n: 14, speed: [140, 340], len: 11, r: 2.8, colors: ['#ffd06a', '#c9c2b4', '#e7decb', '#ff7a3a'] },
+    ripple: null, shock: { r: 110, a: 0.50, life: 0.36, ticks: 12 }, swing: 0, pop: 0, screen: { a: 0.03, life: 0.24, color: '#ffd06a' },
+    shake: { amp: 5.5, dur: 0.22 }, sound: 'eliteDown',
+  },
+  // 8) 보스 처치 — 화면이 한 번 붉게 밝아지고 큰 지면 충격 + 많은 파편. (히트스톱 없음)
+  bossKill: {
+    id: 'bossKill', label: '보스 처치', tier: 6, color: '#ff7a4a',
+    flash: null,
+    shards: { n: 26, speed: [180, 460], len: 14, r: 3.6, colors: ['#ff7a4a', '#ffd06a', '#c9c2b4', '#e7decb', '#8c8378'] },
+    ripple: null, shock: { r: 260, a: 0.55, life: 0.6, ticks: 18 }, swing: 0, pop: 0, screen: { a: 0.075, life: 0.5, color: '#ff5a3a' },
+    shake: { amp: 14, dur: 0.5 }, sound: 'bossDown',
+  },
+  // 9) 레벨업 — 금빛 지면 충격 + 위로 솟는 파편 + 화면 금빛.
+  levelUp: {
+    id: 'levelUp', label: '레벨업', tier: 5, color: '#ffe28a',
+    flash: null,
+    shards: { n: 16, speed: [80, 220], len: 12, r: 2.6, colors: ['#ffe28a', '#fff6cf', '#d9a441'] },
+    ripple: null, shock: { r: 90, a: 0.46, life: 0.5, ticks: 14 }, swing: 0, pop: 0, screen: { a: 0.055, life: 0.4, color: '#ffe28a' },
+    shake: { amp: 3.5, dur: 0.22 }, sound: 'levelup',
+  },
+};
+
+/** 이벤트 사양 조회 */
+export const feedbackSpec = (kind) => HIT_FEEDBACK[kind] || null;
+
+/**
+ * 한 번의 피해가 어떤 피드백인가 — 규칙은 한 곳에만 둔다(검증·문서가 같은 함수를 쓴다).
+ *   보스의 '일반 피해'는 보스 피격, 그 외는 치명타 > 강한 공격 > 일반 순.
+ *   (보스에게 들어간 치명타는 치명타로 — 더 강한 연출이 이긴다.)
+ */
+export function classifyHitEvent({ crit = false, heavy = false, boss = false } = {}) {
+  if (crit) return 'crit';
+  if (heavy) return 'heavy';
+  if (boss) return 'bossHit';
+  return 'hit';
+}
+
+/** 이벤트 구분 서명 — 두 이벤트가 '같은 연출'로 보이지 않는지 검증에 쓴다 */
+export function feedbackSignature(spec) {
+  if (!spec) return null;
+  return [
+    spec.flash ? spec.flash.a : 0,
+    spec.shards ? spec.shards.n : 0,
+    spec.ripple ? spec.ripple.r : 0,
+    spec.shock ? spec.shock.r : 0,
+    spec.swing || 0,
+    spec.screen ? spec.screen.a : 0,
+    spec.pop || 0,
+    spec.shake.amp,
+    spec.sound,
+  ].join('|');
+}
+
+// ---------- 화면 흔들림 설정 (사용자 조절 · localStorage 저장) ----------
+// 0% = 완전히 끄기. 값은 실제 셰이크 진폭에 곱해진다(그리기 코드는 cam.shake 하나만 본다).
+export const FX_PREF_KEY = 'diablo-survivor-fx-prefs';
+export const FX_PREF_DEFAULT = Object.freeze({ shakePct: 100 });
+export const FX_SHAKE_PRESETS = Object.freeze([
+  { pct: 0, label: '끄기' },
+  { pct: 35, label: '약하게' },
+  { pct: 70, label: '보통' },
+  { pct: 100, label: '기본' },
+]);
+
+export function normalizeFxPrefs(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const n = Number(src.shakePct);
+  const pct = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : FX_PREF_DEFAULT.shakePct;
+  return { shakePct: pct };
+}
+
+export function readFxPrefs(store = globalThis.localStorage) {
+  try {
+    const raw = store && store.getItem ? store.getItem(FX_PREF_KEY) : null;
+    if (!raw) return { ...FX_PREF_DEFAULT };
+    return normalizeFxPrefs(JSON.parse(raw));
+  } catch {
+    return { ...FX_PREF_DEFAULT };
+  }
+}
+
+export function writeFxPrefs(patch, store = globalThis.localStorage) {
+  const next = normalizeFxPrefs({ ...readFxPrefs(store), ...(patch && typeof patch === 'object' ? patch : {}) });
+  try {
+    if (store && store.setItem) store.setItem(FX_PREF_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+/** 설정 → 실제 셰이크 배율(0~1) */
+export const fxShakeScale = (prefs) => normalizeFxPrefs(prefs).shakePct / 100;
+
+// ---------- 연출 전용 난수 ----------
+// 게임 난수(Math.random: 치명타·드랍·스폰)와 **분리**한다. 연출이 몇 개의 파편을 굴리든
+// 피해·확률의 난수 순서가 바뀌지 않는다(피해 판정 불변의 근거).
+let FX_SEED = 0x9e3779b9;
+export function reseedFxRand(seed = 0x9e3779b9) {
+  FX_SEED = (seed >>> 0) || 0x9e3779b9;
+}
+export function fxRand() {
+  let x = FX_SEED;
+  x ^= x << 13; x >>>= 0;
+  x ^= x >>> 17;
+  x ^= x << 5; x >>>= 0;
+  FX_SEED = x;
+  return x / 4294967296;
+}
+export const fxRandRange = (a, b) => a + fxRand() * (b - a);

@@ -3206,9 +3206,11 @@ export class Renderer {
       const frame = this.enemyFrame(e, bag, state);
       const sprite = this.getSheetSprite(sheet, frame, h);
       const flip = Math.cos(e.angle) < 0 ? -1 : 1;
+      // PHASE F — 강한 피해를 받은 순간 몸이 아주 짧게 부풀었다 돌아온다(발끝 기준, 0.15초)
+      const pop = 1 + (e.hitPop || 0);
       ctx.save();
       ctx.translate(e.x, e.y + size * 0.26 + bob);
-      ctx.scale(flip, 1);
+      ctx.scale(flip * pop, pop);
       // 빙결·기절 중에는 몸이 살짝 흔들린다(상태가 '보이고' 움직임이 멈춘 것이 읽힌다)
       if ((e.freezeT || 0) > 0.05) ctx.rotate(Math.sin(this.t * 9 + e.bob) * 0.035);
       else if ((e.stun || 0) > 0.05) ctx.rotate(Math.sin(this.t * 16 + e.bob) * 0.05);
@@ -3217,19 +3219,22 @@ export class Renderer {
       if (sprite) ctx.drawImage(sprite.c, -sprite.ax, -sprite.foot, sprite.w, sprite.h);
       ctx.restore();
       this.lastEnemySprite = { state, frame, sheet: sheet.src };
-      const hf = e.hitFlash > 0 ? clamp(e.hitFlash / 0.08, 0, 1) : 0;
+      // PHASE F — 히트 플래시의 세기·지속·색은 이벤트가 정한다(일반/보스/강타/치명타가 갈린다)
+      const hfMax = e.hitFlashMax || 0.08;
+      const hfPower = e.flashPower === undefined ? 0.6 : e.flashPower;
+      const hf = e.hitFlash > 0 ? clamp(e.hitFlash / hfMax, 0, 1) : 0;
       if (hf > 0 && sprite) {
-        // 피격 순간 — 스프라이트를 밝게 덧그려 백색 섬광 + 붉은 타격 틴트
+        // 피격 순간 — 스프라이트를 밝게 덧그려 백색 섬광 + 이벤트 색 틴트
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.5 * hf;
+        ctx.globalAlpha = 0.36 * hf * (0.7 + hfPower * 0.6);
         ctx.translate(e.x, e.y + size * 0.26 + bob);
-        ctx.scale(flip, 1);
+        ctx.scale(flip * pop, pop);
         ctx.drawImage(sprite.c, -sprite.ax, -sprite.foot, sprite.w, sprite.h);
         ctx.restore();
         ctx.save();
-        ctx.globalAlpha = 0.32 * hf;
-        ctx.fillStyle = 'rgba(255,80,50,1)';
+        ctx.globalAlpha = 0.24 * hf * (0.6 + hfPower);
+        ctx.fillStyle = e.hitTint || '#ff5032';
         ctx.beginPath();
         ctx.ellipse(e.x, e.y - size * 0.32, size * 0.33, size * 0.48, 0, 0, TAU);
         ctx.fill();
@@ -3720,6 +3725,78 @@ export class Renderer {
       }
       if (e.type === 'hitMark') {
         this.drawHitMark(ctx, e, k, fade);
+        continue;
+      }
+      // ---------- PHASE F 전투 피드백 3종 ----------
+      if (e.type === 'combatRipple') {
+        // 타격 링 — 맞은 자리에서 짧게 퍼지는 타원 링(이벤트마다 반지름·색이 다르다)
+        const r = (e.r || 20) * (0.35 + k * 0.9);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = hexA(e.color || '#fff1d6', (e.a || 0.3) * fade);
+        ctx.lineWidth = (e.width || 2) * (1 - k) + 0.6;
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, r, r * 0.62, 0, 0, TAU);
+        ctx.stroke();
+        // 맞은 방향으로 짧은 4점 섬광 — 링만으로는 '어디서 맞았는지'가 약하다
+        if (e.dir !== undefined) {
+          ctx.strokeStyle = hexA(e.color || '#fff1d6', (e.a || 0.3) * 0.8 * fade);
+          ctx.lineWidth = 1.4 * fade + 0.5;
+          for (const o of [-0.5, 0, 0.5]) {
+            const a = e.dir + o;
+            ctx.beginPath();
+            ctx.moveTo(e.x + Math.cos(a) * r * 0.55, e.y + Math.sin(a) * r * 0.34);
+            ctx.lineTo(e.x + Math.cos(a) * r * 1.15, e.y + Math.sin(a) * r * 0.72);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+        continue;
+      }
+      if (e.type === 'groundShock') {
+        // 지면 충격 — 강타·처형·정예/보스 처치·레벨업이 땅에 남기는 고리 + 방사 눈금
+        const r = (e.r || 60) * (0.25 + k * 0.85);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 2; i++) {
+          ctx.strokeStyle = hexA(e.color || '#ffd08a', (e.a || 0.4) * (0.55 - i * 0.2) * fade);
+          ctx.lineWidth = (3 - i) * (1 - k) + 0.8;
+          ctx.beginPath();
+          ctx.ellipse(e.x, e.y, r * (1 - i * 0.16), r * (1 - i * 0.16) * 0.55, 0, 0, TAU);
+          ctx.stroke();
+        }
+        const ticks = e.ticks || 8;
+        ctx.strokeStyle = hexA(e.color || '#ffd08a', (e.a || 0.4) * 0.5 * fade);
+        ctx.lineWidth = 1.6 * fade + 0.5;
+        for (let i = 0; i < ticks; i++) {
+          const a = (i / ticks) * TAU + 0.2;
+          ctx.beginPath();
+          ctx.moveTo(e.x + Math.cos(a) * r * 0.82, e.y + Math.sin(a) * r * 0.45);
+          ctx.lineTo(e.x + Math.cos(a) * r * 1.02, e.y + Math.sin(a) * r * 0.56);
+          ctx.stroke();
+        }
+        ctx.restore();
+        continue;
+      }
+      if (e.type === 'swingAfter') {
+        // 공격 잔상 — 때린 방향으로 남는 2~3겹 호(강한 공격·치명타·처형만)
+        const dx = e.tx - e.x;
+        const dy = e.ty - e.y;
+        const R = Math.hypot(dx, dy) || 1;
+        const base = Math.atan2(dy, dx);
+        const arcs = e.arcs || 2;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < arcs; i++) {
+          const t = arcs > 1 ? i / (arcs - 1) : 0;
+          const rr = R * (0.55 + 0.42 * t) * (0.9 + k * 0.2);
+          ctx.strokeStyle = hexA(e.color || '#ffd08a', (0.40 - 0.10 * i) * fade);
+          ctx.lineWidth = (e.width || 3) * (1 - t * 0.35) * (1 - k) + 0.6;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, rr, base - 0.58 + 0.1 * i, base + 0.58 + 0.1 * i);
+          ctx.stroke();
+        }
+        ctx.restore();
         continue;
       }
       if (e.type === 'executeFlash') {
@@ -5182,7 +5259,8 @@ export class Renderer {
   // ---------- v2.8.6 PHASE E: 타격 표식 ----------
   drawHitMark(ctx, e, k, fade) {
     const life = clamp(fade, 0, FX.effectAlphaMax);
-    const s = (e.size || 44) * 0.22;
+    // PHASE F — 강한 공격·치명타의 타격 표식은 처음 한순간 더 크게(순간 강조), 0.2초 안에 원래 크기로
+    const s = (e.size || 44) * 0.22 * (1 + (e.punch || 0) * 2.2 * (1 - k));
     const c = e.color || '#fff1d6';
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -5536,6 +5614,23 @@ export class Renderer {
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, this.w, this.h);
       ctx.restore();
+    }
+    // PHASE F — 이벤트 섬광(치명타·처형·정예/보스 처치·레벨업). 가장자리만 옅게 밝힌다.
+    const sf = game.screenFlash;
+    if (sf) {
+      const k = clamp(sf.t / Math.max(0.001, sf.life), 0, 1);
+      const a = sf.a * (1 - k) * (1 - k);
+      if (a > 0.002) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(this.w / 2, this.h / 2, Math.min(this.w, this.h) * 0.28, this.w / 2, this.h / 2, Math.max(this.w, this.h) * 0.72);
+        g.addColorStop(0, hexA(sf.color, a * 0.30));
+        g.addColorStop(0.6, hexA(sf.color, a * 0.10));
+        g.addColorStop(1, hexA(sf.color, a * 0.55));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, this.w, this.h);
+        ctx.restore();
+      }
     }
   }
 

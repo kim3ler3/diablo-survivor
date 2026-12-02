@@ -2,7 +2,7 @@
 import { HEROES, WEAPONS, PASSIVES, PASSIVE_IDS, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, heroById, isHeroEnabled, isWeaponEnabled, MAX_WEAPONS, DEFAULT_HERO_ID, pickStageMob, stagePressure } from './data.js';
 import { Audio } from './audio.js';
 import { createWeapon, updateWeapon, weaponStats, resetWeaponRuntime } from './weapons.js';
-import { FX, WEAPON_FX } from './fx.js';
+import { FX, WEAPON_FX, HIT_FEEDBACK, classifyHitEvent, feedbackSpec, readFxPrefs, writeFxPrefs, fxShakeScale, fxRand, fxRandRange } from './fx.js';
 import { EnemyGrid, CandidatePool, byId } from './spatial.js';
 // PROJECT 2 PHASE B — 영구 강화 수치는 stats.js 한 곳에서만 정한다(계정 화면과 전투가 같은 곡선을 쓴다)
 import { statMul, damageTakenMul, damageReductionPct as defReductionPct, MAX_UPGRADE } from './stats.js';
@@ -77,7 +77,12 @@ export class Game {
     this.settled = false;
     this.runSettledInfo = null;
     // v2.8.6 PHASE E — 연출 예산/진단(전투 수치와 무관)
-    this.fxStats = { cast: 0, hitMark: 0, hitMarkSkipped: 0, shakeCapped: 0, shakeGated: 0 };
+    this.fxStats = { cast: 0, hitMark: 0, hitMarkSkipped: 0, shakeCapped: 0, shakeGated: 0, feedback: 0, shakeOff: 0, byEvent: {} };
+    // PROJECT 3 PHASE F — 전투 피드백 설정(화면 흔들림 0~100%, localStorage)
+    //   판과 무관한 설정이므로 reset()이 지우지 않는다.
+    this.fxPrefs = readFxPrefs();
+    this.fxEnabled = true; // (검증 전용 스위치 — 사용자 UI에는 없다. 끄면 연출이 만들어지지 않을 뿐 판정은 같다)
+    this.screenFlash = null;
     // v2.8.7 PHASE F — 적 공간 인덱스(위치가 바뀔 때만 다시 만든다) + 후보 버퍼 풀(질의 중첩 대비)
     this._grid = null;
     this._qpool = new CandidatePool(12);
@@ -184,12 +189,19 @@ export class Game {
     // v2.8.4 — 파편 방출 식별자(같은 방출 1회당 대상 1타). 새 판에서 0부터 다시 센다.
     this.shardEmitSeq = 0;
     // v2.8.6 PHASE E — 연출 상태(타격 표식 초당 상한 · 흔들림 간격)
-    this.fxStats = { cast: 0, hitMark: 0, hitMarkSkipped: 0, shakeCapped: 0, shakeGated: 0 };
+    this.fxStats = { cast: 0, hitMark: 0, hitMarkSkipped: 0, shakeCapped: 0, shakeGated: 0, feedback: 0, shakeOff: 0, byEvent: {} };
     this.hitMarkWindow = 0;
     this.hitMarkCount = 0;
     this.shakeGateT = 0;
     this.lastShakeAt = -1;
     this.dmgEvo = false;
+    // PHASE F — 피드백 상태(그리기 전용 · 판정과 무관)
+    this.feedbackLog = [];
+    this.screenFlash = null;
+    this.fxWinT = 0;
+    this.fxWinN = 0;
+    this.fxSwingN = 0;
+    this.lastScreenAt = -99;
   }
 
   setViewport(w, h) {
@@ -583,9 +595,16 @@ export class Game {
   // v2.8.6 PHASE E — 피해 한 번마다 화면이 계속 흔들리지 않게 상한(FX.shakeMax)과 최소 간격을 둔다.
   //   · 강한 한 방(heavy)은 짧게 크게, 연속 타격은 작게 — 합쳐서 오래 흔들리지 않는다.
   shake(amp, dur = 0.3, opts = {}) {
+    // PHASE F — 사용자 설정(0~100%)을 **진폭에 곱한다**. 0%면 아예 흔들지 않는다.
+    //   cap은 설정을 곱하기 전 최대치에 건다(100%일 때만 상한에 닿는다).
     const cap = opts.boss ? FX.shakeMax + 2 : FX.shakeMax;
-    const a0 = Math.min(cap, amp);
-    if (a0 < amp) this.fxStats.shakeCapped++;
+    const scale = this.shakeScale;
+    if (scale <= 0) {
+      this.fxStats.shakeOff++;
+      return 0;
+    }
+    const a0 = Math.min(cap, amp) * scale;
+    if (a0 < amp * scale) this.fxStats.shakeCapped++;
     const cur = this.cam.shake || 0;
     // 지금보다 약한 흔들림은 세지 않는다(이미 화면이 그만큼 흔들리고 있다). 더 센 한 방은 언제나 적용된다.
     if (!opts.force && a0 <= cur) {
@@ -602,6 +621,34 @@ export class Game {
     return this.cam.shake;
   }
 
+  // ---------- PHASE F: 화면 흔들림 설정 ----------
+  /** 설정값(0~1) — 그리기·셰이크가 같은 값을 본다 */
+  get shakeScale() {
+    return fxShakeScale(this.fxPrefs);
+  }
+
+  /**
+   * 설정 변경(0~100%). 저장하고, 지금 흔들리는 중이면 같은 비율로 즉시 줄인다.
+   * (설정을 낮췄는데 남은 0.5초 동안 예전 세기로 흔들리면 '안 먹은 것'처럼 느껴진다)
+   */
+  setFxPrefs(patch) {
+    const prev = this.shakeScale;
+    const next = writeFxPrefs(patch);
+    this.fxPrefs = next;
+    const now = this.shakeScale;
+    const cam = this.cam;
+    if (now <= 0) {
+      cam.shake = 0;
+      cam.shakeAmp = 0;
+      cam.shakeT = 0;
+    } else if (prev > 0 && cam.shakeAmp > 0) {
+      const k = now / prev;
+      cam.shakeAmp *= k;
+      cam.shake *= k;
+    }
+    return { ...this.fxPrefs };
+  }
+
   updateShake(dt) {
     const cam = this.cam;
     if (cam.shakeT > 0) {
@@ -611,6 +658,111 @@ export class Game {
     } else {
       cam.shake = Math.max(0, cam.shake - dt * 60);
     }
+  }
+
+  // ==================================================================================
+  // PROJECT 3 PHASE F — 전투 피드백(타격감)
+  //   한 번의 사건을 '무엇이 얼마나 세게' 보여 줄지 HIT_FEEDBACK 표 하나로 정한다.
+  //   이 함수는 effects/particles/screenFlash/cam.shake 만 건드린다 — HP·피해·타이머·배속·판정은 손대지 않는다.
+  //   연출용 난수는 fxRand(게임 난수와 분리) → 치명타·드랍 난수 순서가 바뀌지 않는다.
+  // ==================================================================================
+  emitFeedback(kind, x, y, opts = {}) {
+    if (!this.fxEnabled) return null;
+    const spec = HIT_FEEDBACK[kind];
+    if (!spec) return null;
+    const scale = opts.scale || 1;
+    const color = opts.color || spec.color;
+    const dir = opts.dir === undefined ? 0 : opts.dir;
+    // 기록 — 검증·디버그가 '어떤 사건이 실제로 났는지' 읽는다(그리기와 무관)
+    this.feedbackLog.push({ k: kind, t: +this.time.toFixed(3) });
+    if (this.feedbackLog.length > 96) this.feedbackLog.shift();
+    this.fxStats.feedback++;
+    this.fxStats.byEvent[kind] = (this.fxStats.byEvent[kind] || 0) + 1;
+    // 같은 순간에 수십 번 터지는 광역 타격 — 링·잔상은 창당 개수를 제한해 화면이 덮이지 않게 한다
+    if (this.time - this.fxWinT > 0.1 || this.time < this.fxWinT) {
+      this.fxWinT = this.time;
+      this.fxWinN = 0;
+      this.fxSwingN = 0;
+    }
+    if (spec.ripple && this.fxWinN < 6) {
+      this.fxWinN++;
+      const r = spec.ripple.r * scale;
+      this.effects.push({
+        type: 'combatRipple', x, y, t: 0, life: spec.ripple.life,
+        r, a: spec.ripple.a, width: spec.ripple.width, color, dir, radius: r,
+      });
+    }
+    if (spec.shock && this.fxWinN < 3) {
+      this.fxWinN++;
+      const r = spec.shock.r * scale;
+      this.effects.push({
+        type: 'groundShock', x, y, t: 0, life: spec.shock.life,
+        r, a: spec.shock.a, ticks: spec.shock.ticks, color, radius: r,
+      });
+      const dust = Math.min(8, Math.round(spec.shock.ticks * 0.5));
+      for (let i = 0; i < dust; i++) {
+        const a = (i / dust) * TAU + fxRand() * 0.5;
+        const sp = fxRandRange(40, 130) * scale;
+        this.spawnParticle('dust', x + Math.cos(a) * r * 0.28, y + Math.sin(a) * r * 0.16, {
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp * 0.5 - fxRandRange(4, 20),
+          r: fxRandRange(2.4, 4.6) * Math.min(2, scale),
+          life: fxRandRange(0.28, 0.5),
+          color: 'rgba(176,150,118,1)',
+          a: 0.3,
+        });
+      }
+    }
+    if (spec.swing && opts.from && this.fxSwingN < 2) {
+      this.fxSwingN++;
+      this.effects.push({
+        type: 'swingAfter',
+        x: opts.from.x,
+        y: opts.from.y - 10,
+        tx: x,
+        ty: y,
+        t: 0,
+        life: 0.16,
+        color,
+        arcs: spec.swing,
+        width: 3.2,
+        radius: 0,
+      });
+    }
+    if (spec.shards) {
+      const sh = spec.shards;
+      const n = Math.round(sh.n * (opts.shardMul || 1));
+      for (let i = 0; i < n; i++) {
+        const a = dir + (fxRand() - 0.5) * 1.5;
+        const sp = fxRandRange(sh.speed[0], sh.speed[1]) * Math.min(1.5, scale);
+        const col = sh.colors[Math.floor(fxRand() * sh.colors.length) % sh.colors.length];
+        this.spawnParticle('shard', x, y - (opts.lift || 0), {
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - fxRandRange(30, 90),
+          r: sh.r * (0.8 + fxRand() * 0.5),
+          len: sh.len * (0.8 + fxRand() * 0.5),
+          ang: a,
+          spin: (fxRand() - 0.5) * 22,
+          life: fxRandRange(0.2, 0.4),
+          color: col,
+          a: 0.85,
+        });
+      }
+    }
+    if (spec.screen) {
+      // 화면 전체 섬광은 잦으면 '깜빡임'이 된다 — 0.45초에 1회로 제한한다.
+      //   큰 사건(레벨업·보스 처치, a≥0.07)은 제한과 무관하게 반드시 보여 준다.
+      const last = this.lastScreenAt === undefined ? -99 : this.lastScreenAt;
+      const ready = this.time - last >= 0.45 || spec.screen.a >= 0.07;
+      const cur = this.screenFlash;
+      if (ready && (!cur || spec.screen.a >= cur.a)) {
+        this.screenFlash = { a: spec.screen.a, life: spec.screen.life, t: 0, color: spec.screen.color };
+        this.lastScreenAt = this.time;
+      }
+    }
+    this.shake(spec.shake.amp, spec.shake.dur, { boss: !!opts.bossShake, force: !!opts.force });
+    if (opts.playSound !== false) Audio.play(spec.sound);
+    return spec;
   }
 
   // ---------- 스폰 ----------
@@ -1030,6 +1182,8 @@ export class Game {
       e.spawnT = Math.max(0, e.spawnT - dt);
       e.flash = Math.max(0, e.flash - dt);
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      // PHASE F — 강한 피해의 순간적인 '부풀림'(스프라이트 확대)은 0.15초 안에 사라진다
+      if (e.hitPop > 0) e.hitPop = Math.max(0, e.hitPop - dt * 0.5);
       // PHASE D(그래픽) — 상태 시트 타이머(시각 전용)
       e.animT = (e.animT || 0) + dt;
       if (e.hurtT > 0) e.hurtT = Math.max(0, e.hurtT - dt);
@@ -1820,14 +1974,31 @@ export class Game {
     final = Math.max(1, Math.round(final));
     const dealt = Math.min(final, Math.max(0, e.hp));
     e.hp -= final;
+    // PHASE F — 이번 피해가 어떤 피드백인가(일반/보스/강한 공격/치명타). 플래시 세기·색도 여기서 정한다.
+    const fbKind = classifyHitEvent({ crit, heavy: !!opts.heavy, boss: !!e.boss });
+    const fbSpec = feedbackSpec(fbKind);
     e.flash = 0.12;
-    e.hitFlash = 0.08;
+    e.hitFlash = fbSpec && fbSpec.flash ? fbSpec.flash.dur : 0.08;
+    e.hitFlashMax = e.hitFlash;
+    e.hitTint = fbSpec && fbSpec.flash ? fbSpec.flash.tint : '#ff5032';
+    e.flashPower = fbSpec && fbSpec.flash ? fbSpec.flash.a : 0.5;
+    e.hitPop = Math.max(e.hitPop || 0, (fbSpec && fbSpec.pop) || 0);
     // PHASE D(그래픽) — 피격 자세(2프레임)를 0.26초 보여 준다. 연속 피격에도 자세가 끊기지 않게 갱신만 한다.
     e.hurtT = Math.max(e.hurtT || 0, 0.26);
     e.hurtDur = 0.26;
     // 피격 방향 — 투사체가 준 방향이 있으면 그대로, 아니면 공격자(플레이어) 반대 방향
     const dir = opts.dir !== undefined ? opts.dir : Math.atan2(e.y - this.player.y, e.x - this.player.x);
     e.hitDir = dir;
+    // PHASE F — 이벤트별 연출(링·지면 충격·잔상·파편·화면·흔들림). 판정에는 관여하지 않는다.
+    this.emitFeedback(fbKind, e.x + Math.cos(dir) * e.r * 0.35, e.y - e.size * 0.28, {
+      dir,
+      color: crit ? '#ffe36b' : opts.color || undefined,
+      scale: Math.max(0.8, Math.min(1.6, (e.size || 44) / 44)),
+      lift: e.size * 0.2,
+      from: e.boss || crit || opts.heavy ? this.player : null,
+      bossShake: !!e.boss && fbKind === 'bossHit',
+      playSound: false, // 소리는 아래 기존 확률 게이트에서 한 번만 낸다(난수 소비 순서 보존)
+    });
     this.totalDamage += dealt;
     const src = srcOfHit;
     if (src) {
@@ -1865,6 +2036,7 @@ export class Game {
         dir,
         crit: !!crit,
         heavy: !!opts.heavy,
+        punch: fbSpec ? fbSpec.pop || 0 : 0,
         size: e.size,
         src,
         color,
@@ -1894,8 +2066,8 @@ export class Game {
         a: 0.95,
       });
     }
-    if (crit) this.shake(2.4, 0.16);
-    if (Math.random() < 0.55) Audio.play(crit ? 'crit' : 'hit');
+    // 소리 게이트 — Math.random() 소비(0.55)는 기존과 동일하게 유지한다(난수 순서 = 피해 결과 보존).
+    if (Math.random() < 0.55) Audio.play(fbSpec ? fbSpec.sound : (crit ? 'crit' : 'hit'));
     this.effects.push({
       type: 'spark',
       x: e.x + rand(-6, 6),
@@ -1925,11 +2097,24 @@ export class Game {
     }
     e.hp = 0;
     e.flash = 0.12;
+    // PHASE F — 처형은 '치명타'와 다른 사건이다: 암전 + 세로 칼날 + 흰 파편 + 큰 지면 충격.
+    const exSpec = feedbackSpec('execute');
+    e.hitFlash = exSpec.flash ? exSpec.flash.dur : 0.08;
+    e.hitFlashMax = e.hitFlash;
+    e.hitTint = exSpec.flash ? exSpec.flash.tint : '#ffd6a0';
+    e.flashPower = 0.6;
+    e.hitPop = exSpec.pop || 0;
+    this.emitFeedback('execute', e.x, e.y - e.size * 0.2, {
+      dir: Math.atan2(e.y - this.player.y, e.x - this.player.x),
+      color: opts.color || '#ffd6a0',
+      scale: Math.max(0.8, Math.min(1.6, (e.size || 44) / 44)),
+      lift: e.size * 0.2,
+      from: this.player,
+    });
     this.effects.push({ type: 'executeBurst', x: e.x, y: e.y, t: 0, life: 0.42, color: opts.color || '#ffd6a0', radius: e.size });
     // v2.8.6 — 처형 순간의 표식(짧은 암전 + 세로 칼날). 섬광이 아니라 '한 번 꺼지는' 연출로 강조한다.
     this.effects.push({ type: 'executeFlash', x: e.x, y: e.y, t: 0, life: 0.36, color: opts.color || '#ffd6a0', radius: e.size });
     this.texts.push({ x: e.x, y: e.y - e.size * 0.55, v: '처형', color: '#ffb070', crit: true, kind: 'crit', t: 0, life: 0.9, vy: -84 });
-    Audio.play('crit');
     this.killEnemy(e);
     return true;
   }
@@ -1964,7 +2149,15 @@ export class Game {
     this.kills++;
     this.stats.killed++;
     this.gold += Math.round(e.gold);
-    Audio.play('kill');
+    // PHASE F — 처치 피드백은 한 곳: 몬스터/정예/보스가 서로 다른 파편·지면 충격·소리를 갖는다.
+    const killKind = e.boss ? 'bossKill' : e.elite ? 'eliteKill' : 'kill';
+    this.emitFeedback(killKind, e.x, e.y - (e.size || 44) * 0.18, {
+      color: e.boss ? '#ff7a4a' : e.elite ? '#ffd06a' : '#b07a4a',
+      scale: Math.max(0.9, Math.min(2.2, (e.size || 44) / 44)),
+      lift: (e.size || 44) * 0.25,
+      dir: e.angle || 0,
+      bossShake: !!e.boss,
+    });
     this.effects.push({
       type: 'death',
       x: e.x,
@@ -1974,9 +2167,6 @@ export class Game {
       color: e.boss ? '#ff7a4a' : '#b07a4a',
       size: e.size,
     });
-    this.cam.shake = Math.min(16, this.cam.shake + (e.boss ? 14 : e.elite ? 5 : 1.2));
-    this.shake(e.boss ? 18 : e.elite ? 7 : 1.8, e.boss ? 0.7 : 0.12);
-
     if (e.boss) {
       // 패턴·특수효과·참조 정리 → HUD 체력바도 즉시 사라진다
       this.clearBossFx(e);
@@ -2385,7 +2575,8 @@ export class Game {
               src: tg.src || null,
             });
           }
-          this.cam.shake = Math.min(18, this.cam.shake + 6);
+          // PHASE F — 직접 대입 대신 shake()를 쓴다(사용자 설정 0~100%가 모든 흔들림에 적용된다)
+          this.shake((this.cam.shake || 0) + 6, 0.2);
           Audio.play('bolt');
         } else if (tg.type === 'seismic') {
           // 대지 강타 — 지면 폭발(적만 맞는다). 초월이면 폭발 지점에 잔류 균열을 남긴다.
@@ -2726,6 +2917,8 @@ export class Game {
       p.xpNext = xpNeeded(p.level);
       this.levelQueue++;
       this.effects.push({ type: 'levelPulse', x: p.x, y: p.y, t: 0, life: 0.9, color: '#ffe28a' });
+      // PHASE F — 레벨업은 9번째 이벤트: 금빛 지면 충격 + 솟는 파편 + 화면 금빛(히트스톱 없음).
+      this.emitFeedback('levelUp', p.x, p.y, { playSound: false });
       Audio.play('levelup');
     }
     if (this.levelQueue > 0 && this.phase === 'playing') {
@@ -2931,6 +3124,11 @@ export class Game {
       }
       if (e.t >= e.life) this.effects.splice(i, 1);
     }
+    // PHASE F — 화면 전체 섬광(치명타·처형·정예/보스 처치·레벨업). 그리기 전용 한 겹.
+    if (this.screenFlash) {
+      this.screenFlash.t += dt;
+      if (this.screenFlash.t >= this.screenFlash.life) this.screenFlash = null;
+    }
   }
 
   updateTexts(dt) {
@@ -3062,6 +3260,20 @@ export class Game {
       if ((e.slow || 0) > 0.2) slow++;
     }
     return { freeze, stun, slow };
+  }
+
+  /** PHASE F — 피드백 진단(검증·디버그 전용 · 화면에 쓰지 않는다) */
+  feedbackState() {
+    return {
+      enabled: this.fxEnabled,
+      prefs: { ...this.fxPrefs },
+      shakeScale: this.shakeScale,
+      byEvent: { ...this.fxStats.byEvent },
+      log: this.feedbackLog.map((x) => ({ ...x })),
+      screen: this.screenFlash ? { ...this.screenFlash } : null,
+      effects: this.effects.length,
+      particles: this.particles.length,
+    };
   }
 
   getSnapshot() {
@@ -3212,6 +3424,16 @@ export class Game {
     dmgTexts: () => this.texts.map((t) => ({ v: t.v, kind: t.kind || 'normal', crit: !!t.crit, count: t.count || 1, target: t.target })),
     zoomBy: (d) => this.zoomBy(d),
     zoom: () => this.zoom,
+    // PHASE F — 피드백 확인/스크린샷용
+    feedback: () => this.feedbackState(),
+    setFxPrefs: (patch) => this.setFxPrefs(patch),
+    setFeedback: (on) => {
+      this.fxEnabled = on !== false;
+      if (!this.fxEnabled) this.screenFlash = null;
+      return this.fxEnabled;
+    },
+    eventKinds: () => Object.keys(HIT_FEEDBACK),
+    emitFeedback: (kind, x, y, opts) => this.emitFeedback(kind, x, y, opts),
     step: (seconds, dt = 1 / 60) => {
       const n = Math.round(seconds / dt);
       for (let i = 0; i < n; i++) {

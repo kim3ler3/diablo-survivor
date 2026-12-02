@@ -50,7 +50,9 @@
     "verify:project3:d": "node scripts/verify-project3-phase-d.mjs",
     "shot:project3:d": "node scripts/shot-project3-phase-d.mjs",
     "verify:project3:e": "node scripts/verify-project3-phase-e.mjs",
-    "shot:project3:e": "node scripts/shot-project3-phase-e.mjs"
+    "shot:project3:e": "node scripts/shot-project3-phase-e.mjs",
+    "verify:project3:f": "node scripts/verify-project3-phase-f.mjs",
+    "shot:project3:f": "node scripts/shot-project3-phase-f.mjs"
   },
   "devDependencies": {
     "vite": "^7.1.3"

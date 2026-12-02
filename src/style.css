@@ -1433,6 +1433,57 @@ body[data-lowhp='1'] .fx-lowhp {
 .dmg-mode-btn:active {
   transform: scale(0.98);
 }
+/* PHASE F — 화면 흔들림 설정(0~100%) */
+.shake-setting .dmg-setting-head {
+  margin-bottom: 6px;
+}
+.shake-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.shake-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 8px;
+}
+.shake-range {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #d9a441 0%, #d9a441 var(--shake-fill, 100%), #2a2118 var(--shake-fill, 100%), #2a2118 100%);
+  outline: none;
+  touch-action: manipulation;
+}
+.shake-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid #f0d296;
+  background: radial-gradient(circle at 35% 30%, #fff3d6, #c99637 70%);
+  box-shadow: 0 0 8px -2px rgba(255, 210, 130, 0.8);
+  cursor: pointer;
+}
+.shake-range::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1px solid #f0d296;
+  background: radial-gradient(circle at 35% 30%, #fff3d6, #c99637 70%);
+  cursor: pointer;
+}
+.shake-slider-row b {
+  min-width: 40px;
+  text-align: right;
+  font-family: var(--serif);
+  font-size: 13px;
+  color: var(--gold-bright, #f5d99a);
+}
 .over-sub {
   margin: 4px 0 0;
   font-size: 12px;

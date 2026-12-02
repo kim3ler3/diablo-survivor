@@ -1318,6 +1318,40 @@ function setDamageMode(mode) {
   return game.dmgMode;
 }
 
+// ---------- 화면 흔들림 설정 (PHASE F) ----------
+//  0% = 끄기. 값은 game.fxPrefs(localStorage)에 저장되고 실제 셰이크 진폭에 곱해진다.
+const SHAKE_DESC = (pct) => {
+  if (pct <= 0) return '끄기 · 화면이 흔들리지 않는다';
+  if (pct < 45) return '약하게 · 타격의 울림만 남긴다';
+  if (pct < 95) return '보통 · 조금 가볍게';
+  return '기본 · 원래의 타격감 그대로';
+};
+
+function syncShakeSetting() {
+  const pct = (game.fxPrefs && game.fxPrefs.shakePct) || 0;
+  document.querySelectorAll('#shake-presets .dmg-mode-btn').forEach((el) => {
+    const on = Number(el.dataset.shake) === pct;
+    el.classList.toggle('sel', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const range = $('#shake-range');
+  if (range) {
+    range.value = String(pct);
+    range.style.setProperty('--shake-fill', pct + '%');
+  }
+  const val = $('#shake-val');
+  if (val) val.textContent = pct + '%';
+  const desc = $('#shake-desc');
+  if (desc) desc.textContent = SHAKE_DESC(pct);
+}
+
+function setShakePct(pct) {
+  const n = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+  game.setFxPrefs({ shakePct: n });
+  syncShakeSetting();
+  return game.fxPrefs.shakePct;
+}
+
 // ---------- 화면 전환 ----------
 function show(name) {
   $('#screen-home').classList.toggle('hidden', name !== 'home');
@@ -1969,6 +2003,7 @@ function doPause() {
     <div class="wide"><span>진행도</span><b>${pct}% · 나가면 +${pct}금전</b></div>`;
   $('#modal-pause').classList.remove('hidden');
   syncDmgMode();
+  syncShakeSetting();
 }
 function doResume() {
   game.resume();
@@ -1990,6 +2025,14 @@ $('#btn-resume').addEventListener('click', doResume);
 document.querySelectorAll('#dmg-mode-btns .dmg-mode-btn').forEach((el) => {
   el.addEventListener('click', () => setDamageMode(el.dataset.mode));
 });
+document.querySelectorAll('#shake-presets .dmg-mode-btn').forEach((el) => {
+  el.addEventListener('click', () => {
+    setShakePct(el.dataset.shake);
+    Audio.play('click');
+  });
+});
+$('#shake-range').addEventListener('input', (e) => setShakePct(e.target.value));
+$('#shake-range').addEventListener('change', () => Audio.play('click'));
 $('#btn-quit').addEventListener('click', () => {
   hideModal('#modal-pause');
   // 중도 나가기도 그때까지의 진행도만큼 정산한다 (결과 창으로 확인)
@@ -2218,6 +2261,7 @@ async function boot() {
   bindGameHooks();
   game.setDamageMode(loadDmgMode());
   syncDmgMode();
+  syncShakeSetting();
   Account.init();
   Account.subscribe(() => renderAccount());
   Account.subscribeHealth(() => renderStorageNotice());
@@ -2336,6 +2380,10 @@ async function boot() {
       },
       setDamageMode: (m) => setDamageMode(m),
       damageMode: () => game.dmgMode,
+      // PHASE F — 화면 흔들림 설정(디버그 빌드 전용)
+      setShakePct: (p) => setShakePct(p),
+      shakePrefs: () => ({ ...game.fxPrefs }),
+      syncShake: () => syncShakeSetting(),
       syncHud: () => {
         hudSign = '';
         if (game.player) updateHud(true);
