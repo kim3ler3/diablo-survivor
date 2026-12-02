@@ -710,7 +710,7 @@ const burstDiff = await js(() => {
   return { burst: snap('frostburst', false), blizzard: snap('blizzard', false) };
 });
 check('파열(원형)과 서리 폭풍(지정 장판) — 기본형 장판 종류가 다르다', !burstDiff.burst.hazards.includes('ice') && burstDiff.blizzard.hazards.includes('ice'), `파열 [${burstDiff.burst.hazards.join(',')}] / 서리 폭풍 [${burstDiff.blizzard.hazards.join(',')}]`);
-check('거리 200의 단일 적 — 서리 폭풍는 맞고 파열(반경 178)은 닿지 않는다(근접 자폭 정체성)', burstDiff.blizzard.dmg > 0 && burstDiff.burst.dmg === 0, `서리 폭풍 ${burstDiff.blizzard.dmg} vs 파열 ${burstDiff.burst.dmg}`);
+check('거리 200의 단일 적 — 서리 폭풍은 맞고 파열(반경 178)은 닿지 않는다(근접 자폭 정체성)', burstDiff.blizzard.dmg > 0 && burstDiff.burst.dmg === 0, `서리 폭풍 ${burstDiff.blizzard.dmg} vs 파열 ${burstDiff.burst.dmg}`);
 
 const residue = await js(() => {
   const T = window.__t;
