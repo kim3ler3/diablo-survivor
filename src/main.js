@@ -1354,6 +1354,62 @@ function setShakePct(pct) {
   return game.fxPrefs.shakePct;
 }
 
+// ---------- 사운드 설정 (PHASE H) ----------
+//  배경음·효과음 음량(0~100%)과 음소거를 각각 저장한다. 실제 음량은 Audio 가 버스 게인으로 적용한다.
+function audioPct(v) {
+  return Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 100);
+}
+
+function syncAudioSettings() {
+  const p = Audio.audioPrefs();
+  const rows = [
+    { ch: 'bgm', range: '#bgm-range', val: '#bgm-val', mute: '#bgm-mute', level: p.bgm, muted: p.bgmMuted },
+    { ch: 'sfx', range: '#sfx-range', val: '#sfx-val', mute: '#sfx-mute', level: p.sfx, muted: p.sfxMuted },
+  ];
+  for (const r of rows) {
+    const pct = audioPct(r.level);
+    const range = $(r.range);
+    if (range) {
+      range.value = String(pct);
+      range.style.setProperty('--shake-fill', pct + '%');
+      range.setAttribute('aria-valuetext', pct + '%');
+    }
+    const val = $(r.val);
+    if (val) val.textContent = pct + '%';
+    const btn = $(r.mute);
+    if (btn) {
+      btn.textContent = r.muted ? '✕' : '♪';
+      btn.classList.toggle('off', r.muted);
+      btn.setAttribute('aria-pressed', r.muted ? 'true' : 'false');
+    }
+  }
+  const desc = $('#audio-desc');
+  if (desc) {
+    const off = [p.bgmMuted ? '배경음' : '', p.sfxMuted ? '효과음' : ''].filter(Boolean);
+    desc.textContent = off.length ? `${off.join('·')} 끔 · 자동 저장` : '배경음과 효과음을 따로 조절한다 · 자동 저장';
+  }
+  document.querySelectorAll('#audio-presets [data-audio]').forEach((el) => {
+    const on = el.dataset.audio === 'all' ? !p.bgmMuted && !p.sfxMuted : el.dataset.audio === 'bgmOff' ? p.bgmMuted : p.sfxMuted;
+    el.classList.toggle('sel', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function setAudioVolume(ch, pct) {
+  const v = Math.max(0, Math.min(100, Math.round(Number(pct) || 0))) / 100;
+  if (ch === 'bgm') Audio.setBgmVolume(v);
+  else Audio.setSfxVolume(v);
+  syncAudioSettings();
+  return v;
+}
+
+function toggleAudioChannel(ch) {
+  Audio.toggleChannel(ch);
+  syncAudioSettings();
+  Audio.play('click');
+  return Audio.audioPrefs();
+}
+
 // ---------- 화면 전환 ----------
 function show(name) {
   $('#screen-home').classList.toggle('hidden', name !== 'home');
@@ -1379,6 +1435,8 @@ function startGame(stageId) {
   // 계정 영구 강화(공·방·체)를 이번 판 스탯에 반영한다
   game.setPermanent(Account.upgrades());
   selectedHero = resolveHeroId(selectedHero);
+  // PHASE H — 이 전장의 BGM 테마를 먼저 정한다(game.start 가 'battle' 을 요청한다)
+  Audio.setStageTheme(stageId);
   game.start(selectedHero, stageId, selectedDifficulty);
   game.phase = 'playing';
   runSerial++;
@@ -1408,7 +1466,8 @@ function toHome() {
   hideModal('#modal-levelup');
   hideModal('#modal-over');
   hideModal('#modal-pause');
-  Audio.setMusicMode(null);
+  // PHASE H — 홈은 메뉴 테마. 첫 제스처 전에는 AudioContext 가 없어 조용히 넘어간다.
+  if (Audio.ready) Audio.setMusicMode('menu');
 }
 
 // HUD 난이도 배지 — 스테이지 이름 옆에 현재 난이도
@@ -2006,6 +2065,7 @@ function doPause() {
   $('#modal-pause').classList.remove('hidden');
   syncDmgMode();
   syncShakeSetting();
+  syncAudioSettings();
 }
 function doResume() {
   game.resume();
@@ -2035,6 +2095,32 @@ document.querySelectorAll('#shake-presets .dmg-mode-btn').forEach((el) => {
 });
 $('#shake-range').addEventListener('input', (e) => setShakePct(e.target.value));
 $('#shake-range').addEventListener('change', () => Audio.play('click'));
+// PHASE H — 사운드 설정 슬라이더·음소거
+if ($('#bgm-range')) {
+  $('#bgm-range').addEventListener('input', (e) => setAudioVolume('bgm', e.target.value));
+  $('#bgm-range').addEventListener('change', () => Audio.play('click'));
+}
+if ($('#sfx-range')) {
+  $('#sfx-range').addEventListener('input', (e) => setAudioVolume('sfx', e.target.value));
+  $('#sfx-range').addEventListener('change', () => Audio.play('click'));
+}
+if ($('#bgm-mute')) $('#bgm-mute').addEventListener('click', () => toggleAudioChannel('bgm'));
+if ($('#sfx-mute')) $('#sfx-mute').addEventListener('click', () => toggleAudioChannel('sfx'));
+document.querySelectorAll('#audio-presets [data-audio]').forEach((el) => {
+  el.addEventListener('click', () => {
+    const mode = el.dataset.audio;
+    if (mode === 'all') {
+      Audio.setChannelMuted('bgm', false);
+      Audio.setChannelMuted('sfx', false);
+    } else if (mode === 'bgmOff') {
+      Audio.setChannelMuted('bgm', true);
+    } else if (mode === 'sfxOff') {
+      Audio.setChannelMuted('sfx', true);
+    }
+    syncAudioSettings();
+    Audio.play('click');
+  });
+});
 $('#btn-quit').addEventListener('click', () => {
   hideModal('#modal-pause');
   // 중도 나가기도 그때까지의 진행도만큼 정산한다 (결과 창으로 확인)
@@ -2220,6 +2306,8 @@ function bindGameHooks() {
       // 다른 화면으로 나갔거나 새 판을 시작했으면 띄우지 않는다.
       settleRun(info);
       saveRecord(info);
+      // PHASE H — 승리 팡파르. 패배음('die')은 game.endRun 이 이미 냈다.
+      if (info.victory) Audio.play('victory');
       if (!info.victory && !info.quit) {
         overTimer = setTimeout(() => {
           overTimer = null;
@@ -2274,6 +2362,16 @@ async function boot() {
   renderHomeLinks();
   syncMuteBtn();
   Audio.onMuteChange(syncMuteBtn);
+  syncAudioSettings();
+  Audio.onPrefsChange(syncAudioSettings);
+  // PHASE H — 첫 제스처에서 오디오를 열고 메뉴 BGM 을 시작한다(모바일 자동재생 정책).
+  const unlockAudio = () => {
+    Audio.init();
+    Audio.resume();
+    if (game.phase === 'menu') Audio.setMusicMode('menu');
+  };
+  window.addEventListener('pointerdown', unlockAudio, { once: true, capture: true });
+  window.addEventListener('keydown', unlockAudio, { once: true, capture: true });
   const loadingEl = $('#loading');
   const total = await renderer.preload((p) => {
     const t = loadingEl.querySelector('.loading-text');
@@ -2301,6 +2399,8 @@ async function boot() {
     fxConst: FX,
     keys,
     audio: Audio,
+    // PHASE H — 사운드 설정 UI(검증·스크린샷용)
+    audioUi: { setAudioVolume, toggleAudioChannel, syncAudioSettings },
     account: Account,
     ui: {
       show,

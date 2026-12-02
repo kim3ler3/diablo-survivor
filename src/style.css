@@ -1484,6 +1484,60 @@ body[data-lowhp='1'] .fx-lowhp {
   font-size: 13px;
   color: var(--gold-bright, #f5d99a);
 }
+/* PHASE H — 사운드 설정: 배경음·효과음 개별 슬라이더 + 음소거 토글 */
+.audio-setting .dmg-setting-head {
+  margin-bottom: 6px;
+}
+.audio-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+}
+.audio-label {
+  min-width: 46px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #cdb894;
+}
+.audio-range {
+  flex: 1;
+  --shake-fill: 70%;
+}
+.audio-row b {
+  min-width: 38px;
+  text-align: right;
+  font-family: var(--serif);
+  font-size: 12.5px;
+  color: var(--gold-bright, #f5d99a);
+}
+.audio-mute {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(214, 176, 110, 0.24);
+  border-radius: 6px;
+  background: linear-gradient(170deg, #16110d 0%, #0a0706 100%);
+  color: #e8cf9f;
+  font-size: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.audio-mute.off {
+  color: #7d6a52;
+  border-color: rgba(214, 176, 110, 0.1);
+  text-decoration: line-through;
+}
+.audio-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 8px;
+}
 .over-sub {
   margin: 4px 0 0;
   font-size: 12px;

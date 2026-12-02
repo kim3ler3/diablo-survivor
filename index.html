@@ -191,6 +191,30 @@
               <b id="shake-val">100%</b>
             </div>
           </div>
+          <!-- PHASE H — 사운드 설정: 배경음·효과음 개별 음량과 음소거(localStorage 저장) -->
+          <div class="dmg-setting audio-setting">
+            <div class="dmg-setting-head">
+              <span>사운드</span>
+              <small id="audio-desc">배경음과 효과음을 따로 조절한다 · 자동 저장</small>
+            </div>
+            <div class="audio-row">
+              <button type="button" id="bgm-mute" class="audio-mute" aria-pressed="false" aria-label="배경음 음소거" title="배경음 켜기/끄기">♪</button>
+              <label class="audio-label" for="bgm-range">배경음</label>
+              <input id="bgm-range" class="shake-range audio-range" type="range" min="0" max="100" step="5" value="70" aria-label="배경음 음량" />
+              <b id="bgm-val">70%</b>
+            </div>
+            <div class="audio-row">
+              <button type="button" id="sfx-mute" class="audio-mute" aria-pressed="false" aria-label="효과음 음소거" title="효과음 켜기/끄기">♪</button>
+              <label class="audio-label" for="sfx-range">효과음</label>
+              <input id="sfx-range" class="shake-range audio-range" type="range" min="0" max="100" step="5" value="85" aria-label="효과음 음량" />
+              <b id="sfx-val">85%</b>
+            </div>
+            <div id="audio-presets" class="audio-presets" role="group" aria-label="사운드 빠른 설정">
+              <button type="button" class="dmg-mode-btn" data-audio="all" aria-pressed="false">전체 켜기</button>
+              <button type="button" class="dmg-mode-btn" data-audio="bgmOff" aria-pressed="false">배경음 끄기</button>
+              <button type="button" class="dmg-mode-btn" data-audio="sfxOff" aria-pressed="false">효과음 끄기</button>
+            </div>
+          </div>
           <div class="pause-buttons">
             <button id="btn-resume" class="btn-primary">계속하기</button>
             <button id="btn-quit" class="btn-ghost">나가기</button>
