@@ -46,7 +46,7 @@ export const QUALITY_INFO = {
     id: 'normal',
     name: '보통',
     tag: '기본 · 균형',
-    desc: 'PHASE B~I 연출 그대로 · 기본값',
+    desc: '원래 연출 그대로 · 기본',
     short: '기본',
   },
   high: {

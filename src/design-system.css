@@ -1,0 +1,690 @@
+/* ==========================================================================
+   PROJECT 4 PHASE B — ASHCUT 통합 디자인 시스템 (적용 계층)
+   --------------------------------------------------------------------------
+   토큰은 파일 맨 위 :root 에 있다. 이 계층은 기존 규칙 위에 "같은 기능 = 같은 모양"을
+   얹는 최종 규칙이며, 아래 순서로 정리한다.
+     A. 바탕 · 패널 재질      B. 타이포 계층(최소 11px · 핵심 라벨 12px)
+     C. 버튼 · 탭 · 터치 타겟  D. 상태(선택·비활성·포커스)
+     E. 진행도 · 체력바        F. 모달 · 스크롤 · 고정 CTA
+     G. 메시지(성공·실패·경고) H. 간격 · 유틸리티
+     I. 애니메이션 · 모션      J. 반응형 보정
+   ========================================================================== */
+
+/* ---------- A. 바탕 · 패널 재질 (철판 + 가죽 + 청동 인레이) ---------- */
+/* 한국어는 단어 단위로 줄바꿈한다 — "강화 / 는" 처럼 음절이 갈라지지 않게 */
+body {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.screen {
+  background:
+    radial-gradient(120% 90% at 50% 22%, rgba(122, 52, 22, 0.34) 0%, rgba(12, 10, 9, 0.8) 46%, rgba(4, 4, 4, 0.96) 100%),
+    linear-gradient(180deg, rgba(12, 9, 7, 0.72), rgba(4, 4, 4, 0.96));
+}
+
+/* 패널은 한 가지 재질만 쓴다: 위가 밝고 아래로 가라앉는 가죽판 + 1px 청동 선 */
+.account-bar,
+.hero-detail,
+.shop-row,
+.ch-row,
+.rec-stage,
+.dmg-setting,
+.home-arsenal,
+.home-steps .step,
+.rec-cell,
+.st-guide {
+  border-color: rgba(185, 138, 85, 0.22);
+  background: linear-gradient(180deg, rgba(31, 25, 20, 0.92), rgba(11, 10, 9, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 225, 180, 0.06);
+}
+
+/* 모달 카드 = 철판. 위쪽 모서리만 밝은 청동선(빛은 좌상단 한 방향) */
+.modal-card {
+  border: 1px solid var(--ds-line);
+  border-top-color: var(--ds-line-strong);
+  border-radius: var(--ds-radius-lg);
+  background: linear-gradient(180deg, #211a15 0%, #14110e 44%, #0b0a09 100%);
+  box-shadow: var(--ds-shadow-panel);
+}
+
+/* ---------- B. 타이포 계층 ---------- */
+/* 작은 글씨의 바닥은 11px(토큰), 브라우저 기본 <small> 도 같은 바닥을 쓴다 */
+small {
+  font-size: var(--ds-fs-2xs);
+}
+
+/* 핵심 라벨·능력치·상태·결과 문구는 12px 이상 — 360px 폰에서도 야외 판독 가능 */
+.hud-hp-txt,
+.hud-diff,
+.hud-chip,
+.hud-boss-head span:last-child,
+.hud-boss-act,
+.hud-stat-k,
+.hud-zoom-val,
+.levelup-sub,
+.pause-stats span,
+.ov-grid span,
+.acct-btn,
+.acct-name,
+.home-link,
+.home-record,
+.home-hint,
+.home-steps span,
+.diff-btn small,
+.diff-label,
+.shop-market,
+.shop-gold,
+.shop-cost,
+.shop-buy,
+.shop-cap-note,
+.shop-delta,
+.ch-tab,
+.ch-body small,
+.ch-reward,
+.ch-state,
+.codex-tab,
+.cx-body small,
+.cx-state,
+.codex-hint,
+.rec-diff,
+.rec-state,
+.rec-cell small,
+.rec-note,
+.st-rows div,
+.cf-list li,
+.cf-note,
+.guide-tip,
+.levelup-tip,
+.pause-guide,
+.dmg-setting-head small,
+.over-reward span,
+.rw-calc,
+.rw-coins,
+.rw-next,
+.rw-cta,
+.stage-rec,
+.stage-rec-btn,
+.diff-chip,
+.storage-notice,
+.acct-msg,
+.ch-feedback,
+.shop-feedback span,
+.arsenal-label,
+.home-foot {
+  font-size: var(--ds-fs-xs);
+}
+
+/* 제목 계층: kicker(11px·자간) → 화면 제목 → 모달 제목 */
+.home-kicker,
+.levelup-kicker {
+  font-size: var(--ds-fs-2xs);
+  letter-spacing: var(--ds-tracking-caps);
+  color: var(--ds-gold);
+}
+.screen-title,
+.levelup-title {
+  letter-spacing: 0.01em;
+}
+
+/* 숫자는 항상 고정폭 — 능력치·금전·체력이 흔들리지 않게 */
+.hud-stat-v,
+.shop-gold b,
+.acct-gold b,
+.pause-stats b,
+.ov-grid b,
+.rec-pct,
+.hud-hp-txt,
+.hud-boss-head span:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- C. 버튼 · 탭 · 터치 타겟 ---------- */
+/* 전투 HUD 제어: 시각 크기까지 44px (전투 중 가장 자주 누른다) */
+.icon-btn {
+  width: var(--ds-tap);
+  height: var(--ds-tap);
+  border-radius: 10px;
+  font-size: var(--ds-fs-sm);
+  border-color: rgba(214, 176, 110, 0.34);
+  background: linear-gradient(180deg, rgba(32, 26, 20, 0.86), rgba(10, 9, 8, 0.86));
+  box-shadow: var(--ds-shadow-inset);
+}
+.hud-buttons {
+  gap: var(--ds-sp-3);
+}
+.hud-zoom {
+  gap: 0;
+}
+.hud-zoom .zoom-btn {
+  width: var(--ds-tap);
+  height: var(--ds-tap);
+}
+
+/* 탭(도전과제 필터 · 도감 분류)은 높이 44px 한 줄 */
+.ch-tab,
+.codex-tab {
+  min-height: var(--ds-tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--ds-sp-2);
+  font-size: var(--ds-fs-xs);
+  line-height: 1.15;
+  letter-spacing: 0;
+}
+
+/* 강화 구매 · 보상 수령 · 닫기처럼 목록 안에 있는 버튼도 44px */
+.shop-buy,
+.ch-claim,
+.cxd-close,
+.rw-cta,
+.stage-rec-btn,
+.audio-mute,
+.dmg-mode-btn,
+.pause-guide,
+.acct-switch {
+  min-height: var(--ds-tap);
+}
+.shop-buy,
+.ch-claim,
+.rw-cta,
+.stage-rec-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--ds-sp-3);
+}
+.cxd-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ds-tap);
+  height: var(--ds-tap);
+  font-size: var(--ds-fs-lg);
+}
+.audio-mute {
+  width: var(--ds-tap);
+  height: var(--ds-tap);
+}
+.pause-guide,
+.acct-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.acct-switch {
+  padding: var(--ds-sp-2) 0;
+}
+.guide-dot {
+  width: var(--ds-tap);
+  height: var(--ds-tap);
+  font-size: var(--ds-fs-xs);
+}
+
+/* 계정 바 · 홈 링크: 바 높이를 늘리지 않고 히트 영역을 44px 로 */
+.acct-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: var(--ds-tap);
+  min-height: var(--ds-tap);
+  padding: var(--ds-sp-1) var(--ds-sp-3);
+  border-radius: var(--ds-radius-md);
+}
+.home-link,
+.link-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--ds-sp-2);
+  border-radius: var(--ds-radius-sm);
+}
+.home-link {
+  min-height: 22px;
+}
+.home-link::before,
+.link-btn::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, var(--ds-tap));
+  height: var(--ds-tap);
+  transform: translate(-50%, -50%);
+}
+
+/* 슬라이더: 보이는 막대는 6px, 만질 수 있는 높이는 44px */
+.shake-range {
+  height: var(--ds-tap);
+  background: transparent;
+  border: 0;
+}
+.shake-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  border: 1px solid var(--ds-track-line);
+  background: linear-gradient(
+    90deg,
+    var(--ds-gold) 0%,
+    var(--ds-gold) var(--shake-fill, 100%),
+    #2a2118 var(--shake-fill, 100%),
+    #2a2118 100%
+  );
+}
+.shake-range::-webkit-slider-thumb {
+  margin-top: -6px;
+}
+.shake-range::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  border: 1px solid var(--ds-track-line);
+  background: #2a2118;
+}
+.shake-range::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ds-gold);
+}
+
+/* ---------- D. 상태(선택 · 비활성 · 포커스) ---------- */
+/* 키보드 포커스는 모든 화면에서 같은 금빛 테두리 */
+:where(button, [role='button'], a[href], input, select):focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+  filter: saturate(0.55);
+}
+/* 선택 상태는 색 + 테두리 + (해당하면) aria-pressed 를 함께 쓴다 */
+.diff-btn.sel,
+.dmg-mode-btn.sel,
+.ch-tab.sel,
+.codex-tab.sel {
+  box-shadow: inset 0 0 0 1px rgba(255, 226, 180, 0.28), 0 0 14px -6px var(--c, var(--ds-gold));
+}
+
+/* ---------- E. 진행도 · 체력바 ---------- */
+.shop-track,
+.chbar,
+.ch-bar,
+.hud-xp-track {
+  height: var(--ds-track-h);
+  border: 1px solid var(--ds-track-line);
+  border-radius: var(--ds-track-radius);
+  background: var(--ds-track-bg);
+  overflow: hidden;
+}
+.slot-lv {
+  font-size: var(--ds-fs-2xs);
+  line-height: 13px;
+  min-width: 16px;
+  border-color: rgba(214, 176, 110, 0.45);
+}
+
+/* ---------- F. 모달 · 스크롤 · 고정 CTA ---------- */
+.modal {
+  padding: max(8px, env(safe-area-inset-top)) var(--ds-sp-3) max(8px, env(safe-area-inset-bottom));
+}
+.modal-card {
+  max-height: 100%;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(214, 176, 110, 0.38) rgba(0, 0, 0, 0.25);
+  /* 등장은 페이드만 — 이동·확대는 레이아웃 상자를 흔들어 작은 화면에서 CTA 판정을 깨뜨린다 */
+  animation: dsModalFade var(--ds-dur-fast) linear;
+}
+.modal-card::-webkit-scrollbar {
+  width: 6px;
+}
+.modal-card::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: rgba(214, 176, 110, 0.38);
+}
+@keyframes dsModalFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 하단 액션 바: 스크롤과 무관하게 카드 바닥에 붙는다(일시정지·결과·상점·도감·안내·계정) */
+.pause-card,
+.over-card,
+.confirm-card,
+.guide-card,
+.account-card,
+.shop-card,
+.codex-card,
+.records-card,
+.storage-card {
+  padding-bottom: 0;
+}
+.modal-card > .pause-buttons,
+.modal-card > .shop-foot,
+.modal-card > .acct-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: var(--ds-sp-3);
+  padding: var(--ds-sp-3) 0 calc(var(--ds-sp-3) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ds-line-soft);
+  background: linear-gradient(180deg, rgba(11, 10, 9, 0) 0%, rgba(11, 10, 9, 0.94) 22%, #0a0908 100%);
+  box-shadow: 0 -10px 16px rgba(0, 0, 0, 0.35);
+}
+/* 안내 모달: 하단 보조 줄(다시 보지 않기 · 닫기)이 마지막 고정 바 */
+.guide-card > .guide-foot2 {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 0;
+  padding: var(--ds-sp-2) 0 calc(var(--ds-sp-3) + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(11, 10, 9, 0) 0%, rgba(10, 9, 8, 0.98) 40%);
+}
+/* 카드 안쪽 목록은 카드가 아니라 목록만 스크롤한다 — 고정 바가 가리지 않게 */
+.pause-card .pause-stats,
+.over-card .ov-grid {
+  margin-top: var(--ds-sp-3);
+  margin-bottom: var(--ds-sp-3);
+}
+
+/* ---------- G. 메시지(성공 · 실패 · 경고) ---------- */
+.acct-msg,
+.shop-feedback,
+.ch-feedback,
+.storage-notice,
+.st-notice {
+  border-radius: var(--ds-radius-md);
+  font-size: var(--ds-fs-xs);
+  line-height: var(--ds-lh-body);
+}
+.shop-feedback,
+.ch-feedback {
+  border-color: var(--ds-success-line);
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
+}
+.shop-feedback.err,
+.ch-feedback.err {
+  border-color: var(--ds-danger-line);
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
+}
+.storage-notice,
+.st-notice {
+  border-color: var(--ds-warn-line);
+  background: var(--ds-warn-bg);
+}
+.storage-notice.error {
+  border-color: var(--ds-danger-line);
+  background: var(--ds-danger-bg);
+}
+.acct-msg {
+  color: var(--ds-danger);
+}
+.acct-msg.ok {
+  color: var(--ds-success);
+}
+
+/* ---------- H. 간격 · 유틸리티 ---------- */
+.ds-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-sp-3);
+}
+.ds-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-sp-3);
+}
+.ds-label {
+  font-size: var(--ds-fs-2xs);
+  letter-spacing: var(--ds-tracking-caps);
+  color: var(--ds-text-3);
+  text-transform: uppercase;
+}
+.ds-value {
+  font-family: var(--serif);
+  font-size: var(--ds-fs-lg);
+  color: var(--ds-gold-hi);
+  font-variant-numeric: tabular-nums;
+}
+.ds-hint {
+  font-size: var(--ds-fs-2xs);
+  line-height: var(--ds-lh-body);
+  color: var(--ds-text-3);
+}
+.ds-divider {
+  height: 1px;
+  border: 0;
+  margin: var(--ds-sp-3) 0;
+  background: linear-gradient(90deg, transparent, var(--ds-line-soft), transparent);
+}
+.ds-tap {
+  min-width: var(--ds-tap);
+  min-height: var(--ds-tap);
+}
+
+/* 하단 확인/취소는 한 줄에 — 고정 바가 화면을 너무 많이 가리지 않게 */
+.pause-buttons {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--ds-sp-3);
+}
+.pause-buttons .btn-primary,
+.pause-buttons .btn-ghost {
+  white-space: nowrap;
+  padding-left: var(--ds-sp-4);
+  padding-right: var(--ds-sp-4);
+}
+@media (max-width: 340px) {
+  .pause-buttons {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 강화 버튼 안의 비용은 라벨과 분리해서 읽히게 */
+.shop-buy small {
+  margin-left: 5px;
+  font-size: var(--ds-fs-2xs);
+  font-weight: 700;
+  color: #ffdda6;
+}
+.shop-buy:disabled small {
+  color: #8a7b69;
+}
+.shop-actions {
+  flex-wrap: wrap;
+  row-gap: var(--ds-sp-2);
+}
+.sd-sep {
+  color: #7d6b58;
+}
+.guide-foot2 .acct-switch {
+  min-width: var(--ds-tap);
+}
+
+/* 초소형 폰(≤400px · 높이 ≤700px): 시작 버튼이 첫 화면에 보이도록 보조 정보를 접는다
+   (무기 목록은 상세의 스킬 목록과 겹치고, 능력치 막대는 수치가 없어 우선순위가 낮다) */
+@media (max-width: 400px) and (max-height: 700px) {
+  .home-sub,
+  .hd-bars,
+  .home-arsenal {
+    display: none;
+  }
+  .home-title {
+    font-size: 26px;
+    line-height: 1.08;
+  }
+  .home-title span {
+    display: inline;
+    margin-left: 0.18em;
+    font-size: 0.72em;
+    letter-spacing: 0.06em;
+  }
+  .home-head {
+    padding-top: 0;
+  }
+  .hero-detail {
+    padding: 6px 9px;
+  }
+  .hero-card-img {
+    max-height: 48px;
+  }
+  .hd-portrait {
+    width: 56px;
+    height: 70px;
+  }
+  .hd-name {
+    font-size: var(--ds-fs-lg);
+  }
+  .hd-skill {
+    padding: 1px 5px 1px 3px;
+  }
+  .home-steps .step {
+    padding: 4px 3px;
+    gap: 1px;
+  }
+  .home-steps .step span {
+    line-height: 1.3;
+  }
+  .diff-btn {
+    padding: 4px 3px 5px;
+  }
+  .home-wrap {
+    gap: 3px;
+    padding-top: max(4px, env(safe-area-inset-top));
+    padding-bottom: calc(4px + env(safe-area-inset-bottom));
+  }
+  .account-bar {
+    padding: 4px 6px;
+  }
+  .home-steps {
+    gap: 4px;
+  }
+  .home-foot {
+    gap: 4px;
+  }
+  .diff-btns {
+    gap: 4px;
+  }
+}
+
+/* 좁은 폰의 계정 바: 한 줄을 유지하고, 넘치는 끝은 스크롤 힌트로 부드럽게 */
+@media (max-width: 480px) {
+  .acct-right {
+    gap: var(--ds-sp-1);
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent);
+  }
+  /* 글자가 커진 만큼 전장 화면은 여백만 조여 한 화면 유지 */
+  .stage-wrap {
+    gap: var(--ds-sp-1);
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+  .stage-list {
+    gap: var(--ds-sp-2);
+  }
+  .stage-art {
+    min-height: 82px;
+  }
+  .acct-btn {
+    padding: var(--ds-sp-1) 6px;
+  }
+}
+/* 모달 하단 바의 버튼은 폭을 나눠 한 줄에 — 카드 폭 전체(100%)를 차지해 세로로 쌓이지 않게 */
+.modal-card > .shop-foot .btn-primary,
+.modal-card > .shop-foot .btn-ghost {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.modal-card > .shop-foot .shop-gold {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+}
+
+/* 선택 표시는 색 + 테두리로 통일 — 품질 버튼의 짧은 밑줄(장식)은 뺀다 */
+.quality-btns .dmg-mode-btn.sel::after {
+  content: none;
+}
+
+/* ---------- I. 애니메이션 · 모션 ---------- */
+.btn-primary,
+.btn-ghost,
+.icon-btn,
+.acct-btn,
+.home-link,
+.ch-tab,
+.codex-tab,
+.dmg-mode-btn,
+.diff-btn,
+.shop-buy,
+.ch-claim,
+.cx-row,
+.hero-card {
+  transition-duration: var(--ds-dur-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- J. 반응형 보정 ---------- */
+/* 계정 바가 44px 버튼으로 높아진 만큼, 폰 세로 화면에서는 홈 여백을 되돌려 한 화면 유지 */
+@media (max-width: 480px) {
+  .acct-btn {
+    min-height: var(--ds-tap);
+    padding: var(--ds-sp-1) 9px;
+  }
+  .home-title {
+    font-size: clamp(30px, 8.6vw, 46px);
+  }
+  .hero-card-img {
+    max-height: 60px;
+  }
+  .home-hint {
+    display: none;
+  }
+  .home-steps .step {
+    padding: 5px 4px;
+  }
+  .home-wrap {
+    gap: 4px;
+  }
+  .hd-portrait {
+    width: 68px;
+    height: 84px;
+  }
+}
+/* 가로로 매우 낮은 화면(≤620px 높이): 모달 여백을 줄이고 고정 바를 낮춘다 */
+@media (max-height: 620px) {
+  .modal-card {
+    padding-bottom: 0;
+  }
+  .modal-card > .pause-buttons,
+  .modal-card > .shop-foot,
+  .modal-card > .acct-foot {
+    margin-top: var(--ds-sp-2);
+    padding: var(--ds-sp-2) 0 calc(var(--ds-sp-2) + env(safe-area-inset-bottom));
+  }
+  .pause-card .dmg-setting {
+    margin-bottom: var(--ds-sp-3);
+  }
+  .hud-slots {
+    top: calc(158px + env(safe-area-inset-top));
+  }
+}

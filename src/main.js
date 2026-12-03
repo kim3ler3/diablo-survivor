@@ -1,5 +1,7 @@
 // 다크 서바이버스 — 부트스트랩 · 화면 UI · 입력
 import './style.css';
+// PROJECT 4 PHASE B — ASHCUT 통합 디자인 시스템(토큰·컴포넌트·터치/타이포 바닥)
+import './design-system.css';
 import { HEROES, STAGES, WEAPONS, WEAPON_IDS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, allWeaponsFor, heroById, isHeroEnabled, isWeaponEnabled, activeHeroes, heroesWhereEnabled, resolveHeroId, contentModeOf, setContentMode, DEFAULT_HERO_ID, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, MAX_WEAPONS, MAX_PASSIVES } from './data.js';
 // PHASE G — 전장 바이옴 정의(검증 스크립트가 디버그 번들에서 직접 읽는다)
 import { BIOMES, BIOME_IDS, LAYER_ORDER, BACKGROUND_LAYERS, GAMEPLAY_LAYERS, biomeSummary, layerOrderValid } from './biomes.js';
@@ -854,7 +856,7 @@ function shopEffHtml(key, lv) {
   if (key === 'atk') return `가하는 피해 <b>+${(Account.statBonus(lv) * 100).toFixed(1)}%</b><br/><small>공격 배율 ×${Account.statMul(lv).toFixed(2)}</small>`;
   if (key === 'def') {
     const red = Account.damageReductionPct(lv);
-    return `받는 피해 <b>${lv === 0 ? '0%' : '−' + red.toFixed(1) + '%'}</b><br/><small>피해 배율 ×${Account.damageTakenMul(lv).toFixed(3)}</small>`;
+    return `받는 피해 <b>${lv === 0 ? '0%' : red.toFixed(1) + '% 감소'}</b><br/><small>피해 배율 ×${Account.damageTakenMul(lv).toFixed(3)}</small>`;
   }
   return `최대 체력 <b>+${(Account.statBonus(lv) * 100).toFixed(1)}%</b><br/><small>체력 배율 ×${Account.statMul(lv).toFixed(2)}</small>`;
 }
@@ -889,8 +891,8 @@ function renderShop() {
         </div>
         <div class="shop-actions">
           <span class="shop-cost">${maxed ? 'MAX' : `다음 1강 <b>${gain.toFixed(2)}%</b> · <b>${cost1}</b>금전`}</span>
-          <button class="shop-buy" data-stat="${key}" data-n="1" ${can1 ? '' : 'disabled'}>+1강 <small>${cost1}</small></button>
-          <button class="shop-buy" data-stat="${key}" data-n="10" ${can10 ? '' : 'disabled'}>+10강 <small>${cost10}</small></button>
+          <button class="shop-buy" data-stat="${key}" data-n="1" ${can1 ? '' : 'disabled'}>+1강<small>${cost1}금전</small></button>
+          <button class="shop-buy" data-stat="${key}" data-n="10" ${can10 ? '' : 'disabled'}>+10강<small>${cost10}금전</small></button>
         </div>
         ${maxed || can1 ? '' : `<p class="shop-lack">보유 <b>${fmtGold(s.gold)}</b> · 1강에 <b>${cost1 - s.gold}</b>금전 부족</p>`}
       </div>`;
@@ -902,7 +904,11 @@ function renderShop() {
 
 /** 강화 효과 수치 — 방어력은 "받는 피해 감소"로 보여 준다 */
 function shopVal(key, lv) {
-  if (key === 'def') return `−${Account.damageReductionPct(lv).toFixed(1)}%`;
+  // 방어력은 "받는 피해 감소"이므로 0강을 −0.0% 로 적지 않는다(위 효과 줄과 같은 표기)
+  if (key === 'def') {
+    const red = Account.damageReductionPct(lv);
+    return red <= 0 ? '0%' : `${red.toFixed(1)}%`;
+  }
   return `+${(Account.statBonus(lv) * 100).toFixed(1)}%`;
 }
 
@@ -915,7 +921,7 @@ function shopDeltaHtml(key, lv, maxed) {
     `<span class="sd-now">현재 <b>${shopVal(key, lv)}</b></span>` +
     `<span class="sd-arrow">→</span>` +
     `<span class="sd-n1">+1강 <b>${shopVal(key, lv + 1)}</b></span>` +
-    (add10 > 1 ? `<span class="sd-n10">+${add10}강 <b>${shopVal(key, n10)}</b></span>` : '')
+    (add10 > 1 ? `<span class="sd-sep">·</span><span class="sd-n10">+${add10}강 <b>${shopVal(key, n10)}</b></span>` : '')
   );
 }
 
@@ -1454,7 +1460,7 @@ function syncAudioSettings() {
     if (val) val.textContent = pct + '%';
     const btn = $(r.mute);
     if (btn) {
-      btn.innerHTML = iconSvg(r.muted ? 'ui.mute' : 'ui.sound', 'currentColor', 14) + `<span class="sr-only">${r.muted ? '✕' : '소리 켜짐'}</span>`;
+      btn.innerHTML = iconSvg(r.muted ? 'ui.mute' : 'ui.sound', 'currentColor', 14) + `<span class="sr-only" aria-hidden="true">${r.muted ? '✕' : '소리 켜짐'}</span>`;
       btn.classList.toggle('off', r.muted);
       btn.setAttribute('aria-pressed', r.muted ? 'true' : 'false');
       btn.setAttribute('aria-label', `${r.ch === 'bgm' ? '배경음' : '효과음'} ${r.muted ? '음소거 해제' : '음소거'}`);
@@ -1703,7 +1709,7 @@ function updateHud(force = false) {
       let txt = '';
       let cls = '';
       if (b.ai === 'telegraph' && b.cur) {
-        txt = `⚠ ${b.cur.name} 준비`;
+        txt = `${b.cur.name} 준비`;
         cls = 'tell';
       } else if (b.ai === 'active' && b.cur) {
         txt = b.cur.name;
@@ -1861,9 +1867,14 @@ function syncLevelupTip() {
   const first = !hintsSeen();
   const lv = game.player ? game.player.level : 0;
   el.classList.toggle('hidden', !(first || lv <= 3));
+  // 기기별 안내 — 폰에서 PC 키를 안내하지 않는다(터치 전용 기기면 키 안내 생략)
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const fine = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
   el.innerHTML = game.pendingChest
     ? '보물상자 — <b>초월</b> 카드가 보이면 성능이 크게 바뀐다'
-    : '카드를 누르면 선택된다 · PC는 <b>1·2·3</b> 키';
+    : coarse && !fine
+      ? '카드를 누르면 선택된다'
+      : '카드를 누르면 선택된다 · 키보드 <b>1·2·3</b>';
 }
 
 // ---------- 결과 화면 ----------
@@ -1876,10 +1887,12 @@ function rewardCalcHtml(r) {
   const dm = Number(r.difficultyMul) || 1;
   const sm = Number(r.stageMul) || 1;
   const fc = Number(r.firstClearGold) || 0;
-  let txt = `진행도 <b>×1</b> = ${fmtGold(base)}`;
-  if (boss) txt += ` · 보스 <b>+${fmtGold(boss)}</b>`;
-  if (db || sb) txt += ` → 난이도 <b>×${dm}</b> · 전장 <b>×${sm}</b> = ${fmtGold(base + boss + db + sb)}`;
-  if (fc) txt += ` · 최초 클리어 <b>+${fmtGold(fc)}</b>`;
+  let txt = `(진행도 ${fmtGold(base)}`;
+  if (boss) txt += ` + 보스 ${fmtGold(boss)}`;
+  txt += `)`;
+  if (dm !== 1 || sm !== 1) txt += ` ×${dm} 난이도 ×${sm} 전장`;
+  txt += ` = ${fmtGold(base + boss + db + sb)}`;
+  if (fc) txt += ` · 최초 클리어 +${fmtGold(fc)}`;
   return `<b>계산</b> ${txt} · 합계 <b>${fmtGold(r.gold)}</b>금전`;
 }
 
@@ -1890,7 +1903,7 @@ function nextGoalHtml() {
   const open = [];
   for (const row of v.rows) for (const c of row.diffs) if (!(c.rec && c.rec.cleared)) open.push(`${row.name} ${c.name}`);
   if (!open.length) return '모든 전장·난이도를 클리어했다 — 더 높은 기록으로 도전하자.';
-  return `다음 목표 — <b>${escapeHtml(open[0])}</b> 클리어 (최초 클리어 +150금전) · 남은 칸 <b>${open.length}</b>`;
+  return `다음 목표 — <b>${escapeHtml(open[0])}</b> 클리어 (최초 클리어 +150금전) · 남은 칸 <b>${open.length}</b> (전장×난이도)`;
 }
 
 function showOver(info) {

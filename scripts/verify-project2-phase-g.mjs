@@ -220,7 +220,9 @@ const shop = await js(() => ({
   gold: document.querySelector('#shop-gold b').textContent,
 }));
 check('B1 강화소 열림 · 3항목', shop.open && shop.rows.length === 3, `${shop.rows.length}행`);
-check('B2 강화 전후 효과 표시(현재 → +1강)', shop.rows.every((r) => /현재 [+\-−]0\.0%/.test(r.delta) && /\+1강 [+\-−]1\.0%/.test(r.delta)), shop.rows.map((r) => r.delta).join(' | '));
+// PROJECT 4 PHASE B — 방어력 0강의 "현재 −0.0%" 오표기를 "0%"로 고쳤다(수치·공식 불변, 표시만).
+//   부호가 없는 0% 도 허용하되, 값이 0.0%·1.0% 인 계약은 그대로 검사한다.
+check('B2 강화 전후 효과 표시(현재 → +1강)', shop.rows.every((r) => /현재 (?:[+\-−]0\.0%|0%)/.test(r.delta) && /\+1강 (?:[+\-−]1\.0%|1\.0%)/.test(r.delta)), shop.rows.map((r) => r.delta).join(' | '));
 check('B3 +10강 후 효과도 함께', shop.rows.every((r) => /\+10강/.test(r.delta)), shop.rows[0].delta);
 check('B4 상한 안내(상한까지 100강)', shop.rows.every((r) => /상한까지 100강/.test(r.delta)) && /100강/.test(shop.cap), shop.cap);
 check('B5 항목별 다음 1강 비용 유지(15금전)', shop.rows.every((r) => /15금전/.test(r.cost)), shop.rows.map((r) => r.cost).join(' | '));

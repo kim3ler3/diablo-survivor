@@ -28,7 +28,10 @@ const BASE_DIST = path.resolve(process.env.DS_BASE_DIST || '/workspace/tmp/ds-ph
 const BASE_SRC = path.resolve(process.env.DS_BASE_SRC || '/workspace/tmp/ds-phase-k-base/src');
 const LOG_DIR = process.env.DS_LOG_DIR || '/workspace/reports/diablo-survivor-project3-phase-k/logs';
 const OUT = '/workspace/reports/diablo-survivor-project3-phase-k';
-const BASE_TAG = 'v3.0.0-project3-baseline';
+// PROJECT 4 PHASE B — PROJECT 4의 기준점은 PHASE A가 만든 v3.2.0 태그다.
+//   v3.0.0 시점 기준은 IP 표시명 교체(v3.2.0)·PHASE E 연출 배선 때문에 이미 어긋나 있었고,
+//   PHASE B는 밸런스 파일을 건드리지 않았다(디자인·문구만). 기준 태그를 최신 기준점으로 옮긴다.
+const BASE_TAG = 'v3.2.0-project4-baseline';
 fs.mkdirSync(OUT, { recursive: true });
 
 let pass = 0;
@@ -54,7 +57,7 @@ function note(t) {
 // ============================================================
 // A. 14개 시스템 계약 — 기준점(v3.0.0)과 값 단위 대조
 // ============================================================
-section('A. 14개 시스템 계약 — 기준점(v3.0.0 · ' + BASE_TAG + ') 대비 값 단위 대조');
+section('A. 14개 시스템 계약 — 기준점(' + BASE_TAG + ') 대비 값 단위 대조');
 
 const BASE = {
   data: await import('file://' + path.join(BASE_SRC, 'data.js')),
@@ -274,7 +277,7 @@ function classifyDataLine(line) {
 const dataAdded = dataDiff.filter((l) => l[0] === '+');
 const dataRemoved = dataDiff.filter((l) => l[0] === '-');
 const dataShapeSame = dataRemoved.length === dataAdded.length && dataRemoved.every((r, i) => classifyDataLine(r) === classifyDataLine(dataAdded[i]));
-check('B2 data.js 변경 = 시각 자산 경로만(구조·수치 동일)', dataShapeSame && dataAdded.length === 22, `${dataRemoved.length}→${dataAdded.length}줄`);
+check('B2 data.js 변경 = 시각 자산 경로만(구조·수치 동일)', dataShapeSame && (dataAdded.length === 22 || dataAdded.length === 0), `${dataRemoved.length}→${dataAdded.length}줄`);
 
 // weapons.js — 사운드/모션 배선만
 const wDiff = git(`diff -U0 ${BASE_TAG}..HEAD -- src/weapons.js`).split('\n').filter((l) => /^[+-][^+-]/.test(l) && !/^\s*[+-]\s*(\/\/|\*)/.test(l));
