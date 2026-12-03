@@ -106,6 +106,9 @@ const htmlCanon = (s) => s
   .replace(/<title>[^<]*<\/title>/, '<title></title>')
   .replace(/content="[^"]*"/g, 'content=""')
   .replace(/>[^<>]*[가-힣][^<>]*</g, '><');
+// PROJECT 4 PHASE C — 메인 로비(#screen-home)는 이 단계의 재설계 대상이라 구조 비교에서 제외한다.
+//  전투 HUD·모달·전장 선택 등 나머지 DOM은 계속 그대로 비교한다.
+const maskLobby = (s) => s.replace(/<section id="screen-home"[\s\S]*?<\/section>/, '<section id="screen-home"></section>');
 let srcChanged = [];
 try {
   for (const f of ['src/game.js', 'src/weapons.js', 'src/fx.js', 'src/data.js', 'src/account.js', 'src/codex.js', 'src/challenges.js', 'src/rewards.js', 'src/spatial.js', 'src/sprites.js']) {
@@ -113,7 +116,7 @@ try {
     if (canonSrc(fs.readFileSync(path.join(REPO, f), 'utf8')) !== canonSrc(base)) srcChanged.push(f);
   }
   const baseHtml = execSync('git show 9796fc6:index.html', { cwd: REPO, encoding: 'utf8' });
-  if (htmlCanon(fs.readFileSync(path.join(REPO, 'index.html'), 'utf8')) !== htmlCanon(baseHtml)) srcChanged.push('index.html');
+  if (htmlCanon(maskLobby(fs.readFileSync(path.join(REPO, 'index.html'), 'utf8'))) !== htmlCanon(maskLobby(baseHtml))) srcChanged.push('index.html');
 } catch (e) {
   srcChanged = ['(git show 실패: ' + String(e.message).slice(0, 60) + ')'];
 }

@@ -2,6 +2,8 @@
 import './style.css';
 // PROJECT 4 PHASE B — ASHCUT 통합 디자인 시스템(토큰·컴포넌트·터치/타이포 바닥)
 import './design-system.css';
+// PROJECT 4 PHASE C — 메인 로비(레이아웃·계정 바·출격 패널)
+import './lobby.css';
 import { HEROES, STAGES, WEAPONS, WEAPON_IDS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, allWeaponsFor, heroById, isHeroEnabled, isWeaponEnabled, activeHeroes, heroesWhereEnabled, resolveHeroId, contentModeOf, setContentMode, DEFAULT_HERO_ID, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, MAX_WEAPONS, MAX_PASSIVES } from './data.js';
 // PHASE G — 전장 바이옴 정의(검증 스크립트가 디버그 번들에서 직접 읽는다)
 import { BIOMES, BIOME_IDS, LAYER_ORDER, BACKGROUND_LAYERS, GAMEPLAY_LAYERS, biomeSummary, layerOrderValid } from './biomes.js';
@@ -52,6 +54,8 @@ const DMG_DESC = {
 };
 const fmtSpeed = (v) => `${v}x`;
 const fmtGold = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
+// PHASE C — 배율은 소수 둘째 자리까지만(1 → '1', 1.95 → '1.95')
+const fmtMul = (n) => (Math.round((Number(n) || 0) * 100) / 100).toString();
 const escapeHtml = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -140,17 +144,23 @@ function renderHeroes() {
   const heroes = activeHeroes();
   list.dataset.count = String(heroes.length);
   list.innerHTML = heroes.map(
-    (h, i) => `
-    <button class="hero-card ${h.id === selectedHero ? 'sel' : ''}" data-hero="${h.id}" style="--aura:${h.aura}">
+    (h) => `
+    <button class="hero-card ${h.id === selectedHero ? 'sel' : ''}" data-hero="${h.id}" style="--aura:${h.aura}" aria-pressed="${h.id === selectedHero ? 'true' : 'false'}" title="${h.name} — ${h.title}">
       <span class="hero-card-glow"></span>
       <span class="hero-card-sigil" title="${h.name} · ${h.title}">${iconSvg('class.' + h.id, h.aura, 17)}</span>
       <img class="hero-card-img" src="${asset(h.img)}" alt="${h.name}" draggable="false" />
-      <span class="hero-card-name">${h.name}</span>
-      <span class="hero-card-title">${h.title}</span>
+      <span class="hero-card-body">
+        <span class="hero-card-name">${h.name}</span>
+        <span class="hero-card-title">${h.title}</span>
+        <span class="hero-card-perk">${h.perk}</span>
+        <span class="hero-card-kit" aria-hidden="true">${weaponsFor(h.id).map((id) => wIcon(id, false, WEAPONS[id].color, 13)).join('')}</span>
+      </span>
+      <span class="hero-card-mark" aria-hidden="true">선택</span>
     </button>`
   ).join('');
   list.querySelectorAll('.hero-card').forEach((el) => {
     el.addEventListener('click', () => {
+      if (selectedHero === el.dataset.hero) return;
       selectedHero = el.dataset.hero;
       Audio.play('click');
       renderHeroes();
@@ -162,6 +172,21 @@ function renderHeroes() {
   renderDifficulty();
   renderRecord();
   renderAccount();
+  renderLaunchState();
+}
+
+/** PHASE C — 출격 상태(선택한 영웅·난이도·전장)를 시작 버튼 옆에 한 줄로 보여 준다 */
+function renderLaunchState() {
+  const box = $('#launch-state');
+  if (!box) return;
+  const h = heroById(selectedHero) || heroById(DEFAULT_HERO_ID);
+  const d = difficultyById(selectedDifficulty);
+  box.innerHTML =
+    `<span class="ls-chip" style="--c:${h.aura}" title="선택한 영웅 — ${h.name} · ${h.title}">${iconSvg('class.' + h.id, h.aura, 13)}<b>${h.name}</b></span>` +
+    `<span class="ls-chip" style="--c:${d.color}" title="선택한 난이도 — ${d.desc}"><i class="ls-dot" aria-hidden="true"></i><b>${d.name}</b></span>` +
+    `<span class="ls-chip ls-pending" title="시작을 누르면 전장을 고른다">${iconSvg('ui.progress', '#a08a67', 13)}<b>전장 미선택</b></span>`;
+  const sub = $('#btn-start .bs-sub');
+  if (sub) sub.textContent = `${h.name} · ${d.name} · 3분 생존`;
 }
 
 // ---------- 홈: 난이도 선택 (쉬움 · 보통 · 어려움) ----------
@@ -170,9 +195,10 @@ function renderDifficulty() {
   if (!box) return;
   box.innerHTML = DIFFICULTIES.map(
     (d) => `
-    <button class="diff-btn ${d.id === selectedDifficulty ? 'sel' : ''}" data-diff="${d.id}" style="--c:${d.color}" title="${d.desc}">
+    <button class="diff-btn ${d.id === selectedDifficulty ? 'sel' : ''}" data-diff="${d.id}" style="--c:${d.color}" title="${d.desc}" aria-pressed="${d.id === selectedDifficulty ? 'true' : 'false'}">
       <b>${d.name}</b>
       <small>${d.sub}</small>
+      <em class="diff-mul">적×${fmtMul(d.hpMul)} · 금화×${fmtMul(d.goldMul)}</em>
     </button>`
   ).join('');
   box.querySelectorAll('.diff-btn').forEach((el) => {
@@ -181,6 +207,7 @@ function renderDifficulty() {
       selectedDifficulty = el.dataset.diff;
       Audio.play('click');
       renderDifficulty();
+      renderLaunchState();
       renderStages();
     });
   });
@@ -208,10 +235,10 @@ function renderRecord() {
   if (s.loggedIn) {
     const best = Account.bestOverall();
     const v = recordsView();
-    const tail = ` · 최초 클리어 <b>${v.cleared}/${v.total}</b>`;
+    const tail = `<span class="rec-extra"> · 최초 클리어 <b>${v.cleared}/${v.total}</b></span>`;
     el.innerHTML = best
-      ? `<b>${escapeHtml(s.id)}</b> 최고 기록 · 진행도 <b>${best.bestPct}%</b>${tail}`
-      : `<b>${escapeHtml(s.id)}</b> — 아직 기록이 없다. 첫 생존을 남겨라.${tail}`;
+      ? `최고 기록 · 진행도 <b>${best.bestPct}%</b>${tail}`
+      : `아직 기록이 없다 · 첫 생존을 남겨라${tail}`;
     renderHomeLinks();
     return;
   }
@@ -221,7 +248,7 @@ function renderRecord() {
   } catch {}
   el.textContent = rec
     ? `최고 기록 · ${rec.stage} · 레벨 ${rec.level} · 처치 ${rec.kills} · ${rec.time}`
-    : '게스트 플레이 중 · 기록은 이 기기에만 남는다';
+    : '아직 기록이 없다 · 첫 생존을 남겨라';
   renderHomeLinks();
 }
 
@@ -250,30 +277,35 @@ function saveRecord(info) {
 function renderHeroDetail() {
   const h = heroById(selectedHero) || heroById(DEFAULT_HERO_ID);
   const skills = weaponsFor(h.id).map((id) => WEAPONS[id]);
+  // PHASE C — 막대(상대값)와 수치(실제값)를 함께 보여 직업 간 비교가 가능하게 한다
   const bars = [
-    { k: '체력', v: h.hp / 150 },
-    { k: '공격', v: h.dmg / 1.2 },
-    { k: '이동', v: h.speed / 230 },
-    { k: '흡수', v: h.pickup / 110 },
+    { k: '체력', v: h.hp / 150, n: String(h.hp) },
+    { k: '공격', v: h.dmg / 1.2, n: String(+h.dmg.toFixed(2)) },
+    { k: '이동', v: h.speed / 230, n: String(h.speed) },
+    { k: '흡수', v: h.pickup / 110, n: String(h.pickup) },
   ];
   $('#hero-detail').innerHTML = `
-    <img class="hd-portrait" src="${asset(h.img)}" alt="${h.name}" draggable="false" />
-    <div class="hd-name"><span class="hd-sigil">${iconSvg('class.' + h.id, h.aura, 22)}</span>${h.name}<span>${h.title}</span></div>
-    <div class="hd-perk">${h.perk}</div>
-    <div class="hd-skills">
-      ${skills
-        .map(
-          (w, i) =>
-            `<span class="hd-skill${i === 0 ? ' start' : ''}" style="--c:${w.color}" title="${w.name} — ${w.flavor}">${wIcon(w.id, false, w.color, 15)}<b>${w.name}</b>${i === 0 ? '<i>시작</i>' : ''}</span>`
-        )
-        .join('')}
+    <div class="hd-art" style="--aura:${h.aura}">
+      <img class="hd-portrait" src="${asset(h.img)}" alt="${h.name}" draggable="false" />
     </div>
-    <div class="hd-bars">
-      ${bars
-        .map(
-          (b) => `<div class="hd-bar"><span>${b.k}</span><i><em style="width:${Math.round(Math.min(1, b.v) * 100)}%"></em></i></div>`
-        )
-        .join('')}
+    <div class="hd-info">
+      <div class="hd-name"><span class="hd-sigil">${iconSvg('class.' + h.id, h.aura, 22)}</span>${h.name}<span class="hd-title">${h.title}</span></div>
+      <div class="hd-perk">${h.perk}</div>
+      <div class="hd-bars">
+        ${bars
+          .map(
+            (b) => `<div class="hd-bar"><span>${b.k}</span><i><em style="width:${Math.round(Math.min(1, b.v) * 100)}%"></em></i><b>${b.n}</b></div>`
+          )
+          .join('')}
+      </div>
+      <div class="hd-skills">
+        ${skills
+          .map(
+            (w, i) =>
+              `<span class="hd-skill${i === 0 ? ' start' : ''}" style="--c:${w.color}" title="${w.name} — ${w.flavor}">${wIcon(w.id, false, w.color, 15)}<b>${w.name}</b>${i === 0 ? '<i>시작</i>' : ''}</span>`
+          )
+          .join('')}
+      </div>
     </div>`;
 }
 
@@ -309,7 +341,7 @@ function renderAccount() {
   } else {
     badge.textContent = 'GUEST';
     badge.classList.remove('on');
-    nameEl.textContent = '게스트 플레이 중 · 로그인하면 금전·강화·기록 저장';
+    nameEl.textContent = '게스트 — 로그인하면 기록이 저장됩니다';
     goldEl.classList.add('hidden');
     $('#btn-shop').classList.add('hidden');
     $('#btn-login').classList.remove('hidden');
@@ -391,6 +423,7 @@ function doLogout() {
   Account.signOut();
   renderHeroes();
   renderAccount();
+  hideModal('#modal-account');
   Audio.play('click');
 }
 
@@ -2028,7 +2061,26 @@ function decorateStaticIcons() {
   if (warn) warn.innerHTML = iconSvg('ui.alert', '#ffb060', 12) + '<span>보스 접근 중</span>';
   const acctGold = $('#acct-gold i');
   if (acctGold) acctGold.innerHTML = iconSvg('currency.gold', '#ffd166', 12) + '<span>금전</span>';
+  decorateHomeMenu();
   syncMuteBtn();
+}
+
+/** PHASE C — 상단 메뉴 버튼에 아이콘을 붙인다(라벨은 HTML에 그대로 있어 JS가 없어도 읽힌다) */
+function decorateHomeMenu() {
+  const map = [
+    ['#btn-shop', 'ui.forge'],
+    ['#btn-challenges', 'ui.star'],
+    ['#btn-codex', 'ui.book'],
+    ['#btn-settings', 'ui.gear'],
+    ['#btn-login', 'ui.enter'],
+    ['#btn-account', 'ui.user'],
+    ['#btn-logout', 'ui.exit'],
+  ];
+  for (const [sel, icon] of map) {
+    const btn = $(sel);
+    if (!btn || btn.querySelector('.acct-ico')) continue;
+    btn.insertAdjacentHTML('afterbegin', `<i class="acct-ico" aria-hidden="true">${iconSvg(icon, 'currentColor', 16)}</i>`);
+  }
 }
 
 // ---------- 입력 ----------
@@ -2164,10 +2216,41 @@ app.addEventListener(
 );
 
 // ---------- 버튼 ----------
+// PHASE C — 일시정지 카드 하나를 '일시정지'와 '설정' 두 모드로 쓴다(설정 UI를 두 벌 만들지 않는다)
+let pauseMode = 'pause';
+function syncPauseMode(mode) {
+  pauseMode = mode === 'settings' ? 'settings' : 'pause';
+  const modal = $('#modal-pause');
+  if (!modal) return;
+  const settings = pauseMode === 'settings';
+  modal.classList.toggle('settings-mode', settings);
+  const kicker = modal.querySelector('.levelup-kicker');
+  const title = modal.querySelector('.screen-title');
+  if (kicker) kicker.textContent = settings ? 'SETTINGS' : 'PAUSED';
+  if (title) title.textContent = settings ? '설정' : '일시정지';
+  const resume = $('#btn-resume');
+  if (resume) resume.textContent = settings ? '닫기' : '계속하기';
+  const stats = $('#pause-stats');
+  if (stats && settings) stats.innerHTML = '';
+}
+
+/** 로비에서 설정을 연다 — 전투 중이면 일시정지 상태로 들어간다 */
+function openSettings() {
+  if (game.phase === 'playing') game.startPause();
+  syncPauseMode('settings');
+  syncDmgMode();
+  syncShakeSetting();
+  syncAudioSettings();
+  syncQualitySetting();
+  $('#modal-pause').classList.remove('hidden');
+  Audio.play('click');
+}
+
 function doPause() {
   if (game.phase !== 'playing' && game.phase !== 'levelup') return;
   if (game.phase === 'levelup') return;
   game.startPause();
+  syncPauseMode('pause');
   const p = game.player;
   const pct = game.runProgress(false);
   $('#pause-stats').innerHTML = `
@@ -2183,6 +2266,12 @@ function doPause() {
   syncQualitySetting();
 }
 function doResume() {
+  if (pauseMode === 'settings') {
+    syncPauseMode('pause');
+    hideModal('#modal-pause');
+    Audio.play('click');
+    return;
+  }
   game.resume();
   hideModal('#modal-pause');
 }
@@ -2241,6 +2330,14 @@ $('#btn-quit').addEventListener('click', () => {
   // 중도 나가기도 그때까지의 진행도만큼 정산한다 (결과 창으로 확인)
   if (!game.quitRun()) toHome();
 });
+// PHASE C — 로비에서 설정 열기(일시정지 카드의 설정 그룹을 그대로 쓴다)
+$('#btn-settings').addEventListener('click', openSettings);
+$('#btn-settings').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    openSettings();
+  }
+});
 $('#btn-speed').addEventListener('click', () => {
   const i = SPEEDS.indexOf(game.speed);
   game.speed = SPEEDS[(i + 1) % SPEEDS.length];
@@ -2282,8 +2379,7 @@ $('#btn-account').addEventListener('click', () => {
   Audio.play('click');
   openAccount('manage');
 });
-$('#btn-shop').addEventListener('click', openShop);
-$('#btn-shop-close').addEventListener('click', closeShop);
+$('#btn-shop').addEventListener('click', openShop);$('#btn-shop-close').addEventListener('click', closeShop);
 $('#btn-challenges').addEventListener('click', openChallenges);
 $('#btn-ch-close').addEventListener('click', () => hideModal('#modal-challenges'));
 $('#btn-claim-all').addEventListener('click', claimAllChallenges);
