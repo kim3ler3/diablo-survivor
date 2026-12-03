@@ -953,6 +953,11 @@
   color: #c3ab86;
   font-weight: 600;
 }
+/* PHASE E — 이번 세션에 출격한 전장: 색 점 대신 전장 문양을 쓰고 테두리를 살짝 밝린다 */
+.ls-chip.ls-stage {
+  border-color: color-mix(in srgb, var(--c, #d6b06e) 38%, var(--ds-line));
+  background: color-mix(in srgb, var(--c, #d6b06e) 10%, rgba(0, 0, 0, 0.42));
+}
 .ls-dot {
   width: 7px;
   height: 7px;
@@ -2127,5 +2132,349 @@
 @media (max-width: 400px) and (max-height: 700px) {
   #screen-home #home-arsenal {
     display: none;
+  }
+}
+
+/* ==========================================================================
+   15. PHASE E — 전장 선택: 난이도 레일 · 상단 바 · 카드 출격 표시
+   --------------------------------------------------------------------------
+   전장과 난이도를 한 화면에서 고르도록, 전장 선택 화면에
+   (1) 영웅 줄 + 전적 버튼을 한 줄로 묶은 상단 바(.stage-bar)
+   (2) 로비와 같은 값을 보는 난이도 레일(.stage-diff)
+   (3) 카드마다 '출격' 표시(폰: 우상단 배지 / 넓은 화면: 하단 출격 줄)와 클리어 인장
+   을 더했다. index.html은 그대로 두고 main.js가 조립한다(구조 비교 보존).
+   ========================================================================== */
+
+/* ---------- 15a. 상단 바: 영웅 한 줄 + 전적 ---------- */
+.stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: var(--ds-tap);
+  margin-top: 6px;
+}
+.stage-bar .stage-hero-line {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+}
+.stage-bar #btn-stage-records {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0;
+  min-height: var(--ds-tap);
+}
+
+/* ---------- 15b. 난이도 레일 ---------- */
+.stage-diff {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 7px;
+}
+.sd-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: var(--ds-tap);
+  padding: 3px 6px 4px;
+  border: 1px solid rgba(214, 176, 110, 0.2);
+  border-radius: var(--ds-radius-md);
+  background: linear-gradient(170deg, #16110d 0%, #0a0706 100%);
+  color: #b6a382;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sd-btn b {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--serif);
+  font-size: var(--ds-fs-sm);
+  line-height: 16px;
+  letter-spacing: 0.05em;
+  color: inherit;
+}
+.sd-btn em {
+  font-style: normal;
+  font-size: var(--ds-fs-2xs);
+  line-height: 13px;
+  color: #8d7a60;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sd-btn .sd-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c, #d9a441);
+  box-shadow: 0 0 7px var(--c, #d9a441);
+}
+.sd-btn.sel {
+  border-color: var(--c, var(--gold));
+  color: #fff3d6;
+  background: linear-gradient(170deg, #261b12 0%, #0d0908 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 226, 180, 0.14), 0 0 14px -5px var(--c, #d9a441);
+}
+.sd-btn.sel b {
+  color: var(--c, #f2d79b);
+}
+.sd-btn.sel em {
+  color: #bda57f;
+}
+.sd-btn:active {
+  transform: scale(0.99);
+}
+.sd-btn:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- 15c. 카드: 출격 표시 · 클리어 인장 ---------- */
+.stage-card {
+  position: relative;
+}
+.stage-body {
+  position: relative;
+}
+/* 전장 일러스트는 카드 칸 높이에 맞춰 자른다 — 카드가 늘어나도 그림이 본문 위로 넘치지 않는다 */
+.stage-art {
+  overflow: hidden;
+}
+.stage-name {
+  padding-right: 52px;
+}
+
+/* 넓은 화면 — 일러스트 높이를 고정해 카드가 늘어나도 그림이 본문 위로 넘치지 않는다 */
+@media (min-width: 620px) {
+  .stage-card {
+    grid-template-rows: 150px minmax(0, 1fr);
+    /* 본문이 남는 높이를 채워야 카드마다 출격 줄이 같은 높이에 선다 */
+    align-items: stretch;
+  }
+  .stage-art {
+    height: 100%;
+    min-height: 0;
+  }
+  .stage-art-img {
+    width: auto;
+    height: 90%;
+    max-width: 86%;
+  }
+}
+@media (min-width: 1024px) {
+  .stage-card {
+    grid-template-rows: 210px minmax(0, 1fr);
+  }
+}
+@media (min-width: 1280px) {
+  .stage-card {
+    grid-template-rows: 240px minmax(0, 1fr);
+  }
+}
+/* 태블릿 세로(620~1023px)는 카드가 240px로 좁아 설명·보스·난이도 칩을 한 단계 조인다 */
+@media (min-width: 620px) and (max-width: 1023px) {
+  .stage-desc {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  .stage-diffs .diff-chip {
+    gap: 3px;
+    padding: 1px 5px;
+  }
+  .stage-boss {
+    gap: 3px;
+    padding: 1px 4px 1px 1px;
+  }
+  .stage-boss img {
+    width: 18px;
+    height: 18px;
+  }
+  .stage-boss b {
+    font-size: var(--ds-fs-2xs);
+  }
+  .stage-bosses {
+    gap: 4px;
+  }
+  .stage-diffs {
+    gap: 3px;
+  }
+}
+.stage-card .stage-go {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid rgba(240, 170, 100, 0.5);
+  border-radius: var(--ds-radius-pill);
+  background: linear-gradient(180deg, rgba(150, 58, 22, 0.52), rgba(66, 22, 10, 0.62));
+  color: #ffd9ae;
+  font-size: var(--ds-fs-2xs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.stage-card.cleared {
+  border-color: rgba(125, 255, 168, 0.3);
+}
+.stage-seal {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  z-index: 1;
+  padding: 1px 7px;
+  border: 1px solid rgba(125, 255, 168, 0.5);
+  border-radius: var(--ds-radius-pill);
+  background: rgba(10, 40, 26, 0.78);
+  color: #9ff0bb;
+  font-size: var(--ds-fs-2xs);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.stage-run {
+  display: none;
+}
+
+/* 넓은 화면 — 세로 여유가 있으니 카드 하단에 출격 줄(난이도 배율)을 붙인다 */
+@media (min-width: 620px) and (min-height: 621px) {
+  .stage-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .stage-name {
+    padding-right: 0;
+  }
+  .stage-card .stage-go {
+    display: none;
+  }
+  .stage-run {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px dashed rgba(214, 176, 110, 0.18);
+    font-size: var(--ds-fs-2xs);
+    color: #c9b390;
+  }
+  .stage-run i {
+    font-style: normal;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: #ffd9a8;
+  }
+  .stage-run b {
+    font-weight: 700;
+    color: #f4e2c0;
+  }
+  .stage-run em {
+    font-style: normal;
+    color: #a5906f;
+    font-variant-numeric: tabular-nums;
+  }
+  .stage-diff {
+    max-width: 540px;
+    margin: 8px auto 0;
+  }
+}
+
+/* ---------- 15d. 폰 세로: 상단 바를 영웅 한 줄로 줄이고, 전적은 제목 옆 모서리로 ---------- */
+@media (max-width: 619px) {
+  .stage-head {
+    position: relative;
+  }
+  .stage-bar {
+    justify-content: center;
+    gap: 8px;
+    min-height: 0;
+    margin-top: 2px;
+  }
+  .stage-bar .stage-hero-line {
+    font-size: var(--ds-fs-2xs);
+  }
+  /* 전적 버튼은 흐름에서 빠져 제목 줄 오른쪽 모서리에 선다(세로 44px를 되찾는다) */
+  .stage-head #btn-stage-records {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: var(--ds-tap);
+    justify-content: center;
+    padding: 0 9px;
+    font-size: var(--ds-fs-2xs);
+  }
+  .stage-rec-more {
+    display: none;
+  }
+  .stage-diff {
+    margin-top: 6px;
+  }
+  .stage-desc {
+    margin: 3px 0 5px;
+  }
+  .stage-mood {
+    margin: -1px 0 4px;
+  }
+  .stage-diffs {
+    margin-top: 5px;
+  }
+  .stage-body {
+    padding: 9px 10px 9px 0;
+  }
+}
+
+/* ---------- 15e. 세로가 낮은 화면(폰 가로 · 낮은 노트북): 난이도 레일을 제목 옆으로 ---------- */
+@media (max-height: 620px) {
+  .stage-card {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  /* 카드 높이를 가장 긴 카드에 맞춘다(가로 배치에서 들쭉날쭉하지 않게) */
+  .stage-list {
+    align-items: stretch;
+  }
+  .stage-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    text-align: left;
+  }
+  .stage-head .screen-title {
+    grid-area: 1 / 1;
+    margin: 0;
+  }
+  .stage-head #stage-diff {
+    grid-area: 1 / 2;
+    width: 306px;
+    max-width: 54vw;
+    margin: 0;
+  }
+  .stage-head .stage-bar {
+    grid-area: 2 / 1 / 3 / 3;
+    justify-content: flex-start;
+    margin-top: 4px;
+  }
+  .sd-btn {
+    padding: 2px 4px 3px;
+  }
+  .sd-btn b {
+    font-size: 13px;
+    line-height: 15px;
+  }
+  .sd-btn em {
+    font-size: var(--ds-fs-2xs);
+    line-height: 12px;
   }
 }

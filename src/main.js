@@ -77,6 +77,8 @@ function loadHeroPreference() {
 }
 let selectedHero = loadHeroPreference();
 let selectedDifficulty = DEFAULT_DIFFICULTY;
+// PHASE E — 이번 세션에서 마지막으로 출격한 전장(저장하지 않는다). 로비 상태 칩에만 쓴다.
+let lastStageId = null;
 let lastPhase = 'menu';
 let hudSign = '';
 let slotSig = '';
@@ -232,21 +234,39 @@ function renderHeroes() {
   renderLaunchState();
 }
 
-/** PHASE C — 출격 상태(선택한 영웅·난이도·전장)를 시작 버튼 옆에 한 줄로 보여 준다 */
+/**
+ * PHASE C/D — 출격 상태(영웅·난이도·전장)를 시작 버튼 위에 한 줄로.
+ * PHASE E — 전장 칸이 '미선택'이 아니라 '다음 단계'를 가리키고, 이번 세션에 출격한 전장이 있으면 그 이름을 남긴다.
+ */
+const STAGE_TINT = { forest: '#a8e08e', hell: '#ff8a52', cow: '#c8df7a' };
 function renderLaunchState() {
   const box = $('#launch-state');
   if (!box) return;
   const h = heroById(selectedHero) || heroById(DEFAULT_HERO_ID);
   const d = difficultyById(selectedDifficulty);
+  const st = lastStageId ? STAGES.find((s) => s.id === lastStageId) || null : null;
   box.innerHTML =
     `<span class="ls-chip" style="--c:${h.aura}" title="선택한 영웅 — ${h.name} · ${h.title}">${iconSvg('class.' + h.id, h.aura, 13)}<b>${h.name}</b></span>` +
     `<span class="ls-chip" style="--c:${d.color}" title="선택한 난이도 — ${d.desc}"><i class="ls-dot" aria-hidden="true"></i><b>${d.name}</b></span>` +
-    `<span class="ls-chip ls-pending" title="시작을 누르면 전장을 고른다">${iconSvg('ui.progress', '#a08a67', 13)}<b>전장 미선택</b></span>`;
+    (st
+      ? `<span class="ls-chip ls-stage" style="--c:${STAGE_TINT[st.id] || '#d6b06e'}" title="지난 출격 전장 — ${st.name}. 시작을 누르면 전장·난이도를 다시 고른다">${iconSvg('stage.' + st.id, STAGE_TINT[st.id] || '#d6b06e', 13)}<b>${st.name}</b></span>`
+      : `<span class="ls-chip ls-pending" title="시작을 누르면 전장 3곳 중 하나를 고른다">${iconSvg('ui.progress', '#a08a67', 13)}<b>전장 선택</b></span>`);
   const sub = $('#btn-start .bs-sub');
-  if (sub) sub.textContent = `${h.name} · ${d.name} · 3분 생존`;
+  if (sub) sub.textContent = st ? `${st.name} · 3분 생존` : `전장 3곳 · 3분 생존`;
 }
 
 // ---------- 홈: 난이도 선택 (쉬움 · 보통 · 어려움) ----------
+/** PHASE E — 난이도는 로비와 전장 선택 화면이 같은 값을 본다 */
+function pickDifficulty(id) {
+  if (!DIFFICULTIES.some((d) => d.id === id) || id === selectedDifficulty) return selectedDifficulty;
+  selectedDifficulty = id;
+  Audio.play('click');
+  renderDifficulty();
+  renderLaunchState();
+  renderStages();
+  return selectedDifficulty;
+}
+
 function renderDifficulty() {
   const box = $('#diff-btns');
   if (!box) return;
@@ -1359,16 +1379,55 @@ function closeCodex() {
   hideModal('#modal-codex');
 }
 
-// ---------- 스테이지 선택 ----------
+// ---------- 스테이지 선택 (PHASE E — 전장·난이도 통합 선택) ----------
+/**
+ * PHASE E — 전장 선택 화면의 상단 바(영웅 줄 + 전적 버튼)와 난이도 레일을 조립한다.
+ * index.html은 그대로 두고 여기서 DOM을 만든다 — PHASE C의 E11/B1 구조 비교가
+ * '로비 밖 화면이 조용히 바뀌는 것'을 계속 막을 수 있도록, 이 화면의 틀은 이 파일이 소유한다.
+ */
+function buildStageChrome() {
+  const head = document.querySelector('.stage-head');
+  const line = $('#stage-hero-line');
+  const rec = $('#btn-stage-records');
+  if (!head || !line || !rec || $('#stage-diff')) return;
+  const bar = document.createElement('div');
+  bar.className = 'stage-bar';
+  head.insertBefore(bar, line);
+  bar.append(line, rec);
+  rec.innerHTML = `전적<span class="stage-rec-more"> · 최초 클리어</span>`;
+  const rail = document.createElement('div');
+  rail.id = 'stage-diff';
+  rail.className = 'stage-diff';
+  rail.setAttribute('role', 'group');
+  rail.setAttribute('aria-label', '난이도 선택 — 고르면 아래 전장 카드의 기록과 배율이 바뀐다');
+  head.appendChild(rail);
+}
+
+/** 전장 선택 화면의 난이도 레일 — 로비의 난이도 버튼과 같은 값을 본다 */
+function renderStageDiff() {
+  const box = $('#stage-diff');
+  if (!box) return;
+  box.innerHTML = DIFFICULTIES.map(
+    (x) => `<button type="button" class="sd-btn${x.id === selectedDifficulty ? ' sel' : ''}" data-diff="${x.id}" style="--c:${x.color}" aria-pressed="${x.id === selectedDifficulty ? 'true' : 'false'}" title="난이도 ${x.name} — ${x.desc}">
+      <b><i class="sd-dot" aria-hidden="true"></i>${x.name}</b>
+      <em>적×${fmtMul(x.hpMul)} · 금화×${fmtMul(x.goldMul)}</em>
+    </button>`
+  ).join('');
+  box.querySelectorAll('.sd-btn').forEach((el) => {
+    el.addEventListener('click', () => pickDifficulty(el.dataset.diff));
+  });
+}
+
 function renderStages() {
+  buildStageChrome();
   const h = heroById(selectedHero) || heroById(DEFAULT_HERO_ID);
   const d = difficultyById(selectedDifficulty);
   // 좁은 화면에서는 한 줄로 줄인 문장(전장 카드가 화면에 들어오게)
   const narrow = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 520px)').matches;
   const heroIco = `<span class="hd-sigil">${iconSvg('class.' + h.id, h.aura, 18)}</span>`;
   $('#stage-hero-line').innerHTML = narrow
-    ? `${heroIco}<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 3분 생존 · 난이도 <b style="color:${d.color}">${d.name}</b>`
-    : `${heroIco}<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 전장을 고르면 3분간의 지옥이 시작된다 · 난이도 <b style="color:${d.color}">${d.name}</b>`;
+    ? `${heroIco}<b style="color:${h.aura}">${h.name}</b> — 난이도를 고르고 전장을 눌러라`
+    : `${heroIco}<b style="color:${h.aura}">${h.name}</b> · ${h.title} — 난이도를 고르고, 전장을 누르면 3분의 생존이 시작된다`;
   $('#stage-list').innerHTML = STAGES.map(
     (s) => {
       const recs = DIFFICULTIES.map((df) => ({
@@ -1377,25 +1436,27 @@ function renderStages() {
       }));
       const rec = (recs.find((x) => x.df.id === selectedDifficulty) || {}).rec || null;
       const recLine = rec
-        ? `<div class="stage-rec ${rec.cleared ? 'cleared' : ''}">${rec.cleared ? '클리어' : '미클리어'} · 최고 진행도 <b>${rec.bestPct}%</b> · 도전 ${rec.runs}회</div>`
-        : `<div class="stage-rec">${Account.isLoggedIn() ? '이 난이도 기록 없음' : '로그인하면 기록이 저장된다'}</div>`;
-      // 3난이도 기록을 카드 안에서 한눈에 (PHASE G)
+        ? `<div class="stage-rec ${rec.cleared ? 'cleared' : ''}" id="stage-rec-${s.id}">${rec.cleared ? '클리어' : '미클리어'} · 최고 진행도 <b>${rec.bestPct}%</b> · 도전 ${rec.runs}회</div>`
+        : `<div class="stage-rec" id="stage-rec-${s.id}">${Account.isLoggedIn() ? '이 난이도 기록 없음' : '로그인하면 기록이 저장된다'}</div>`;
+      // 3난이도 기록을 카드 안에서 한눈에 (PHASE G) — PHASE E: 칩 툴팁에 난이도 배율을 더한다
       const chips = recs
         .map(
           ({ df, rec: r }) =>
-            `<span class="diff-chip${r ? (r.cleared ? ' cleared' : ' open') : ''}${df.id === selectedDifficulty ? ' sel' : ''}" style="--c:${df.color}" title="${df.name} — ${
+            `<span class="diff-chip${r ? (r.cleared ? ' cleared' : ' open') : ''}${df.id === selectedDifficulty ? ' sel' : ''}" style="--c:${df.color}" title="${df.name} — 적×${fmtMul(df.hpMul)} · 금화×${fmtMul(df.goldMul)} · ${
               r ? `최고 ${r.bestPct}% · 도전 ${r.runs}회${r.cleared ? ' · 클리어' : ''}` : '기록 없음'
             }">${df.name} <b>${r ? r.bestPct + '%' : '—'}</b>${r && r.cleared ? '<i>✓</i>' : ''}</span>`
         )
         .join('');
+      const cleared = !!(rec && rec.cleared);
       return `
-    <button class="stage-card" data-stage="${s.id}" data-floor="${s.floor}">
+    <button class="stage-card${cleared ? ' cleared' : ''}" data-stage="${s.id}" data-floor="${s.floor}" aria-label="${s.name} — ${d.name} 난이도로 출격" aria-describedby="stage-rec-${s.id}" title="${s.name} · ${d.name} — 적×${fmtMul(d.hpMul)} · 금화×${fmtMul(d.goldMul)}로 출격">
       <div class="stage-art stage-art-${s.floor}">
         <img class="stage-art-img" src="${asset(s.art)}" alt="" draggable="false" />
         <span class="stage-time">${Math.round(s.duration / 60)}분</span>
+        ${cleared ? '<span class="stage-seal" aria-hidden="true">클리어</span>' : ''}
       </div>
       <div class="stage-body">
-        <div class="stage-name"><span class="stage-sigil">${iconSvg('stage.' + s.id, { forest: '#a8e08e', hell: '#ff8a52', cow: '#c8df7a' }[s.id] || '#d6b06e', 17)}</span>${s.name}<span>${s.sub}</span></div>
+        <div class="stage-name"><span class="stage-sigil">${iconSvg('stage.' + s.id, STAGE_TINT[s.id] || '#d6b06e', 17)}</span>${s.name}<span>${s.sub}</span></div>
         <p class="stage-desc">${s.desc}</p>
         ${s.mood ? `<div class="stage-mood">${s.mood}</div>` : ''}
         <div class="stage-bosses">
@@ -1410,6 +1471,8 @@ function renderStages() {
         </div>
         <div class="stage-diffs">${chips}</div>
         ${recLine}
+        <span class="stage-go" aria-hidden="true">출격</span>
+        <div class="stage-run" aria-hidden="true"><i>출격</i><b>${d.name}</b><em>적×${fmtMul(d.hpMul)} · 금화×${fmtMul(d.goldMul)}</em></div>
       </div>
     </button>`;
     }
@@ -1417,6 +1480,7 @@ function renderStages() {
   $('#stage-list').querySelectorAll('.stage-card').forEach((el) => {
     el.addEventListener('click', () => startGame(el.dataset.stage));
   });
+  renderStageDiff();
 }
 
 // ---------- 데미지 표시 설정 ----------
@@ -1625,6 +1689,8 @@ function startGame(stageId) {
   Audio.setStageTheme(stageId);
   game.start(selectedHero, stageId, selectedDifficulty);
   game.phase = 'playing';
+  // PHASE E — 마지막 출격 전장을 로비 상태 칩에 남긴다(저장하지 않는 세션 기억)
+  lastStageId = game.stage.id;
   runSerial++;
   // PHASE F — 이 판을 시작한 계정을 기억한다(다른 탭에서 계정을 바꿔도 보상이 엉뚱한 계정에 가지 않게).
   runAccountId = Account.state().id || null;
@@ -2806,6 +2872,8 @@ async function boot() {
       setDifficulty: (id) => {
         if (DIFFICULTIES.some((d) => d.id === id)) selectedDifficulty = id;
         renderDifficulty();
+        renderLaunchState();
+        renderStages();
         return selectedDifficulty;
       },
       difficulty: () => selectedDifficulty,
