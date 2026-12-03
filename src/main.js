@@ -976,12 +976,12 @@ function doImportFile(file, report = dataMsg) {
 
 // ---------- 영구 강화소 ----------
 function shopEffHtml(key, lv) {
-  if (key === 'atk') return `가하는 피해 <b>+${(Account.statBonus(lv) * 100).toFixed(1)}%</b><br/><small>공격 배율 ×${Account.statMul(lv).toFixed(2)}</small>`;
+  if (key === 'atk') return `가하는 피해 <b>+${(Account.statBonus(lv) * 100).toFixed(1)}%</b> <small>×${Account.statMul(lv).toFixed(2)}</small>`;
   if (key === 'def') {
     const red = Account.damageReductionPct(lv);
-    return `받는 피해 <b>${lv === 0 ? '0%' : red.toFixed(1) + '% 감소'}</b><br/><small>피해 배율 ×${Account.damageTakenMul(lv).toFixed(3)}</small>`;
+    return `받는 피해 <b>${lv === 0 ? '0%' : red.toFixed(1) + '% 감소'}</b> <small>×${Account.damageTakenMul(lv).toFixed(3)}</small>`;
   }
-  return `최대 체력 <b>+${(Account.statBonus(lv) * 100).toFixed(1)}%</b><br/><small>체력 배율 ×${Account.statMul(lv).toFixed(2)}</small>`;
+  return `최대 체력 <b>+${(Account.statBonus(lv) * 100).toFixed(1)}%</b> <small>×${Account.statMul(lv).toFixed(2)}</small>`;
 }
 
 function renderShop() {
@@ -990,7 +990,7 @@ function renderShop() {
   if (!list) return;
   $('#shop-gold b').textContent = fmtGold(s.gold);
   $('#shop-sub').innerHTML =
-    `1강 효과는 초반 <b>+1%</b>에서 점점 줄어 <b>100강 +60%</b> · 비용은 <b>${Account.upgradeCost(0)}→${Account.upgradeCost(Account.MAX_UPGRADE - 1)}금전</b> · 항목별 <b>100강</b> · 합계 <b>${fmtGold(s.upgradeGrandTotal)}금전</b>`;
+    `1강 <b>+1%</b> → 100강 <b>+60%</b> · 강화값 <b>${Account.upgradeCost(0)}→${Account.upgradeCost(Account.MAX_UPGRADE - 1)}금전</b> · 항목 <b>100강</b> · 합계 <b>${fmtGold(s.upgradeGrandTotal)}금전</b>`;
   list.innerHTML = Account.STAT_ORDER.map((key) => {
     const st = Account.STATS[key];
     const lv = s.upgrades[key] || 0;
@@ -999,7 +999,6 @@ function renderShop() {
     const cost10 = Account.upgradeCostTotal(lv, 10);
     const can10 = s.gold >= cost10 && lv <= Account.MAX_UPGRADE - 10;
     const can1 = s.gold >= cost1 && !maxed;
-    const gain = Account.stepGain(lv) * 100;
     return `
       <div class="shop-row ${maxed ? 'maxed' : ''}" data-stat="${key}" style="--c:${st.color}">
         <div class="shop-row-head">
@@ -1013,7 +1012,7 @@ function renderShop() {
           <span class="sd-cap">${maxed ? '<b class="sd-maxed">상한 도달</b>' : `상한까지 <b>${Account.MAX_UPGRADE - lv}강</b>`}</span>
         </div>
         <div class="shop-actions">
-          <span class="shop-cost">${maxed ? 'MAX' : `다음 1강 <b>${gain.toFixed(2)}%</b> · <b>${cost1}</b>금전`}</span>
+          <span class="shop-cost">${maxed ? 'MAX' : `1강 <b>${cost1}</b>금전`}</span>
           <button class="shop-buy" data-stat="${key}" data-n="1" ${can1 ? '' : 'disabled'}>+1강<small>${cost1}금전</small></button>
           <button class="shop-buy" data-stat="${key}" data-n="10" ${can10 ? '' : 'disabled'}>+10강<small>${cost10}금전</small></button>
         </div>
@@ -1570,8 +1569,9 @@ function ensureQualityUi() {
     <div id="quality-btns" class="dmg-mode-btns quality-btns" role="group" aria-label="그래픽 품질">${btns}</div>
     <p class="quality-note" id="quality-note">전투 판정·난이도는 어느 단계에서나 같다 · 자동 저장</p>`;
   // 화면 흔들림 설정 바로 뒤에 놓는다(같은 '설정' 묶음)
+  //  PHASE F — 설정 묶음이 .pause-settings 로 묶이므로 부모를 가리지 않고 형제로 붙인다.
   const shakeBox = host.querySelector('.shake-setting');
-  if (shakeBox && shakeBox.parentNode === host) shakeBox.insertAdjacentElement('afterend', box);
+  if (shakeBox) shakeBox.insertAdjacentElement('afterend', box);
   else host.insertBefore(box, host.querySelector('.pause-buttons'));
   box.querySelectorAll('.dmg-mode-btn').forEach((el) => {
     el.addEventListener('click', () => setQualityLevel(el.dataset.quality));
@@ -1833,7 +1833,8 @@ function updateHud(force = false) {
   $('#hud-xp-fill').style.width = xpPct + '%';
   $('#hud-kills').textContent = game.kills;
   $('#hud-gold').textContent = game.gold;
-  $('#hud-speed-chip').textContent = fmtSpeed(game.speed);
+  const speedChip = $('#hud-speed-chip');
+  if (speedChip) speedChip.textContent = fmtSpeed(game.speed);
   $('#btn-speed').textContent = fmtSpeed(game.speed);
   // 내 캐릭터 체력바 (상단 HUD) — 초록 → 주황 → 빨강
   const hpEl = $('#hud-hp');
@@ -1865,6 +1866,13 @@ function updateHud(force = false) {
   if (bossVisible) {
     bb.classList.remove('hidden');
     $('#hud-boss-name').textContent = game.boss.def.name;
+    // PHASE F — 보스 패턴 태그(데이터 def.style). 이름·%와 함께 한 줄에 보여 판단을 돕는다.
+    const tag = $('#hud-boss-tag');
+    if (tag) {
+      const st = game.boss.def.style || '';
+      tag.textContent = st;
+      tag.classList.toggle('hidden', !st);
+    }
     if (bossBarId !== game.boss.id) {
       bossBarId = game.boss.id;
       bossBarPct = 100;
@@ -1931,8 +1939,17 @@ function updateBossBarSmooth(dt) {
 function openCards(chest) {
   game.phase = 'levelup';
   const choices = game.buildChoices(3, chest);
-  $('#levelup-level').textContent = game.player.level;
-  $('#levelup-sub').textContent = chest ? '보물상자 — 초월의 기회를 잡아라' : '힘을 선택하라';
+  // PHASE F — 보물상자에서 열렸는데 제목이 '레벨 N'이면 맥락이 어긋난다. 제목은 무엇을 고르는지,
+  //  레벨은 작은 칩으로 옮긴다(레벨업 때는 기존처럼 레벨이 제목).
+  const lvl = game.player.level;
+  const titleEl = document.querySelector('#modal-levelup .levelup-title');
+  if (titleEl) {
+    titleEl.innerHTML = chest
+      ? `보물상자<span class="lv-chip">레벨 <b id="levelup-level">${lvl}</b></span>`
+      : `레벨 <span id="levelup-level">${lvl}</span>`;
+  }
+  $('#levelup-level').textContent = lvl;
+  $('#levelup-sub').textContent = chest ? '상자에서 나온 힘 — 초월의 기회를 잡아라' : '힘을 선택하라';
   document.querySelector('.levelup-kicker').textContent = chest ? 'TREASURE' : 'LEVEL UP';
   const box = $('#card-list');
   box.innerHTML = choices
@@ -2201,6 +2218,59 @@ function decorateStaticIcons() {
   syncMuteBtn();
 }
 
+/* ==========================================================================
+   PROJECT 4 PHASE F — 전투 HUD · 일시정지 카드 구조 조립
+   --------------------------------------------------------------------------
+   index.html 은 이 단계에서 건드리지 않는다(phase-i E11 / phase-j B1 의 DOM 구조 비교 유지).
+   기존 노드의 id·클래스·이벤트를 그대로 두고, 부트에서 한 번만 묶어 새 틀을 만든다.
+   ========================================================================== */
+/** 전투 HUD — 레벨·HP·XP를 하나의 상태 패널로 묶고, 보스 바에 패턴 태그 자리를 만든다 */
+function buildHudChrome() {
+  const hud = $('#hud');
+  if (!hud || hud.dataset.chrome === 'f') return;
+  const hp = $('#hud-hp');
+  const xp = hud.querySelector('.hud-xp');
+  const level = hud.querySelector('.hud-level');
+  const top = hud.querySelector('.hud-top');
+  if (hp && xp && level && top) {
+    const status = document.createElement('div');
+    status.className = 'hud-status';
+    const bars = document.createElement('div');
+    bars.className = 'hud-bars';
+    status.appendChild(level); // .hud-level (원래 .hud-xp 안에 있었다)
+    bars.appendChild(hp);
+    bars.appendChild(xp); // 트랙만 남는다
+    status.appendChild(bars);
+    hud.insertBefore(status, top);
+  }
+  // 보스 바: 이름과 % 사이에 패턴 태그(데이터 def.style)를 한 칸 둔다
+  const head = hud.querySelector('.hud-boss-head');
+  if (head && !$('#hud-boss-tag')) {
+    const tag = document.createElement('span');
+    tag.id = 'hud-boss-tag';
+    tag.className = 'hud-boss-tag hidden';
+    tag.setAttribute('aria-hidden', 'true');
+    head.insertBefore(tag, head.children[1] || null);
+  }
+  hud.dataset.chrome = 'f';
+}
+
+/** 일시정지 카드 — 설정 4묶음을 한 덩어리로 묶어 가로 화면에서 2단으로 놀 수 있게 한다 */
+function buildPauseChrome() {
+  const card = document.querySelector('#modal-pause .pause-card');
+  if (!card || card.dataset.chrome === 'f') return;
+  const footer = card.querySelector('.pause-buttons');
+  if (!footer) return;
+  const groups = [...card.querySelectorAll(':scope > .dmg-setting')];
+  const box = document.createElement('div');
+  box.className = 'pause-settings';
+  card.insertBefore(box, footer);
+  groups.forEach((g) => box.appendChild(g));
+  const guide = $('#btn-pause-guide');
+  if (guide) card.insertBefore(guide, footer);
+  card.dataset.chrome = 'f';
+}
+
 /** PHASE C — 상단 메뉴 버튼에 아이콘을 붙인다(라벨은 HTML에 그대로 있어 JS가 없어도 읽힌다) */
 function decorateHomeMenu() {
   const map = [
@@ -2368,6 +2438,9 @@ function syncPauseMode(mode) {
   if (resume) resume.textContent = settings ? '닫기' : '계속하기';
   const stats = $('#pause-stats');
   if (stats && settings) stats.innerHTML = '';
+  // PHASE F — 설정 모드(로비에서 열기)에서는 '나가기'(판 포기)가 의미가 없다.
+  const quit = $('#btn-quit');
+  if (quit) quit.classList.toggle('hidden', settings);
 }
 
 /** 로비에서 설정을 연다 — 전투 중이면 일시정지 상태로 들어간다 */
@@ -2705,6 +2778,9 @@ async function boot() {
   Account.attachStorageSync(); // 다른 탭의 저장을 따라간다(PHASE F)
   fit();
   decorateStaticIcons();
+  // PHASE F — 인게임 HUD · 일시정지 카드 틀(기존 노드는 그대로 두고 묶기만 한다)
+  buildHudChrome();
+  buildPauseChrome();
   renderHeroes();
   renderAccount();
   renderHomeLinks();
