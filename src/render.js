@@ -3383,21 +3383,64 @@ export class Renderer {
         }
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
         ctx.beginPath();
-        ctx.ellipse(0, 12, 20, 7, 0, 0, TAU);
+        ctx.ellipse(0, 13, 20, 7, 0, 0, TAU);
         ctx.fill();
-        ctx.fillStyle = '#6b4423';
-        ctx.fillRect(-15, -10, 30, 20);
-        ctx.fillStyle = '#8a5a2c';
-        ctx.fillRect(-15, -10, 30, 7);
-        ctx.strokeStyle = '#d9a441';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(-15, -10, 30, 20);
+        // PHASE G — 보급 상자(+)처럼 보이던 상자를 뚜껑이 덮인 보물상자 실루엣으로.
+        //   뚜껑 호 · 나무 몸통 · 금속 테 두 줄 · 열쇠구멍(원 + 홈)로 '상자'를 분명히 읽힌다.
+        //   그리기만 바꾸며 판정·크기·난수는 그대로다.
+        const wood = '#6a4522';
+        const woodLit = '#8a5c2f';
+        const brass = '#e0ad4a';
+        // 몸통
+        ctx.fillStyle = wood;
         ctx.beginPath();
-        ctx.moveTo(0, -10);
-        ctx.lineTo(0, 10);
+        ctx.moveTo(-16, -6);
+        ctx.lineTo(16, -6);
+        ctx.lineTo(15, 11);
+        ctx.lineTo(-15, 11);
+        ctx.closePath();
+        ctx.fill();
+        // 뚜껑(둥근 호)
+        ctx.fillStyle = woodLit;
+        ctx.beginPath();
+        ctx.moveTo(-16, -6);
+        ctx.lineTo(-16, -12);
+        ctx.quadraticCurveTo(0, -22, 16, -12);
+        ctx.lineTo(16, -6);
+        ctx.closePath();
+        ctx.fill();
+        // 금속 테 — 뚜껑 경계 · 세로 두 줄
+        ctx.strokeStyle = brass;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-16, -6);
+        ctx.lineTo(16, -6);
         ctx.stroke();
-        ctx.fillStyle = '#ffd166';
-        ctx.fillRect(-3, -2, 6, 6);
+        ctx.lineWidth = 1.3;
+        for (const bx of [-16, 16]) {
+          ctx.beginPath();
+          ctx.moveTo(bx * 0.6, -12);
+          ctx.lineTo(bx * 0.6, 11);
+          ctx.stroke();
+        }
+        // 뚜껑 리벳
+        ctx.fillStyle = '#f3d08a';
+        for (const rx of [-9, 0, 9]) {
+          ctx.beginPath();
+          ctx.arc(rx, -11 - (rx === 0 ? 4 : 1), 1.2, 0, TAU);
+          ctx.fill();
+        }
+        // 열쇠구멍 — 금색 판 + 구멍(원 + 세로 홈)
+        ctx.fillStyle = brass;
+        ctx.fillRect(-4, -4, 8, 8);
+        ctx.fillStyle = '#2a1a0c';
+        ctx.beginPath();
+        ctx.arc(0, -1.4, 1.5, 0, TAU);
+        ctx.fill();
+        ctx.fillRect(-0.9, -1.4, 1.8, 3.6);
+        ctx.strokeStyle = '#7a5320';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-16, -6, 32, 17);
         ctx.restore();
       }
     }

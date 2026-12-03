@@ -1431,3 +1431,759 @@ button:disabled {
     font-size: 14px;
   }
 }
+
+/* ==========================================================================
+   PROJECT 4 PHASE G — 결과(승리·패배) · 전적 · 도감 · 안내 모달 리뉴얼
+   --------------------------------------------------------------------------
+   K. 결과 화면: 영웅·전장 맥락 한 줄 → 6칸 요약(3열) → 무기 기여도 → 정산 → 고정 CTA
+   L. 전적: 전장 머리에 클리어 수, 칸은 최초 클리어 인장까지 같은 높이
+   M. 도감: 직업(무기군) 묶음 · 잠긴 칸 실루엣 · 목록 스크롤 페이드
+   N. 안내: 단계 점·이전 비활성·닫기 44px, 짧은 화면에서 겹침 0
+   ========================================================================== */
+
+/* ---------- K. 결과 화면 ---------- */
+/* PC처럼 넓은 화면에서는 결과 카드를 조금 넓혀 정산 줄이 한 줄에 서게 한다 */
+@media (min-width: 620px) {
+  .over-card {
+    max-width: 560px;
+    width: min(94vw, 560px);
+  }
+}
+.over-card .over-sub {
+  margin-top: 3px;
+  line-height: 1.45;
+}
+/* 영웅 · 전장 · 난이도 한 줄 */
+.ov-hero {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--ds-line);
+  border-left: 3px solid var(--c, var(--ds-gold));
+  border-radius: var(--ds-radius-md);
+  background: linear-gradient(180deg, rgba(34, 26, 19, 0.92), rgba(12, 10, 8, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 225, 180, 0.05);
+  text-align: left;
+}
+.ov-hero-img {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--c, #d6b06e) 45%, #2a1e15);
+  background: radial-gradient(circle at 50% 30%, #2a2016 0%, #0a0807 78%);
+}
+/* 전신 초상(256×256)은 34px 칸에서 얼굴·상반신만 보이게 확대해 자른다 */
+.ov-hero-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(2.5);
+  transform-origin: 50% 12%;
+}
+.ov-hero-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ov-hero-main b {
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.2;
+  color: #ffe3a8;
+}
+.ov-hero-main i {
+  font-style: normal;
+  font-size: var(--ds-fs-2xs);
+  color: #a89478;
+}
+.ov-hero-meta {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 52%;
+}
+.ov-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid color-mix(in srgb, var(--c, #d6b06e) 45%, #2a1e15);
+  background: rgba(0, 0, 0, 0.35);
+  color: #e6d1ad;
+  font-size: var(--ds-fs-2xs);
+  white-space: nowrap;
+}
+/* 6칸 요약 — 3열 × 2행 (2열 3행보다 120px 가깝게 줄어 작은 폰에서도 CTA가 가까워진다) */
+.over-card .ov-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 6px 0;
+}
+.over-card .ov-grid div {
+  padding: 5px 4px 6px;
+}
+.over-card .ov-grid span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  margin-bottom: 1px;
+  font-size: var(--ds-fs-2xs);
+  letter-spacing: 0;
+  color: #b8a184;
+  white-space: nowrap;
+}
+.over-card .ov-grid b {
+  font-size: 17px;
+  line-height: 1.15;
+}
+.over-card .ov-grid .stat-ico,
+.over-card .ov-grid .stat-ico .ds-ico {
+  display: inline-flex;
+}
+/* 무기별 기여도 */
+.ov-contrib {
+  margin: 0 0 var(--ds-sp-2);
+  text-align: left;
+}
+.ov-contrib-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 3px;
+}
+.ov-contrib-head b {
+  font-size: var(--ds-fs-xs);
+  color: #e9d7b6;
+  letter-spacing: 0.02em;
+}
+.ov-contrib-head span {
+  font-size: var(--ds-fs-2xs);
+  color: #9c8a72;
+}
+.ov-clist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ov-crow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border-radius: var(--ds-radius-md);
+  border: 1px solid rgba(214, 176, 110, 0.14);
+  background: rgba(0, 0, 0, 0.28);
+}
+.ov-crow.evo {
+  border-color: color-mix(in srgb, var(--c) 40%, #2a1e15);
+  background: rgba(30, 18, 40, 0.4);
+}
+.ov-cico {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--c) 42%, #2a1e15);
+  background: rgba(0, 0, 0, 0.42);
+}
+.ov-cbody {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ov-cname {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+.ov-cname b {
+  font-size: var(--ds-fs-xs);
+  font-weight: 600;
+  color: #e9d7b6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ov-cname i {
+  font-style: normal;
+  font-size: var(--ds-fs-2xs);
+  color: var(--c, #d6b06e);
+  white-space: nowrap;
+}
+.ov-cbar {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+.ov-cbar > i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 50%, #1a1410), var(--c));
+}
+.ov-cpct {
+  flex: 0 0 auto;
+  min-width: 36px;
+  text-align: right;
+  font-size: var(--ds-fs-xs);
+  font-weight: 700;
+  color: #ffd679;
+  font-variant-numeric: tabular-nums;
+}
+/* 정산 카드는 결과의 주인공 — 금액은 크게, 계산·주석은 11px 바닥 유지 */
+.over-card .over-reward {
+  margin: var(--ds-sp-2) 0 0;
+  padding: 7px 10px 8px;
+}
+.over-card .over-reward .rw-line {
+  padding-bottom: 2px;
+}
+.over-card .over-reward .rw-head b {
+  font-size: 18px;
+}
+.over-card .over-reward .rw-lines {
+  margin-top: 5px;
+  gap: 2px;
+}
+.over-card .over-reward .rw-calc {
+  margin-top: 5px;
+  padding-top: 4px;
+}
+/* 보상 0 — 큰 금빛 카드 대신 한 줄 + 다음 목표 */
+.over-reward.none {
+  border-color: rgba(160, 140, 110, 0.3);
+  background: rgba(16, 11, 8, 0.82);
+  box-shadow: none;
+}
+.over-reward.none .rw-none {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--ds-fs-xs);
+  color: #c9b18c;
+}
+.over-reward.none .rw-none b {
+  font-family: var(--serif);
+  font-size: 15px;
+  color: #e6cf9f;
+  text-shadow: none;
+}
+.over-reward.none .rw-none .stat-ico {
+  display: inline-flex;
+}
+.over-reward.none .rw-nonehint {
+  margin: 2px 0 0;
+  font-size: var(--ds-fs-2xs);
+  line-height: 1.45;
+  color: #9c8a72;
+}
+
+/* ---------- L. 전적 ---------- */
+#rec-body {
+  gap: 7px;
+}
+.rec-stage {
+  padding: 7px 8px 8px;
+}
+.rec-stage-n {
+  margin-left: auto;
+  font-size: var(--ds-fs-2xs);
+  color: #9c8a72;
+  white-space: nowrap;
+}
+.rec-stage-n i {
+  font-style: normal;
+}
+.rec-cell {
+  padding: 6px 7px 7px;
+  gap: 2px;
+}
+.rec-pct {
+  font-size: 17px;
+}
+/* 좁은 칸에서 "도전 1회 · 처치 640"이 잘리지 않게 두 줄까지 허용 */
+.rec-cell small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+/* 기록이 아예 없는 칸은 "도전 없음" 하나로 족하다 — 배지 자리는 남겨 두고 보이지 않게만 */
+.rec-cell.none .rec-first {
+  visibility: hidden;
+}
+.records-card .rec-legend {
+  margin: 6px 0 0;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(214, 176, 110, 0.16);
+}
+.rec-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 1px 0 0;
+  font-size: var(--ds-fs-2xs);
+  line-height: 1.4;
+  color: #9c8a72;
+  text-align: left;
+}
+.rec-legend-seal {
+  flex: 0 0 auto;
+  font-style: normal;
+  padding: 1px 6px;
+  border-radius: var(--ds-radius-pill);
+  background: #8dffa8;
+  color: #0d1a12;
+  font-weight: 700;
+}
+
+/* ---------- M. 도감 ---------- */
+#codex-list {
+  gap: 8px;
+  /* 목록 끝에서 다음 칸이 있다는 것을 알 수 있게 스크롤 페이드 */
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 16px), rgba(0, 0, 0, 0.15) 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 16px), rgba(0, 0, 0, 0.15) 100%);
+}
+.cx-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cx-group-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 4px;
+  border-bottom: 1px solid rgba(214, 176, 110, 0.16);
+  background: linear-gradient(180deg, #17120e 72%, rgba(20, 16, 12, 0.94) 100%);
+}
+.cx-group-ico {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--c) 42%, #2a1e15);
+  background: rgba(0, 0, 0, 0.42);
+}
+.cx-group-head b {
+  font-family: var(--serif);
+  font-size: var(--ds-fs-xs);
+  color: #ffe3a8;
+  white-space: nowrap;
+}
+.cx-group-head small {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--ds-fs-2xs);
+  color: #9c8a72;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cx-group-n {
+  flex: 0 0 auto;
+  font-size: var(--ds-fs-2xs);
+  color: #9c8a72;
+  font-variant-numeric: tabular-nums;
+}
+.cx-group-n b {
+  font-size: var(--ds-fs-xs);
+  color: #ffd679;
+}
+.cx-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cx-row {
+  min-height: 52px;
+}
+.cx-ico {
+  position: relative;
+}
+/* 잠긴 칸 — 무기 모양만 실루엣으로 남기고 자물쇠를 작게 얹는다(보급 상자와 구분) */
+.cx-ico.silh {
+  background: rgba(0, 0, 0, 0.28);
+}
+/* 무기 색을 지운 밝은 실루엣 — 어두운 칸에서도 모양이 읽힌다 */
+.cx-ico.silh .ds-ico {
+  filter: brightness(0) invert(1);
+  opacity: 0.42;
+}
+.cx-lockdot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1px solid rgba(214, 176, 110, 0.45);
+  background: #14100c;
+}
+#modal-codex .codex-hint {
+  margin-bottom: 8px;
+}
+
+/* ---------- N. 안내 모달 ---------- */
+.guide-card {
+  max-width: 480px;
+  width: min(94vw, 480px);
+}
+.guide-card .guide-dots {
+  margin: 2px 0 9px;
+}
+.guide-card .guide-dot {
+  width: var(--ds-tap);
+  height: var(--ds-tap);
+  border-radius: var(--ds-radius-md);
+  font-size: var(--ds-fs-xs);
+}
+.guide-card .guide-dot[aria-current='true'] {
+  box-shadow: 0 0 0 1px rgba(255, 226, 180, 0.28), 0 0 14px -6px var(--ds-gold);
+}
+.guide-card .guide-dot.on {
+  color: #201408;
+}
+.guide-card #guide-prev {
+  position: relative;
+}
+/* 1단계 '이전'은 눌러도 아무 일이 없는 버튼이 아니라, 누를 수 없는 버튼으로 보인다 */
+.guide-card #guide-prev:disabled {
+  color: #7d6e5b;
+  border-color: rgba(214, 176, 110, 0.16);
+  background: rgba(14, 11, 9, 0.7);
+  cursor: default;
+  opacity: 0.55;
+}
+.guide-card .guide-tip {
+  margin-top: 7px;
+}
+.guide-card .guide-foot {
+  margin-top: 9px;
+}
+
+/* 세로가 짧은 화면(가로 모드·소형) — 안내 하단 두 줄이 겹치지 않게 */
+@media (max-height: 620px) {
+  .guide-card {
+    max-height: 100%;
+    padding-top: 10px;
+  }
+  .guide-card .screen-title {
+    font-size: 20px;
+  }
+  .guide-card .guide-dots {
+    margin: 0 0 6px;
+  }
+  .guide-card .guide-body {
+    min-height: 0;
+  }
+  .guide-card .guide-head {
+    margin-bottom: 4px;
+  }
+  .guide-card .guide-text {
+    font-size: var(--ds-fs-2xs);
+    line-height: 1.5;
+  }
+  .guide-card .guide-tip {
+    margin-top: 5px;
+    padding: 4px 8px;
+  }
+  .guide-card .guide-foot {
+    margin-top: 6px;
+  }
+  .guide-card .guide-foot2 {
+    margin-top: 2px;
+  }
+  .guide-card .guide-foot .btn-primary,
+  .guide-card .guide-foot .btn-ghost {
+    min-height: var(--ds-tap);
+  }
+  .guide-card .guide-foot2 .acct-switch {
+    min-height: var(--ds-tap);
+  }
+  /* 가로 모드 도감 — 머리 줄을 접어 목록에 높이를 준다 */
+  #modal-codex .screen-title {
+    font-size: 20px;
+  }
+  #modal-codex #codex-sub,
+  #modal-codex .codex-hint {
+    display: none;
+  }
+  #modal-codex .codex-tabs {
+    margin: 0 0 6px;
+  }
+  #modal-codex .codex-list {
+    max-height: 48vh;
+  }
+  #modal-codex.detail-open .codex-list {
+    max-height: 26vh;
+  }
+  #modal-records .screen-title {
+    font-size: 20px;
+  }
+  #modal-records #rec-sub {
+    margin-bottom: 6px;
+  }
+}
+
+/* 아주 작은 폰(≤374px) — 결과 6칸·기여도의 이름 칸을 지키기 위해 여백만 조인다 */
+@media (max-width: 374px) {
+  .over-card {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .ov-hero-meta {
+    max-width: 46%;
+  }
+  .ov-hero-main b {
+    font-size: 15px;
+  }
+  .ov-cname b {
+    font-size: var(--ds-fs-2xs);
+  }
+}
+
+/* 세로가 아주 짧은 결과 카드(≤540px 높이) — 한 화면에 최대한 담는다 */
+@media (max-height: 540px) {
+  .over-card {
+    padding-top: 10px;
+  }
+  .over-card .screen-title {
+    font-size: 22px;
+  }
+  .over-card .ov-hero {
+    margin-top: 6px;
+    padding: 5px 8px;
+  }
+  .over-card .ov-grid {
+    margin: 6px 0;
+  }
+  .over-card .ov-crow {
+    padding: 4px 7px;
+  }
+  .over-card .over-reward {
+    padding: 7px 9px;
+  }
+}
+
+/* ---------- PHASE F 인계 — 360폭 일시정지: 프리셋 줄을 접어 내용 스크롤을 줄인다 ---------- */
+/* 프리셋(흔들림 4 · 사운드 3)은 같은 값을 슬라이더로도 만들 수 있으므로, 360px 폰에서는 접는다.
+   (PHASE F 보고서 §3.2 인계: 360×640 내용 190px 스크롤 → 프리셋 접기가 손실이 가장 적다) */
+@media (max-width: 374px) {
+  #modal-pause .shake-presets,
+  #modal-pause .audio-presets,
+  #modal-pause .quality-note {
+    display: none;
+  }
+  #modal-pause .pause-card {
+    padding-top: 10px;
+  }
+  #modal-pause .levelup-kicker {
+    display: none;
+  }
+  #modal-pause .screen-title {
+    margin: 1px 0 4px;
+    font-size: 22px;
+  }
+  #modal-pause .pause-stats {
+    margin: 0 0 6px;
+    gap: 5px;
+  }
+  #modal-pause .pause-stats div {
+    padding: 5px 4px;
+  }
+  #modal-pause .pause-settings .dmg-setting {
+    margin-bottom: 6px;
+    padding: 7px 9px 8px;
+  }
+  #modal-pause .dmg-setting-head {
+    margin-bottom: 4px;
+  }
+  #modal-pause .audio-row,
+  #modal-pause .shake-slider-row {
+    margin-top: 3px;
+  }
+}
+
+/* 결과 카드 — 넓은 화면에서는 6칸을 한 줄로(세로 1줄 = 55px) */
+@media (min-width: 620px) {
+  .over-card .ov-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+/* 세로 800px 이하 — 결과 한 화면에 가깝게: 제목·여백을 더 조인다 */
+@media (max-height: 800px) {
+  .over-card .screen-title {
+    font-size: 28px;
+  }
+  .over-card .ov-hero {
+    margin-top: 6px;
+  }
+  .over-card .ov-contrib-head {
+    padding-bottom: 2px;
+  }
+  .over-card .ov-contrib {
+    margin-bottom: 4px;
+  }
+  .over-card .ov-grid div {
+    padding: 4px 3px 5px;
+  }
+  .over-card .ov-crow {
+    padding: 3px 7px;
+  }
+  .over-card .over-reward {
+    padding: 6px 9px 7px;
+  }
+  .over-card .over-reward .rw-lines {
+    gap: 1px;
+  }
+  .over-card .over-reward .rw-line {
+    padding-bottom: 1px;
+  }
+}
+
+/* 가로 모드(844×390 등) 결과 — 왼쪽 요약·기여도, 오른쪽 정산을 나란히 두어 한 화면에 담는다 */
+@media (min-width: 720px) and (max-height: 540px) {
+  #modal-over .over-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 12px;
+    max-width: 820px;
+    width: min(96vw, 820px);
+    padding-top: 8px;
+  }
+  #modal-over .over-card > #over-kicker {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    font-size: var(--ds-fs-2xs);
+  }
+  #modal-over .over-card > #over-title {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.15;
+  }
+  #modal-over .over-card > #over-sub {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin: 1px 0 4px;
+    font-size: var(--ds-fs-2xs);
+  }
+  #modal-over .over-card > #over-stats {
+    grid-column: 1;
+    grid-row: 4;
+    min-width: 0;
+  }
+  #modal-over .over-card > #over-reward {
+    grid-column: 2;
+    grid-row: 4;
+    min-width: 0;
+    margin: 2px 0 0;
+  }
+  #modal-over .over-card > #over-reward .rw-next {
+    margin-top: 4px;
+  }
+  #modal-over .over-card > #over-reward .rw-badges {
+    margin-top: 4px;
+  }
+  #modal-over .over-card > .pause-buttons {
+    grid-column: 1 / -1;
+    grid-row: 5;
+    position: static;
+    margin-top: 2px;
+    padding: 4px 0 0;
+    background: none;
+    box-shadow: none;
+  }
+  #modal-over .over-card .ov-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin: 4px 0;
+  }
+  #modal-over .over-card > #over-kicker {
+    display: none;
+  }
+  #modal-over .over-card .rw-coins {
+    display: none;
+  }
+  #modal-over .over-card .over-reward .rw-head b {
+    font-size: 17px;
+  }
+  #modal-over .over-card .ov-hero {
+    margin-top: 0;
+    padding: 4px 7px;
+  }
+  #modal-over .over-card .ov-contrib {
+    margin-bottom: 0;
+  }
+}
+
+/* 안내 모달 — '다시 보지 않기'·'닫기'도 버튼처럼(12px · 44px) */
+.guide-card .guide-foot2 {
+  align-items: center;
+}
+.guide-card .guide-foot2 .acct-switch {
+  min-height: var(--ds-tap);
+  padding: 0 var(--ds-sp-4);
+  border: 1px solid rgba(214, 176, 110, 0.22);
+  border-radius: var(--ds-radius-md);
+  background: rgba(20, 16, 12, 0.8);
+  color: #c4ad8b;
+  font-size: var(--ds-fs-xs);
+  text-decoration: none;
+}
+.guide-card .guide-foot2 .acct-switch:active {
+  background: rgba(34, 26, 19, 0.92);
+}
+
+/* 결과 카드 — 전투 중 금화/처치/레벨과 안내 문장을 한 흐름으로(줄 하나) */
+.over-card .over-reward .rw-coins span {
+  display: inline;
+  margin: 0;
+}
+
+/* 결과 기여도 줄의 아이콘 칸은 .ov-w 표식을 쓰되(검증 D24) 칩 모양은 쓰지 않는다 */
+.ov-crow .ov-w {
+  display: grid;
+  place-items: center;
+  gap: 0;
+  padding: 0;
+  border-radius: var(--ds-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--c) 42%, #2a1e15);
+  background: rgba(0, 0, 0, 0.42);
+}

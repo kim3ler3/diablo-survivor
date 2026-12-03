@@ -16,6 +16,8 @@ import { iconSvg, weaponIconSvg, ICON_META } from './icons.js';
 // PHASE J — 그래픽 품질 3단계(낮음·보통·높음) 정의·저장
 import { QUALITY_INFO, QUALITY_LEVELS, normalizeQuality, readQuality, writeQuality } from './quality.js';
 import * as Account from './account.js';
+// PHASE G — 도감의 미발견 칸에 역할 힌트(광역·단일 등)를 붙이기 위해 정적 설명표를 읽는다(읽기 전용)
+import { WEAPON_CODEX } from './codex.js';
 
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
@@ -612,6 +614,7 @@ const GUIDE_STEPS = [
     icon: 'passive.moveSpeed',
     color: '#8ee0c0',
     body: '화면을 <b>드래그</b>하면 그 방향으로 움직인다. PC는 <b>WASD</b> 또는 방향키.\n<b>두 손가락</b>(마우스 휠)로 시야를 넓히고 좁힌다 — 넓게 보면 위험을 먼저 본다.',
+    bodyTouch: '화면을 <b>드래그</b>하면 그 방향으로 움직인다.\n<b>두 손가락</b>으로 시야를 넓히고 좁힌다 — 넓게 보면 위험을 먼저 본다.',
     tip: '공격은 자동이다. 조준하지 않아도 알아서 쏜다.',
   },
   {
@@ -620,6 +623,7 @@ const GUIDE_STEPS = [
     icon: 'ui.cards',
     color: '#ff7a5c',
     body: '적을 처치하면 경험치가 떨어진다. 레벨이 오르면 <b>카드 3장</b> 중 하나를 고른다(PC는 <b>1·2·3</b> 키).',
+    bodyTouch: '적을 처치하면 경험치가 떨어진다. 레벨이 오르면 <b>카드 3장</b> 중 하나를 골라 세력을 키운다 — 카드를 누르면 바로 선택된다.',
     tip: '같은 무기를 다시 고르면 레벨이 올라간다 (최대 Lv.5).',
   },
   {
@@ -652,6 +656,10 @@ let guideStep = 0;
 function renderGuide() {
   const step = GUIDE_STEPS[guideStep];
   if (!step) return;
+  // PHASE G — 손가락만 있는 기기에 "PC는 WASD · 1·2·3 키"를 안내하지 않는다
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const fine = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+  const bodyText = coarse && !fine && step.bodyTouch ? step.bodyTouch : step.body;
   const dots = $('#guide-dots');
   if (dots) {
     dots.innerHTML = GUIDE_STEPS.map((s, i) => `<button type="button" class="guide-dot${i === guideStep ? ' on' : ''}" data-step="${i}" aria-label="${i + 1}단계 ${escapeHtml(s.key)}">${s.n}</button>`).join('');
@@ -667,7 +675,7 @@ function renderGuide() {
     body.innerHTML =
       `<div class="guide-head" style="--c:${step.color}"><span class="guide-ico">${iconSvg(step.icon, step.color, 26)}</span>` +
       `<span class="guide-titles"><b>${escapeHtml(step.key)}</b><small>${step.n} / ${String(GUIDE_STEPS.length).padStart(2, '0')}</small></span></div>` +
-      `<p class="guide-text">${step.body.replace(/\n/g, '<br/>')}</p>` +
+      `<p class="guide-text">${bodyText.replace(/\n/g, '<br/>')}</p>` +
       `<p class="guide-tip">${step.tip}</p>`;
   }
   const prev = $('#guide-prev');
@@ -762,6 +770,7 @@ function renderRecords() {
         <div class="rec-stage-head">
           <i class="rec-stage-dot stage-art-${r.floor}"></i>
           <b>${escapeHtml(r.name)}</b><small>${escapeHtml(r.sub || '')}</small>
+          <span class="rec-stage-n">${r.diffs.filter((c) => c.rec && c.rec.cleared).length}<i>/3 클리어</i></span>
         </div>
         <div class="rec-cells">
           ${r.diffs
@@ -785,6 +794,14 @@ function renderRecords() {
     (v.loggedIn
       ? '<p class="rec-note">최초 클리어는 전장×난이도마다 한 번뿐이며 보너스 <b>+150금전</b>이 함께 들어온다.</p>'
       : '<p class="rec-note">로그인하면 기록이 저장된다 · <button type="button" class="link-btn" data-act="login">로그인</button></p>');
+  // 범례는 스크롤 목록 밖(고정 바 위)에 둔다 — 목록 끝까지 내려야 보이는 안내가 되지 않게
+  let legend = document.querySelector('#modal-records .rec-legend');
+  if (!legend) {
+    legend = document.createElement('p');
+    legend.className = 'rec-legend';
+    box.parentElement.insertBefore(legend, box.nextSibling);
+  }
+  legend.innerHTML = '<i class="rec-legend-seal">최초 클리어 ✓</i>난이도별로 처음 깰 때 +150금전 · 9칸 = 전장 3 × 난이도 3';
   box.querySelectorAll('[data-act="login"]').forEach((el) => el.addEventListener('click', () => openAccount('login')));
   return v;
 }
@@ -1246,7 +1263,8 @@ function codexDetailHtml(it) {
     rows.push(['공격 방식', it.seen ? it.style : '획득하면 공개']);
     rows.push(['역할', it.seen ? it.role : '획득하면 공개']);
     rows.push(['해금 조건', it.seen ? '획득 완료 · 레벨업 카드·보물상자에서 등장' : '판을 진행해 레벨업 카드에 등장하면 자동 발견']);
-    rows.push(['초월 조건', `${it.name === '???' ? '이 무기' : it.name} Lv.5 + ${p.name} Lv.1`]);
+    // PHASE G — 잠긴 칸에서는 짝 패시브 이름을 미리 알려 주지 않는다(발견의 재미)
+    rows.push(['초월 조건', it.seen ? `${it.name === '???' ? '이 무기' : it.name} Lv.5 + ${p.name} Lv.1` : '이 무기 Lv.5 + 짝 패시브 Lv.1 (획득 후 공개)']);
     rows.push(['시너지', it.seen ? `짝 패시브 <b>${p.name}</b> — ${p.desc(1)}` : '획득 후 공개']);
     rows.push(['최고 기록', it.seen ? `Lv.${it.maxLv} / 5${it.evolved ? ' · 초월 달성' : ''}` : '—']);
   } else if (it.kind === 'evolution') {
@@ -1254,7 +1272,7 @@ function codexDetailHtml(it) {
     const p = PASSIVES[w.passive];
     rows.push(['설명', it.done ? it.style : '초월하면 공개되는 효과']);
     rows.push(['기본 무기', it.done ? it.baseName : '???']);
-    rows.push(['초월 조건', `${it.done ? it.baseName : '해당 무기'} Lv.5 + ${p.name} Lv.1`]);
+    rows.push(['초월 조건', it.done ? `${it.baseName} Lv.5 + ${p.name} Lv.1` : '기본 무기 Lv.5 + 짝 패시브 Lv.1 (기본 무기를 획득하면 공개)']);
     rows.push(['시너지', it.done ? `짝 패시브 <b>${p.name}</b> — ${p.desc(1)}` : '초월 후 공개']);
     rows.push(['상태', it.done ? `초월 달성 · ${fmtDate(it.evolvedAt)}` : '미달성']);
   } else {
@@ -1278,6 +1296,68 @@ function codexDetailHtml(it) {
     </div>`;
 }
 
+/**
+ * PHASE G — 도감 묶음. 무기·초월은 직업(무기군)별로, 패시브는 한 묶음으로 보여 준다.
+ * 잠긴 칸에는 이름 대신 역할 힌트(무기 태그)만 남긴다.
+ */
+function codexGroupsOf(tab, items) {
+  if (tab === 'passives') {
+    return [{ key: 'passive', label: '패시브', sub: '모든 직업 공용', color: '#d6b06e', icon: iconSvg('passive.attackPower', '#d6b06e', 14), items }];
+  }
+  const groups = activeHeroes().map((h) => ({
+    key: h.id,
+    label: h.name,
+    sub: h.title,
+    color: h.aura,
+    icon: iconSvg('class.' + h.id, h.aura, 14),
+    items: items.filter((it) => {
+      const w = WEAPONS[it.kind === 'evolution' ? it.weaponId : it.id];
+      return !!w && w.owner === h.id;
+    }),
+  }));
+  const rest = items.filter((it) => !groups.some((g) => g.items.includes(it)));
+  if (rest.length) groups.push({ key: 'etc', label: '기타', sub: '다른 무기군', color: '#a89478', icon: iconSvg('ui.book', '#a89478', 14), items: rest });
+  return groups.filter((g) => g.items.length);
+}
+
+/** 도감 한 칸 — 잠긴 칸은 실루엣 + 역할 힌트만 남기고 이름·설명은 감춘다 */
+function codexRowHtml(it) {
+  const locked = it.kind === 'evolution' ? !it.done : !it.seen;
+  const state =
+    it.kind === 'evolution'
+      ? it.done
+        ? '<i class="cx-state on">초월 달성</i>'
+        : '<i class="cx-state">미달성</i>'
+      : it.kind === 'passive'
+        ? `<i class="cx-state ${it.seen ? 'on' : ''}">${it.seen ? 'Lv.' + it.lv : '미발견'}</i>`
+        : `<i class="cx-state ${it.seen ? 'on' : ''}">${it.seen ? (it.evolved ? '초월 완료' : 'Lv.' + it.maxLv) : '미발견'}</i>`;
+  const sel = codexSel === codexKey(it) ? ' sel' : '';
+  // 조건 줄 — 잠긴 칸에는 "초월 조건: 무기를 획득하면 공개" 같은 어색한 문장을 쓰지 않는다
+  const cond =
+    it.kind === 'passive'
+      ? ''
+      : it.kind === 'evolution'
+        ? it.done
+          ? ` · 초월 조건: ${it.condition}`
+          : ' · 미달성 — 무기 Lv.5 + 짝 패시브 Lv.1'
+        : it.seen
+          ? ` · 초월 조건: ${it.condition}`
+          : ' · 미발견 — 레벨업 카드에서 획득';
+  const meta = WEAPON_CODEX[it.kind === 'evolution' ? it.weaponId : it.id];
+  const tag = locked && meta && meta.tag ? `${meta.tag}형` : '';
+  const sub = it.style || (it.kind === 'evolution' ? (it.done ? it.baseName + '의 초월' : '아직 만나지 못했다') : '아직 만나지 못했다');
+  const em = [tag, it.role || '', (cond || '').replace(/^ · /, '')].filter(Boolean).join(' · ');
+  return `<button type="button" class="cx-row ${locked ? 'locked' : ''}${sel}" style="--c:${it.color}" data-cx="${codexKey(it)}" aria-label="${escapeHtml(it.name)} 상세">
+    <span class="cx-ico ${locked ? 'silh' : ''}">${it.kind === 'evolution' ? wIcon(it.weaponId, true, it.color, 18) : iconSvg(it.icon, it.color, 18)}${locked ? '<i class="cx-lockdot">' + iconSvg('ui.lock', '#e8d6b0', 9) + '</i>' : ''}</span>
+    <span class="cx-body">
+      <b>${escapeHtml(it.name)}</b>
+      <small>${escapeHtml(sub)}</small>
+      <em>${escapeHtml(em)}</em>
+    </span>
+    ${state}
+  </button>`;
+}
+
 function renderCodex() {
   const list = $('#codex-list');
   if (!list) return;
@@ -1296,38 +1376,19 @@ function renderCodex() {
     el.textContent = `${el.dataset.tab === 'weapons' ? '무기' : el.dataset.tab === 'evolutions' ? '초월' : '패시브'} ${n}/${total}`;
   });
   const items = codexItems(codexTab, view);
-  list.innerHTML = items
-    .map((it) => {
-      const locked = it.kind === 'evolution' ? !it.done : !it.seen;
-      const state =
-        it.kind === 'evolution'
-          ? it.done
-            ? '<i class="cx-state on">초월 달성</i>'
-            : '<i class="cx-state">미달성</i>'
-          : it.kind === 'passive'
-            ? `<i class="cx-state ${it.seen ? 'on' : ''}">${it.seen ? 'Lv.' + it.lv : '미발견'}</i>`
-            : `<i class="cx-state ${it.seen ? 'on' : ''}">${it.seen ? (it.evolved ? '초월 완료' : 'Lv.' + it.maxLv) : '미발견'}</i>`;
-      const sel = codexSel === codexKey(it) ? ' sel' : '';
-      // 조건 줄 — 잠긴 칸에는 "초월 조건: 무기를 획득하면 공개" 같은 어색한 문장을 쓰지 않는다
-      const cond =
-        it.kind === 'passive'
-          ? ''
-          : it.kind === 'evolution'
-            ? it.done
-              ? ` · 초월 조건: ${it.condition}`
-              : ' · 미달성 — 무기 Lv.5 + 짝 패시브 Lv.1'
-            : it.seen
-              ? ` · 초월 조건: ${it.condition}`
-              : ' · 미발견 — 레벨업 카드에서 획득';
-      return `<button type="button" class="cx-row ${locked ? 'locked' : ''}${sel}" style="--c:${it.color}" data-cx="${codexKey(it)}" aria-label="${escapeHtml(it.name)} 상세">
-        <span class="cx-ico">${locked ? iconSvg('ui.lock', '#6a5a4a', 18) : it.kind === 'evolution' ? wIcon(it.weaponId, true, it.color, 18) : iconSvg(it.icon, it.color, 18)}</span>
-        <span class="cx-body">
-          <b>${escapeHtml(it.name)}</b>
-          <small>${escapeHtml(it.style || (it.kind === 'evolution' ? (it.done ? it.baseName + '의 초월' : '아직 만나지 못했다') : '아직 만나지 못했다'))}</small>
-          <em>${escapeHtml(it.role || '')}${escapeHtml(cond)}</em>
-        </span>
-        ${state}
-      </button>`;
+  // PHASE G — 18칸을 한 줄씩 내리는 대신 직업(무기군)별로 묶는다. 머리에는 그 묶음의 발견 수가 보인다.
+  list.innerHTML = codexGroupsOf(codexTab, items)
+    .map((g) => {
+      const got = g.items.filter((it) => (it.kind === 'evolution' ? it.done : it.seen)).length;
+      return `<section class="cx-group" data-group="${g.key}">
+        <header class="cx-group-head" style="--c:${g.color}">
+          <span class="cx-group-ico">${g.icon}</span>
+          <b>${escapeHtml(g.label)}</b>
+          <small>${escapeHtml(g.sub || '')}</small>
+          <span class="cx-group-n"><b>${got}</b> / ${g.items.length}</span>
+        </header>
+        <div class="cx-group-body">${g.items.map(codexRowHtml).join('')}</div>
+      </section>`;
     })
     .join('');
   list.querySelectorAll('.cx-row').forEach((el) => {
@@ -2089,7 +2150,65 @@ function nextGoalHtml() {
   const open = [];
   for (const row of v.rows) for (const c of row.diffs) if (!(c.rec && c.rec.cleared)) open.push(`${row.name} ${c.name}`);
   if (!open.length) return '모든 전장·난이도를 클리어했다 — 더 높은 기록으로 도전하자.';
-  return `다음 목표 — <b>${escapeHtml(open[0])}</b> 클리어 (최초 클리어 +150금전) · 남은 칸 <b>${open.length}</b> (전장×난이도)`;
+  return `다음 목표 — <b>${escapeHtml(open[0])}</b> 클리어 (최초 클리어 +150금전) · 남은 칸 <b>${open.length}</b> (전장 3 × 난이도 3)`;
+}
+
+/**
+ * PHASE G — 결과 화면 상단: 누가 어디서 싸웠는지 한 줄.
+ * 영웅 이름을 능력치 칸 하나로 쓰지 않고, 초상·전장·난이도를 따로 묶어 결과의 맥락을 먼저 보여 준다.
+ */
+function overHeroHtml(info, r) {
+  const h = info.hero || {};
+  const st = info.stage || {};
+  const d = info.difficulty || {};
+  const goldMul = r && r.ok && Number(r.difficultyMul) ? Number(r.difficultyMul) : 0;
+  const stageTint = STAGE_TINT[st.id] || '#d6b06e';
+  return `<div class="ov-hero" style="--c:${h.aura || '#d6b06e'}">
+    <span class="ov-hero-img">${h.img ? `<img src="${asset(h.img)}" alt="" draggable="false" />` : iconSvg('class.' + h.id, h.aura || '#d6b06e', 26)}</span>
+    <span class="ov-hero-main"><b>${escapeHtml(h.name || '영웅')}</b><i>${escapeHtml(h.title || '')}</i></span>
+    <span class="ov-hero-meta">
+      <span class="ov-chip" style="--c:${stageTint}">${iconSvg('stage.' + st.id, stageTint, 12)}${escapeHtml(st.name || '')}</span>
+      <span class="ov-chip" style="--c:${d.color || '#d6b06e'}">${escapeHtml(d.name || '')}${goldMul ? ` · 금전 ×${fmtMul(goldMul)}` : ''}</span>
+    </span>
+  </div>`;
+}
+
+/**
+ * PHASE G — 무기별 기여도: 이번 판에서 각 무기가 넣은 피해 비중.
+ * 값은 game.dmgBy(이미 전투가 집계한 피해)를 그대로 읽기만 한다 — 전투 계산은 건드리지 않는다.
+ */
+function overContribHtml(info) {
+  const by = (game && game.dmgBy) || {};
+  const dmgOf = (id) => Math.max(0, Number(by[id] && by[id].dmg) || 0);
+  const total = info.weapons.reduce((n, w) => n + dmgOf(w.id), 0);
+  const rows = info.weapons
+    .map((w) => {
+      const d = WEAPONS[w.id] || {};
+      const dmg = dmgOf(w.id);
+      return { w, d, dmg, pct: total > 0 ? (dmg / total) * 100 : null };
+    })
+    .sort((a, b) => b.dmg - a.dmg);
+  const items = rows
+    .map(({ w, d, pct }) => {
+      const color = w.evo ? (d.evo && d.evo.color) || d.color : d.color;
+      const name = w.evo ? (d.evo && d.evo.name) || d.name : d.name;
+      const lv = w.evo ? '초월' : `Lv.${w.lv}`;
+      const pctTxt = pct === null ? '—' : pct > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`;
+      const barW = pct === null ? 0 : pct <= 0 ? 0 : Math.max(2, Math.round(pct));
+      return `<li class="ov-crow${w.evo ? ' evo' : ''}" style="--c:${color}" title="${escapeHtml(name)} · 피해 비중 ${pctTxt}">
+        <span class="ov-cico ov-w">${wIcon(w.id, w.evo, color, 16)}</span>
+        <span class="ov-cbody">
+          <span class="ov-cname"><b>${escapeHtml(name)}</b><i>${lv}</i></span>
+          <span class="ov-cbar" aria-hidden="true"><i style="width:${barW}%"></i></span>
+        </span>
+        <span class="ov-cpct">${pctTxt}</span>
+      </li>`;
+    })
+    .join('');
+  return `<div class="ov-contrib">
+    <div class="ov-contrib-head"><b>무기 기여도</b><span>이번 판 피해 비중${total > 0 ? '' : ' · 집계 없음'}</span></div>
+    <ul class="ov-clist">${items}</ul>
+  </div>`;
 }
 
 function showOver(info) {
@@ -2103,26 +2222,28 @@ function showOver(info) {
     : quit
       ? `${info.stage.name}에서 ${fmtTime(info.time)} · 진행도 ${info.pct}% 지점에서 철수했다.`
       : `${info.stage.name}에서 ${fmtTime(info.time)} 동안 버텼다 · 진행도 ${info.pct}%.`;
-  const wl = info.weapons
-    .map((w) => {
-      const d = WEAPONS[w.id];
-      return `<span class="ov-w" style="--c:${w.evo ? d.evo.color : d.color}">${wIcon(w.id, w.evo, w.evo ? d.evo.color : d.color, 16)}<b>${w.evo ? d.evo.name : d.name}</b><i>${w.evo ? iconSvg('ui.star', '#ffe0a0', 8) + '<span class="sr-only">초월</span>' : 'Lv.' + w.lv}</i></span>`;
-    })
-    .join('');
+  const r = info.reward || { ok: false, reason: 'login', pct: info.pct, gold: 0, lines: [] };
   $('#over-stats').innerHTML = `
+    ${overHeroHtml(info, r)}
     <div class="ov-grid">
       <div><span>${icoLabel('ui.progress', '#ffd79a')}진행도</span><b>${info.pct}%</b></div>
       <div><span>${icoLabel('ui.time', '#cdb995')}생존 시간</span><b>${fmtTime(info.time)}</b></div>
+      <div><span>${icoLabel('ui.kill', '#ff9a7a')}처치</span><b>${fmtGold(info.kills)}</b></div>
       <div><span>${icoLabel('currency.xp', '#b9a6ff')}레벨</span><b>${info.level}</b></div>
-      <div><span>${icoLabel('ui.kill', '#ff9a7a')}처치</span><b>${info.kills}</b></div>
-      <div><span>${icoLabel('currency.gold', '#ffd166')}금화</span><b>${info.gold}</b></div>
-      <div><span>${icoLabel('class.' + info.hero.id, info.hero.aura || '#d6b06e')}영웅</span><b>${info.hero.name}</b></div>
+      <div><span>${icoLabel('currency.gold', '#ffd166')}금화</span><b>${fmtGold(info.gold)}</b></div>
+      <div><span>${icoLabel('ui.forge', '#ffb0a0')}초당 피해</span><b>${fmtGold(Math.round(Number(info.dps) || 0))}</b></div>
     </div>
-    <div class="ov-weapons">${wl}</div>`;
+    ${overContribHtml(info)}`;
   // 영구 금전 정산 표시 — 보상 내역(기본/보스/난이도/전장/최초 클리어) + 도전과제
   const rewardEl = $('#over-reward');
-  const r = info.reward || { ok: false, reason: 'login', pct: info.pct, gold: 0, lines: [] };
-  if (r.ok) {
+  // PHASE G — 보상이 0금전이면 큰 금빛 카드(+"+"0 금전")를 띄우지 않는다. 짧은 줄 + 다음 목표만.
+  if (r.ok && Number(r.gold) === 0) {
+    rewardEl.className = 'over-reward none';
+    rewardEl.innerHTML =
+      `<p class="rw-none">${icoLabel('currency.gold', '#c9b18c')}이번 판 보상 <b>0금전</b></p>` +
+      `<p class="rw-nonehint">${win ? '정산할 금전이 없었다' : '진행도가 쌓이면 금전이 된다 — 보스 처치·최초 클리어가 큰 몫이다'}</p>` +
+      `<p class="rw-next">${nextGoalHtml()}</p>`;
+  } else if (r.ok) {
     const rows = (r.lines || [])
       .map((l) => `<li class="rw-line rw-${l.kind}"><span>${escapeHtml(l.label)}</span><b>+${fmtGold(l.gold)}</b></li>`)
       .join('');
@@ -2146,7 +2267,7 @@ function showOver(info) {
       `<div class="rw-head"><b>${iconSvg('currency.gold', '#ffd166', 16)} +${fmtGold(r.gold)} 금전</b><span>보유 ${fmtGold(r.totalGold)}금전</span></div>` +
       `<ul class="rw-lines">${rows}${chRows}</ul>` +
       `<p class="rw-calc">${rewardCalcHtml(r)}</p>` +
-      `<p class="rw-coins">전투 중 금화 <b>${fmtGold(info.gold || 0)}</b> · 처치 <b>${fmtGold(info.kills || 0)}</b> · 레벨 <b>${info.level}</b><span>금화는 이 판에서만 쓰인다 · 결과 금전은 계정에 남는다</span></p>` +
+      `<p class="rw-coins">전투 중 금화 <b>${fmtGold(info.gold || 0)}</b> · 처치 <b>${fmtGold(info.kills || 0)}</b> · 레벨 <b>${info.level}</b><span> — 금화는 이 판에서만 쓰인다 · 결과 금전은 계정에 남는다</span></p>` +
       (chRows ? '<p class="rw-note">도전과제 보상은 홈의 <b>도전과제</b>에서 수령한다 — “받기”를 눌러야 들어온다.</p>' : '') +
       (badges.length ? `<p class="rw-badges">${badges.map((b) => `<i>${escapeHtml(b)}</i>`).join('')}</p>` : '') +
       `<p class="rw-next">${nextGoalHtml()}</p>` +
