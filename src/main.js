@@ -136,27 +136,84 @@ if (typeof ResizeObserver !== 'undefined') {
   new ResizeObserver(() => fit()).observe(app);
 }
 
+// ---------- PHASE D — 영웅 전술 요약(표시 전용 문구) ----------
+// 수치·능력치·무기는 data.js에서 그대로 읽는다. 여기 문구는 '어떻게 싸우는가'만 설명한다.
+const HERO_TACTICS = {
+  amazon: {
+    role: '원거리 · 기동',
+    style: '부채꼴 화살로 넓게 견제하고, 거리를 벌려 싸운다.',
+    edge: '화살 관통 · 다수 적중',
+    caution: '단일 화력이 낮다',
+  },
+  sorceress: {
+    role: '원거리 · 광역',
+    style: '얼음과 번개로 무리를 묶고, 한 번에 지운다.',
+    edge: '광역 · 연쇄 냉기',
+    caution: '붙으면 무너진다',
+  },
+  barbarian: {
+    role: '근접 · 돌파',
+    style: '회오리와 망치로 적진을 갈아버린다.',
+    edge: '근접 광역 · 밀어내기',
+    caution: '원거리 견제가 없다',
+  },
+};
+const tacticsOf = (h) => HERO_TACTICS[h.id] || { role: h.title, style: h.perk, edge: '', caution: '' };
+
+// 대표 스탯 4종 — 막대 폭은 기존 기준값(최대치)을 그대로 쓰고, 순위만 활성 직업 사이에서 계산한다.
+const STAT_ROWS = [
+  { k: '체력', key: 'hp', max: 150, fmt: (v) => String(Math.round(v)) },
+  { k: '공격', key: 'dmg', max: 1.2, fmt: (v) => String(+Number(v).toFixed(2)) },
+  { k: '이동', key: 'speed', max: 230, fmt: (v) => String(Math.round(v)) },
+  { k: '흡수', key: 'pickup', max: 110, fmt: (v) => String(Math.round(v)) },
+];
+/** 활성 직업(2~5명) 사이의 스탯 순위 — 같은 값은 같은 순위 */
+function statRanks(heroes = activeHeroes()) {
+  const out = {};
+  for (const s of STAT_ROWS) {
+    const vals = [...new Set(heroes.map((h) => h[s.key]))].sort((a, b) => b - a);
+    out[s.key] = new Map(heroes.map((h) => [h.id, vals.indexOf(h[s.key]) + 1]));
+  }
+  return out;
+}
+function rankedStats(h, ranks) {
+  return STAT_ROWS.map((s) => {
+    const rank = (ranks[s.key] && ranks[s.key].get(h.id)) || 1;
+    return { ...s, rank, n: s.fmt(h[s.key]), pct: Math.round(Math.min(1, Math.max(0.02, h[s.key] / s.max)) * 100) };
+  });
+}
+
 // ---------- 홈: 영웅 선택 ----------
 function renderHeroes() {
   // v2.7 — 비활성 직업이 선택된 상태라면 활성 직업으로 안전하게 전환
   if (!isHeroEnabled(selectedHero)) selectedHero = resolveHeroId(selectedHero);
   const list = $('#hero-list');
   const heroes = activeHeroes();
+  const ranks = statRanks(heroes);
   list.dataset.count = String(heroes.length);
   list.innerHTML = heroes.map(
-    (h) => `
-    <button class="hero-card ${h.id === selectedHero ? 'sel' : ''}" data-hero="${h.id}" style="--aura:${h.aura}" aria-pressed="${h.id === selectedHero ? 'true' : 'false'}" title="${h.name} — ${h.title}">
+    (h) => {
+      const tac = tacticsOf(h);
+      const top = rankedStats(h, ranks).find((s) => s.rank === 1) || rankedStats(h, ranks)[0];
+      return `
+    <button class="hero-card ${h.id === selectedHero ? 'sel' : ''}" data-hero="${h.id}" style="--aura:${h.aura}" aria-pressed="${h.id === selectedHero ? 'true' : 'false'}" title="${h.name} — ${h.title} · ${tac.role}">
       <span class="hero-card-glow"></span>
       <span class="hero-card-sigil" title="${h.name} · ${h.title}">${iconSvg('class.' + h.id, h.aura, 17)}</span>
       <img class="hero-card-img" src="${asset(h.img)}" alt="${h.name}" draggable="false" />
       <span class="hero-card-body">
         <span class="hero-card-name">${h.name}</span>
         <span class="hero-card-title">${h.title}</span>
+        <span class="hero-card-roleline">${tac.role}</span>
+        <span class="hero-card-meta">
+          <span class="hero-card-role">${tac.role}</span>
+          <span class="hero-card-top" title="3직업 중 ${top.k} 1위 — ${top.n}">${iconSvg('ui.star', '#ffd166', 10)}<b>${top.k} 1위</b></span>
+        </span>
         <span class="hero-card-perk">${h.perk}</span>
         <span class="hero-card-kit" aria-hidden="true">${weaponsFor(h.id).map((id) => wIcon(id, false, WEAPONS[id].color, 13)).join('')}</span>
       </span>
       <span class="hero-card-mark" aria-hidden="true">선택</span>
-    </button>`
+    </button>`;
+    }
   ).join('');
   list.querySelectorAll('.hero-card').forEach((el) => {
     el.addEventListener('click', () => {
@@ -217,8 +274,13 @@ function renderArsenal() {
   const box = $('#home-arsenal');
   if (!box) return;
   const h = heroById(selectedHero) || heroById(DEFAULT_HERO_ID);
+  const sig = WEAPONS[h.weapon] || WEAPONS[weaponsFor(h.id)[0]] || null;
+  const sigPassive = sig && PASSIVES[sig.passive] ? PASSIVES[sig.passive].name : '';
+  const sigLabel = sig
+    ? `${h.name} 주력 <b>${sig.name}</b><i aria-hidden="true">→</i><b class="evo">${sig.evo.name}</b><em>${sigPassive}</em>`
+    : `${h.name} 초월 진화`;
   box.innerHTML =
-    `<span class="arsenal-label">${h.name} 초월 진화 — 스킬 Lv.5 + 짝꿍 패시브 Lv.1</span>` +
+    `<span class="arsenal-label" title="초월 진화 — 스킬 Lv.5 + 짝꿍 패시브 Lv.1이면 열린다">${sigLabel}</span>` +
     weaponsFor(h.id)
       .map((id) => WEAPONS[id])
       .map(
@@ -277,35 +339,43 @@ function saveRecord(info) {
 function renderHeroDetail() {
   const h = heroById(selectedHero) || heroById(DEFAULT_HERO_ID);
   const skills = weaponsFor(h.id).map((id) => WEAPONS[id]);
-  // PHASE C — 막대(상대값)와 수치(실제값)를 함께 보여 직업 간 비교가 가능하게 한다
-  const bars = [
-    { k: '체력', v: h.hp / 150, n: String(h.hp) },
-    { k: '공격', v: h.dmg / 1.2, n: String(+h.dmg.toFixed(2)) },
-    { k: '이동', v: h.speed / 230, n: String(h.speed) },
-    { k: '흡수', v: h.pickup / 110, n: String(h.pickup) },
-  ];
+  const tac = tacticsOf(h);
+  const bars = rankedStats(h, statRanks());
+  const top = bars.find((b) => b.rank === 1) || bars[0];
+  const low = bars.reduce((m, b) => (b.rank > m.rank ? b : m), bars[0]);
+  const sig = WEAPONS[h.weapon] || skills[0];
+  const sigPassive = PASSIVES[sig.passive].name;
   $('#hero-detail').innerHTML = `
     <div class="hd-art" style="--aura:${h.aura}">
       <img class="hd-portrait" src="${asset(h.img)}" alt="${h.name}" draggable="false" />
     </div>
     <div class="hd-info">
-      <div class="hd-name"><span class="hd-sigil">${iconSvg('class.' + h.id, h.aura, 22)}</span>${h.name}<span class="hd-title">${h.title}</span></div>
+      <div class="hd-name">${h.name}<span class="hd-sigil">${iconSvg('class.' + h.id, h.aura, 22)}</span><span class="hd-title">${h.title}</span></div>
+      <p class="hd-style">${tac.style}</p>
       <div class="hd-perk">${h.perk}</div>
-      <div class="hd-bars">
+      <div class="hd-bars" aria-label="대표 능력치 — 3직업 비교">
         ${bars
           .map(
-            (b) => `<div class="hd-bar"><span>${b.k}</span><i><em style="width:${Math.round(Math.min(1, b.v) * 100)}%"></em></i><b>${b.n}</b></div>`
+            (b) => `<div class="hd-bar${b.rank === 1 ? ' top' : ''}${b.rank === low.rank && b.k === low.k ? ' low' : ''}" title="${b.k} ${b.n} — 활성 직업 중 ${b.rank}위"><span>${b.k}</span><i><em style="width:${b.pct}%"></em></i><b>${b.n}</b></div>`
           )
           .join('')}
+      </div>
+      <div class="hd-sig" title="주력 무기 — ${sig.name} → ${sig.evo.name} · 짝 패시브 ${sigPassive}">
+        <span class="hd-sig-k">주력</span>${wIcon(sig.id, false, sig.color, 14)}<b>${sig.name}</b><i aria-hidden="true">→</i>${wIcon(sig.id, true, sig.evo.color, 14)}<b class="evo">${sig.evo.name}</b><u>${sigPassive}</u>
       </div>
       <div class="hd-skills">
         ${skills
           .map(
             (w, i) =>
-              `<span class="hd-skill${i === 0 ? ' start' : ''}" style="--c:${w.color}" title="${w.name} — ${w.flavor}">${wIcon(w.id, false, w.color, 15)}<b>${w.name}</b>${i === 0 ? '<i>시작</i>' : ''}</span>`
+              `<span class="hd-skill${i === 0 ? ' start' : ''}" style="--c:${w.color}" title="${w.name} — ${w.flavor} · 초월 ${w.evo.name} · 짝 패시브 ${PASSIVES[w.passive].name}">${wIcon(w.id, false, w.color, 15)}<b>${w.name}</b>${i === 0 ? '<i>시작</i>' : ''}</span>`
           )
           .join('')}
       </div>
+    </div>
+    <div class="hd-tactics" style="--aura:${h.aura}">
+      <span class="hd-tac role" title="전투 스타일 — ${tac.style}">${iconSvg('class.' + h.id, h.aura, 12)}<b>${tac.role}</b><em>${tac.style}</em></span>
+      <span class="hd-tac good" title="강점 — ${tac.edge}">${iconSvg('ui.star', '#ffd166', 11)}<b>강점 ${top.k} 1위</b><em>${tac.edge}</em></span>
+      <span class="hd-tac bad" title="약점 — ${tac.caution}">${iconSvg('ui.alert', '#ff9a86', 11)}<b>약점 ${low.k} 최저</b><em>${tac.caution}</em></span>
     </div>`;
 }
 

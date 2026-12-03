@@ -113,6 +113,10 @@
 }
 /* 좁은 화면 — 아이디 줄 / 지갑 / 메뉴 줄로 3단 정리(가로 스크롤 없이 44px 타겟 유지) */
 @media (max-width: 619px) {
+  /* 폰 세로 — 조작 안내 줄은 하단 '안내' 링크와 같은 곳으로 가므로 접는다(PHASE D: 상세 정보 자리) */
+  .home-steps {
+    display: none;
+  }
   .account-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -420,6 +424,46 @@
   color: var(--ds-text-3);
   white-space: nowrap;
 }
+/* PHASE D — 카드의 전투 스타일·대표 스탯 배지(좁은 폰에서는 상세가 대신한다) */
+.hero-card-roleline {
+  font-size: var(--ds-fs-2xs);
+  color: #b8a17d;
+  white-space: nowrap;
+}
+.hero-card-meta {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 1px;
+}
+.hero-card-role {
+  min-width: 0;
+  font-size: var(--ds-fs-2xs);
+  letter-spacing: 0.02em;
+  color: #cdb994;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hero-card-top {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: 1px solid rgba(214, 176, 110, 0.34);
+  border-radius: var(--ds-radius-pill);
+  background: rgba(58, 42, 20, 0.5);
+  color: var(--ds-gold-hi);
+  font-size: var(--ds-fs-2xs);
+  line-height: 16px;
+  white-space: nowrap;
+}
+.hero-card-top b {
+  font-weight: 700;
+}
 .hero-card-mark {
   position: absolute;
   top: 4px;
@@ -513,6 +557,18 @@
 .hd-sigil {
   display: inline-flex;
   flex: 0 0 auto;
+  order: -1;
+}
+.hd-title {
+  order: 2;
+}
+/* 전투 스타일 한 줄 — 태블릿·PC에서만(폰은 아래 전술 칩이 대신한다) */
+.hd-style {
+  display: none;
+  margin: 0;
+  font-size: var(--ds-fs-xs);
+  line-height: 1.4;
+  color: #bda887;
 }
 .hd-title {
   font-family: var(--serif);
@@ -562,6 +618,60 @@
   color: #e6cfa8;
   font-variant-numeric: tabular-nums;
 }
+/* 대표 스탯 비교 — 1위는 금빛, 최저는 식은 붉은빛 */
+.hd-bar.top em {
+  background: linear-gradient(90deg, #a06a24, #ffd98a);
+  box-shadow: 0 0 7px rgba(255, 210, 130, 0.4);
+}
+.hd-bar.top b {
+  color: var(--ds-gold-hi);
+}
+.hd-bar.low em {
+  background: linear-gradient(90deg, #5a2a22, #a8564a);
+}
+.hd-bar.low b {
+  color: #d9a99b;
+}
+
+/* 주력 무기 → 초월 · 짝 패시브 (태블릿·PC) */
+.hd-sig {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--ds-fs-2xs);
+  color: var(--ds-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.hd-sig-k {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border-radius: var(--ds-radius-pill);
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid var(--ds-line);
+  letter-spacing: 0.08em;
+}
+.hd-sig b {
+  font-weight: 600;
+  color: #d7c3a1;
+}
+.hd-sig b.evo {
+  color: var(--ds-gold-hi);
+}
+.hd-sig i {
+  font-style: normal;
+  color: #8d7a60;
+}
+.hd-sig u {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border-radius: var(--ds-radius-pill);
+  background: rgba(60, 44, 18, 0.5);
+  border: 1px solid rgba(214, 176, 110, 0.3);
+  color: #e6cfa8;
+  text-decoration: none;
+}
 .hd-skills {
   display: flex;
   flex-wrap: wrap;
@@ -572,7 +682,9 @@
 .hd-skill {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 4px;
+  min-height: 20px;
   padding: 1px 6px 1px 3px;
   border-radius: var(--ds-radius-pill);
   border: 1px solid color-mix(in srgb, var(--c) 36%, #2a1e15);
@@ -598,6 +710,64 @@
 .hd-skill.start {
   border-color: color-mix(in srgb, var(--c) 72%, #4a3a22);
   box-shadow: 0 0 8px color-mix(in srgb, var(--c) 24%, transparent);
+}
+
+/* PHASE D — 전투 스타일 · 강점 · 약점 한 줄 요약(상세 패널 전체 폭) */
+.hd-tactics {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.hd-tac {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-radius-pill);
+  background: rgba(0, 0, 0, 0.38);
+  font-size: var(--ds-fs-2xs);
+  line-height: 18px;
+  color: #cdb994;
+}
+.hd-tac b {
+  font-weight: 700;
+  color: #f0dfbe;
+  white-space: nowrap;
+}
+.hd-tac em {
+  display: none;
+  font-style: normal;
+  font-size: var(--ds-fs-2xs);
+  color: var(--ds-text-3);
+  white-space: nowrap;
+}
+.hd-tac em::before {
+  content: '·';
+  margin-right: 4px;
+  color: #6b5a45;
+}
+.hd-tac.role {
+  border-color: color-mix(in srgb, var(--aura, #d6b06e) 42%, #2a1e15);
+}
+.hd-tac.role b {
+  color: var(--ds-gold-hi);
+}
+.hd-tac.good {
+  border-color: rgba(214, 176, 110, 0.38);
+  background: rgba(58, 42, 18, 0.42);
+}
+.hd-tac.bad {
+  border-color: rgba(255, 120, 96, 0.3);
+  background: rgba(52, 18, 13, 0.4);
+}
+.hd-tac.bad b {
+  color: #ffcbbd;
 }
 
 /* 초월 진화 — 상세의 무기 목록과 겹치지 않게 '진화 결과'만 한 줄로 */
@@ -643,6 +813,29 @@
 }
 .home-arsenal svg {
   flex: 0 0 auto;
+}
+
+/* 초월 안내줄 — 주력 무기 → 초월 · 시너지 패시브 요약 */
+.arsenal-label b {
+  font-weight: 700;
+  color: #d7c3a1;
+}
+.arsenal-label b.evo {
+  color: var(--ds-gold-hi);
+}
+.arsenal-label i {
+  margin: 0 3px;
+  font-style: normal;
+  color: #8d7a60;
+}
+.arsenal-label em {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: var(--ds-radius-pill);
+  background: rgba(60, 44, 18, 0.5);
+  border: 1px solid rgba(214, 176, 110, 0.3);
+  color: #e6cfa8;
+  font-style: normal;
 }
 
 /* ---------- 5. 하단: 난이도 · 출격 ---------- */
@@ -1019,7 +1212,29 @@
   .hero-card-perk {
     display: block;
   }
+  .hero-card-meta {
+    display: flex;
+  }
+  .hero-card-roleline {
+    display: none;
+  }
   .hero-card-sigil {
+    display: none;
+  }
+  /* 상세 — 전투 스타일·주력 요약을 보여 주고, 무기 칩은 2열 */
+  .hd-style {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: var(--ds-fs-2xs);
+  }
+  .hd-sig {
+    display: flex;
+  }
+  /* 태블릿은 상세 열이 좁아 아이콘·패시브 칩을 접고 이름만 남긴다 */
+  .hd-sig .ds-ico,
+  .hd-sig u {
     display: none;
   }
   .hero-card-mark {
@@ -1180,13 +1395,22 @@
   .hero-card-perk {
     display: none;
   }
+  .hero-card-meta {
+    display: flex;
+    gap: 5px;
+    margin-top: 0;
+  }
+  .hero-card-roleline {
+    display: none;
+  }
   .hero-card-sigil {
     display: none;
   }
+  /* 카드 본문(전술 역할·대표 스탯)과 겹치지 않게 선택 표시는 우상단으로 */
   .hero-card-mark {
-    top: auto;
+    top: 4px;
     right: 5px;
-    bottom: 5px;
+    bottom: auto;
     font-size: var(--ds-fs-2xs);
     padding: 0 5px;
   }
@@ -1223,6 +1447,11 @@
   }
   .hd-skill b {
     font-size: var(--ds-fs-2xs);
+  }
+  /* 가로 낮은 화면 — 3단 가운데 칸이 좁아 스타일 문장·주력 줄은 접고, 전술 칩만 남긴다 */
+  .hd-style,
+  .hd-sig {
+    display: none;
   }
   .home-arsenal {
     display: none;
@@ -1407,10 +1636,34 @@
   .hero-card-perk {
     display: block;
   }
+  .hero-card-meta {
+    display: flex;
+    margin-top: 2px;
+  }
+  .hero-card-roleline {
+    display: none;
+  }
+  .hero-card-top {
+    line-height: 17px;
+  }
   .hero-card-kit {
     gap: 3px;
     margin-top: 3px;
     opacity: 0.8;
+  }
+  /* 상세 — 전투 스타일 문장과 주력 무기 요약 */
+  .hd-style {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: var(--ds-fs-xs);
+  }
+  .hd-sig {
+    display: flex;
+  }
+  .hd-tac {
+    line-height: 20px;
   }
   .hero-card-kit svg {
     width: 15px;
@@ -1493,6 +1746,28 @@
     padding: 3px 9px 3px 5px;
   }
   .hd-skill b {
+    font-size: var(--ds-fs-xs);
+  }
+  .hero-detail .hd-skills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hd-skill i {
+    display: none;
+  }
+  .hd-tac em {
+    display: inline;
+  }
+  .hd-tac.role em {
+    display: none;
+  }
+  .hd-tac {
+    line-height: 20px;
+  }
+  .hd-sig {
+    font-size: var(--ds-fs-2xs);
+  }
+  .hd-style {
     font-size: var(--ds-fs-xs);
   }
   .home-arsenal {
@@ -1585,6 +1860,20 @@
 }
 
 /* ---------- 9b. 1024~1279px : 하단을 2열(난이도 | 출격) + 안내·기록 한 줄로 ---------- */
+/* 1024~1279px + 낮은 PC(1024×768 등) — 전투 스타일 문장은 접고 전술 칩으로 대신한다(상세 높이 확보) */
+@media (min-width: 1024px) and (max-width: 1279px) and (max-height: 800px) {
+  .hd-style {
+    display: none;
+  }
+}
+
+/* 1280px~ 상세 열이 넓어지면 무기 칩 3×2 */
+@media (min-width: 1280px) {
+  .hero-detail .hd-skills {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (min-width: 1024px) and (max-width: 1279px) {
   .home-bottom {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1609,6 +1898,18 @@
   }
   .diff-btn .diff-mul {
     white-space: nowrap;
+  }
+  /* 1024~1279px은 상세 열이 좁아 초월 칩 6개가 5+1로 갈라진다 — 3×2 그리드로 고정 */
+  #home-arsenal {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px 6px;
+  }
+  #home-arsenal .arsenal-label {
+    grid-column: 1 / -1;
+  }
+  #home-arsenal .arsenal-chip {
+    justify-content: flex-start;
   }
 }
 
@@ -1672,10 +1973,28 @@
   }
 }
 
+/* ---------- 11b. PC이면서 세로 790px 이상(1280×800 등) : 일러스트를 키워 상세 패널을 채운다 ---------- */
+@media (min-width: 1024px) and (min-height: 790px) {
+  .hd-portrait {
+    height: 300px;
+  }
+  .hero-card {
+    min-height: 112px;
+  }
+  .hero-card-img {
+    width: 100%;
+    height: 116px;
+  }
+  .hero-detail {
+    gap: 14px 28px;
+    padding: 18px 26px;
+  }
+}
+
 /* ---------- 12. 초소형 폰(≤400px · 높이 ≤700px) ---------- */
 @media (max-width: 400px) and (max-height: 700px) {
   .home-wrap {
-    gap: 4px;
+    gap: 3px;
     padding-left: 9px;
     padding-right: 9px;
   }
@@ -1692,12 +2011,22 @@
     font-size: 0.66em;
     letter-spacing: 0.08em;
   }
+  /* 초소형 폰 — 영웅 선택 라벨은 3장의 카드가 이미 말한다(세로 16px 확보) */
+  .home-select-label {
+    display: none;
+  }
   .hero-card {
-    min-height: 82px;
-    padding: 4px 3px;
+    min-height: 78px;
+    padding: 3px;
   }
   .hero-card-img {
-    height: 56px;
+    height: 50px;
+  }
+  .hero-card-roleline {
+    line-height: 12px;
+  }
+  #account-bar {
+    padding: 4px 7px 5px;
   }
   .hero-card-title {
     display: none;
@@ -1766,4 +2095,37 @@
 }
 .settings-mode .pause-buttons {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- 14. PHASE D — 폰 세로: 조작 안내 줄을 접고, 블록 간격을 한 단계 조인다 ---------- */
+@media (max-width: 619px) {
+  .home-wrap {
+    gap: 3px;
+  }
+  #screen-home .home-steps {
+    display: none;
+  }
+  /* 폰 카드 — 이름 아래에 수식 대신 전투 역할을 보여 준다(수식은 상세에 남는다) */
+  .hero-card-title {
+    display: none;
+  }
+  /* 폰에서도 초월 칩은 3×2로 — 4+2로 갈라지지 않게 */
+  #home-arsenal {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px 5px;
+  }
+  #home-arsenal .arsenal-label {
+    grid-column: 1 / -1;
+  }
+  #home-arsenal .arsenal-chip {
+    justify-content: flex-start;
+  }
+}
+
+/* 초소형 폰(360×640)은 초월 칩까지 넣으면 한 화면에 들어가지 않는다 — 상세의 무기 6칩이 같은 정보를 남긴다 */
+@media (max-width: 400px) and (max-height: 700px) {
+  #screen-home #home-arsenal {
+    display: none;
+  }
 }
