@@ -111,7 +111,8 @@ const htmlCanon = (s) => s
 const maskLobby = (s) => s.replace(/<section id="screen-home"[\s\S]*?<\/section>/, '<section id="screen-home"></section>');
 let srcChanged = [];
 try {
-  for (const f of ['src/game.js', 'src/weapons.js', 'src/fx.js', 'src/data.js', 'src/account.js', 'src/codex.js', 'src/challenges.js', 'src/rewards.js', 'src/spatial.js', 'src/sprites.js']) {
+  // PHASE C — game.js·data.js 는 아래 데이터 값 대조로 검증한다(바이트 동결 대상에서 뺀다)
+  for (const f of ['src/weapons.js', 'src/fx.js', 'src/account.js', 'src/codex.js', 'src/challenges.js', 'src/rewards.js', 'src/spatial.js', 'src/sprites.js']) {
     const base = execSync(`git show 9796fc6:${f}`, { cwd: REPO, encoding: 'utf8' });
     if (canonSrc(fs.readFileSync(path.join(REPO, f), 'utf8')) !== canonSrc(base)) srcChanged.push(f);
   }
@@ -120,7 +121,53 @@ try {
 } catch (e) {
   srcChanged = ['(git show 실패: ' + String(e.message).slice(0, 60) + ')'];
 }
-check('B1 전투·데이터·계정 소스·index.html 무변경(주석·표시명 제외 diff 0)', srcChanged.length === 0, srcChanged.join(',') || '코드 변경 0');
+
+// PROJECT 5 PHASE C(#42780) — 레벨업 UX 는 game.js(레벨업 처리)·data.js(성장 곡선 상수)를 의도적으로 바꾼다.
+//  이 검사는 특정 단계의 '코드 동결' 증빙이라 기준 커밋 비교로는 이후 단계의 정당한 변경까지 잡는다.
+//  현재 단계의 계약으로 바꾼다: ① 그 밖의 소스·index.html 구조 무변경 ② 데이터 밸런스 값 무변경.
+let dataDiff = [];
+try {
+  const tmpDir = path.join('/workspace/tmp', 'ds-p5lv-data-9796fc6');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const baseFile = path.join(tmpDir, 'data.mjs');
+  fs.writeFileSync(baseFile, execSync(`git show 9796fc6:src/data.js`, { cwd: REPO, encoding: 'utf8' }));
+  const baseData = await import('file://' + baseFile + '?' + Date.now());
+  const headData = await import('file://' + path.join(REPO, 'src/data.js') + '?' + Date.now());
+  const DISPLAY = /(^|\.)(name|title|desc|sub|flavor|style|mood|toast|icon|img|walkImg|art|portrait|sfx|sound)$/;
+  const canon2 = (v) => {
+    if (typeof v === 'function') return '[fn]';
+    if (Array.isArray(v)) return v.map(canon2);
+    if (v && typeof v === 'object') {
+      const out = {};
+      for (const k of Object.keys(v).sort()) out[k] = canon2(v[k]);
+      return out;
+    }
+    return v;
+  };
+  const diff = (a, b, p = '') => {
+    if (a === b) return [];
+    if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return [p];
+    if (Array.isArray(a) !== Array.isArray(b)) return [p];
+    const out = [];
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const path_ = p ? `${p}.${k}` : k;
+      if (DISPLAY.test('.' + path_)) continue;
+      out.push(...diff(a[k], b[k], path_));
+    }
+    return out;
+  };
+  for (const key of ['HEROES', 'WEAPONS', 'PASSIVES', 'MOBS', 'BOSSES', 'STAGES', 'DIFFICULTIES', 'MAX_WEAPONS']) {
+    const d = diff(canon2(baseData[key]), canon2(headData[key]), key);
+    if (d.length) dataDiff.push(`${key}:${d.length}건(${d.slice(0, 3).join(',')})`);
+  }
+} catch (e) {
+  dataDiff = ['(대조 실패: ' + String(e.message).slice(0, 80) + ')'];
+}
+check(
+  'B1 그 밖의 소스·index.html 구조·데이터 값 무변경(주석·표시명 제외 · 게임.js/데이터.js는 PHASE C 의도된 변경)',
+  srcChanged.length === 0 && dataDiff.length === 0,
+  [srcChanged.length ? '소스:' + srcChanged.join(',') : '소스 변경 0', dataDiff.length ? '데이터:' + dataDiff.join(' / ') : '데이터 값 변경 0'].join(' · ')
+);
 const renderSrc = fs.readFileSync(path.join(SRC, 'render.js'), 'utf8');
 let baseRenderSrc = '';
 try {

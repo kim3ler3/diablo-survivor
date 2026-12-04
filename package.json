@@ -1,9 +1,9 @@
 {
   "name": "diablo-survivor",
   "private": true,
-  "version": "3.3.0",
+  "version": "3.4.0",
   "type": "module",
-  "description": "다크 서바이버스 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v3.3.0 PROJECT 4 UI/UX 리뉴얼 · 6해상도 전 화면 감사 · 저장 호환 100%)",
+  "description": "다크 서바이버스 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v3.4.0 PROJECT 5 PHASE C 레벨업 UX — 레벨업 방식 3종(수동·간편 성장·자동 성장) · 선택창 37.6회→19.9회 · 보물상자 자동 · 저장 호환 100%)",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5241",
     "build": "vite build",
@@ -66,7 +66,11 @@
     "verify:project3:k:regressions": "bash scripts/run-project3-phase-k-regressions.sh all",
     "shot:project3:l": "node scripts/shot-project3-phase-l.mjs",
     "shot:ip-rename": "node scripts/shot-ip-rename-verify.mjs",
-    "verify:live:project3": "node scripts/verify-live-project3.mjs"
+    "verify:live:project3": "node scripts/verify-live-project3.mjs",
+    "verify:project5:levelup": "node scripts/verify-project5-levelup.mjs",
+    "audit:project5:levelup": "node scripts/audit-project5-levelup-layout.mjs --root dist-debug --tag dbg --vp all",
+    "analyze:project5:levelup": "node scripts/analyze-levelup.mjs",
+    "shot:project5:levelup": "node scripts/shot-levelup-ux.mjs"
   },
   "devDependencies": {
     "vite": "^7.1.3"

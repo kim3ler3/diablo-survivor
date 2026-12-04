@@ -251,16 +251,68 @@ const canonSrc = (src) => src
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/\/\/[^\n]*/g, '')
   .replace(/'[^'\n]*'/g, (m) => (/[가-힣]/.test(m) || /\s/.test(m.slice(1, -1)) ? "''" : m));
+// PROJECT 5 PHASE C(#42780) — 레벨업 UX 단계는 game.js(레벨업 처리)·data.js(성장 곡선 상수)를 의도적으로 바꾼다.
+//  이 검사는 원래 'PHASE G 는 그리기 전용'을 증명하던 것이라 지금 기준(PHASE G 커밋 2fcef04)과 비교하면
+//  이후 단계의 정당한 변경까지 위반으로 잡는다. 현재 단계에서 지켜야 할 계약으로 바꾼다:
+//   ① 연출·무기 구현(weapons.js·fx.js)은 PHASE G 그대로다 — 주석·표시명 말고는 한 글자도 다르지 않다.
+//   ② 데이터의 밸런스 값(직업·무기·패시브·몹·보스·스테이지·난이도)은 값 단위로 같다(추가된 상수만 다르다).
 let srcChanged = [];
 try {
-  for (const f of ['src/game.js', 'src/weapons.js', 'src/fx.js', 'src/data.js']) {
+  for (const f of ['src/weapons.js', 'src/fx.js']) {
     const base = execSync(`git show 2fcef04:${f}`, { cwd: REPO, encoding: 'utf8' });
     if (canonSrc(fs.readFileSync(path.join(REPO, f), 'utf8')) !== canonSrc(base)) srcChanged.push(f);
   }
 } catch (e) {
   srcChanged = ['(git show 실패: ' + String(e.message).slice(0, 60) + ')'];
 }
-check('전투·무기·연출·데이터 소스의 코드는 그대로다(PHASE G는 그리기 전용 · v3.2.0은 주석·표시명만)', srcChanged.length === 0, srcChanged.join(',') || '코드 변경 0');
+// (아래에서 데이터 대조와 함께 한 항목으로 판정한다 — 검사 항목 수는 단계별 기준(21스위트 1,685)을 유지한다)
+
+// ② 데이터 밸런스 값 대조 — PHASE G 커밋의 data.js 를 임시 파일로 꺼내 값 단위로 비교한다
+let dataDiff = [];
+try {
+  const tmpDir = path.join('/workspace/tmp', 'ds-p5lv-data-base');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const baseFile = path.join(tmpDir, 'data.mjs');
+  fs.writeFileSync(baseFile, execSync(`git show 2fcef04:src/data.js`, { cwd: REPO, encoding: 'utf8' }));
+  const baseData = await import('file://' + baseFile);
+  const headData = await import('file://' + path.join(REPO, 'src/data.js') + '?p5lv=' + Date.now());
+  // 표시 문자열(이름·설명·아이콘 경로)은 밸런스가 아니다 — 숫자·ID·구조만 본다
+  const DISPLAY = /(^|\.)(name|title|desc|sub|flavor|style|mood|toast|icon|img|walkImg|art|portrait|sfx|sound)$/;
+  const canon = (v) => {
+    if (typeof v === 'function') return '[fn]';
+    if (Array.isArray(v)) return v.map(canon);
+    if (v && typeof v === 'object') {
+      const out = {};
+      for (const k of Object.keys(v).sort()) out[k] = canon(v[k]);
+      return out;
+    }
+    return v;
+  };
+  const diff = (a, b, p = '') => {
+    if (a === b) return [];
+    if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return [p];
+    if (Array.isArray(a) !== Array.isArray(b)) return [p];
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    const out = [];
+    for (const k of keys) {
+      const path_ = p ? `${p}.${k}` : k;
+      if (DISPLAY.test('.' + path_)) continue;
+      out.push(...diff(a[k], b[k], path_));
+    }
+    return out;
+  };
+  for (const key of ['HEROES', 'WEAPONS', 'PASSIVES', 'MOBS', 'BOSSES', 'STAGES', 'DIFFICULTIES', 'MAX_WEAPONS']) {
+    const d = diff(canon(baseData[key]), canon(headData[key]), key);
+    if (d.length) dataDiff.push(`${key}:${d.length}건(${d.slice(0, 3).join(',')})`);
+  }
+} catch (e) {
+  dataDiff = ['(대조 실패: ' + String(e.message).slice(0, 80) + ')'];
+}
+check(
+  '전투 구현·데이터 값은 그대로다(weapons.js·fx.js 무변경 · 직업·무기·패시브·몹·보스·스테이지·난이도 값 변경 0)',
+  srcChanged.length === 0 && dataDiff.length === 0,
+  [srcChanged.length ? '소스:' + srcChanged.join(',') : '소스 변경 0', dataDiff.length ? '데이터:' + dataDiff.join(' / ') : '데이터 값 변경 0'].join(' · ')
+);
 const ORIG_RANDOM = Math.random;
 function seedMath(seed = 12345) {
   let s = seed >>> 0 || 1;

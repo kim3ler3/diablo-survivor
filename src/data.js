@@ -1163,3 +1163,21 @@ export const difficultyById = (id) => DIFFICULTIES.find((d) => d.id === id) || D
 export const WORLD = { w: 2800, h: 2200 };
 
 export const xpNeeded = (level) => Math.round(10 + (level - 1) * 6 + Math.floor(level / 4) * 5);
+
+// ---------- PROJECT 5 PHASE C · 레벨업 방식 3종 (#42780) ----------
+//  · manual   — 지금까지의 성장 곡선 그대로(매 레벨업마다 카드 3장 중 1장 선택). 엔진 기본값.
+//  · growth   — 간편 성장. 레벨업 자체를 줄이고(같은 판 경험치에서 33회 → 18~22회), 한 번 고른 카드가
+//               2단계 성장한다. 총 성장량은 기존과 비슷하게 유지하면서 선택창만 절반으로 줄이는 설계다.
+//  · auto     — 자동 성장. 선택창을 띄우지 않고 정해진 우선순위로 즉시 적용한다(토스트만).
+//  곡선 계수는 판당 레벨업 횟수를 실측으로 맞추기 위한 값이다(보고서 §검증 참조).
+export const LEVEL_MODES = ['manual', 'growth', 'auto'];
+export const DEFAULT_LEVEL_MODE = 'growth';
+/** 간편 성장 곡선의 후반 가중치 — 1레벨 요구량은 그대로 두고 레벨이 오를수록 가파르게 만든다 */
+export const GROWTH_CURVE_K = 0.15;
+export const xpNeededGrowth = (level, k = GROWTH_CURVE_K) =>
+  Math.round(xpNeeded(level) * (1 + Math.max(0, level - 1) * k));
+/** 성장 모드별 경험치 요구량 */
+export const xpNeededFor = (level, mode, k = GROWTH_CURVE_K) => (mode === 'manual' ? xpNeeded(level) : xpNeededGrowth(level, k));
+/** 간편 성장에서 카드 한 장이 올려 주는 성장 단계 */
+export const GROWTH_STEPS = 2;
+export const normalizeLevelMode = (m) => (LEVEL_MODES.includes(m) ? m : DEFAULT_LEVEL_MODE);

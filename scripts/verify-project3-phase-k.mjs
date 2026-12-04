@@ -439,6 +439,11 @@ async function openPage(port, opts = {}) {
     // 시나리오 1회 — 새 판을 만들고 프레임마다 지문을 남긴다
     window.__run = (cfg) => {
       const g = ds.game;
+      // PROJECT 5 PHASE C(#42780) — 화면 기본값이 간편 성장(경험치 곡선 다름)으로 바뀌었다.
+      //  기준 빌드와의 '전투 동등성'은 기존 곡선(수동)에서 비교해야 의미가 있다(전투 수치 자체의 무변경 증명).
+      //  간편/자동 성장의 실제 전투는 scripts/verify-project5-levelup.mjs 와 PHASE C 보고서가 따로 검증한다.
+      if (typeof g.setLevelMode === 'function') g.setLevelMode('manual'); // 기준 빌드에는 없는 API(가드)
+      if (typeof g.setRunLength === 'function') g.setRunLength(0);
       const st = window.__seed(cfg.seed);
       g.speed = 1;
       g.start(cfg.hero, cfg.stage, cfg.diff);

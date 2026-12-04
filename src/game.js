@@ -1,5 +1,5 @@
 // 다크 서바이버스 — 게임 코어 (상태 · 스폰 · 전투 · 픽업 · 레벨업)
-import { HEROES, WEAPONS, PASSIVES, PASSIVE_IDS, MOBS, BOSSES, STAGES, WORLD, xpNeeded, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, heroById, isHeroEnabled, isWeaponEnabled, MAX_WEAPONS, DEFAULT_HERO_ID, pickStageMob, stagePressure } from './data.js';
+import { HEROES, WEAPONS, PASSIVES, PASSIVE_IDS, MOBS, BOSSES, STAGES, WORLD, xpNeededFor, normalizeLevelMode, GROWTH_STEPS, GROWTH_CURVE_K, weaponsFor, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, heroById, isHeroEnabled, isWeaponEnabled, MAX_WEAPONS, DEFAULT_HERO_ID, pickStageMob, stagePressure } from './data.js';
 import { Audio } from './audio.js';
 import { createWeapon, updateWeapon, weaponStats, resetWeaponRuntime } from './weapons.js';
 import { FX, WEAPON_FX, HIT_FEEDBACK, classifyHitEvent, feedbackSpec, readFxPrefs, writeFxPrefs, fxShakeScale, fxRand, fxRandRange } from './fx.js';
@@ -82,6 +82,20 @@ export class Game {
     //   판과 무관한 설정이므로 reset()이 지우지 않는다.
     this.fxPrefs = readFxPrefs();
     this.fxEnabled = true; // (검증 전용 스위치 — 사용자 UI에는 없다. 끄면 연출이 만들어지지 않을 뿐 판정은 같다)
+    // PROJECT 5 PHASE C (#42780) — 레벨업 방식. 엔진 기본값은 지금까지의 동작(manual)이고,
+    //   화면(main.js)이 저장된 사용자 설정(기본 growth)으로 부팅 때 바꾼다.
+    //   (기존 검증 스위트·같은 시드 전투 대조가 엔진 기본값에 기대고 있어 기본값은 바꾸지 않는다.)
+    this.levelMode = 'manual';
+    /** 카드가 적용된 기록 — 측정기·검증이 선택창과 자동 적용을 같은 기준으로 센다 */
+    this.levelPickLog = [];
+    /** 마지막 선택창이 닫힌 게임 시각(최소 전투 간격 계산용) */
+    this.lastWindowClosedAt = -999;
+    /** 간편 성장 — 선택창과 선택창 사이 최소 전투 시간(게임 초). 연속 레벨업이 몰릴 때 창을 몰아 띄운다 */
+    this.minBattleGap = 1.6;
+    /** 판 길이 실험용 덮어쓰기(초). 0 = 스테이지 기본(180초) */
+    this.runDuration = 0;
+    /** 자동 성장·보물상자·최대 성장 보상 안내(화면 토스트 피드용) */
+    this.levelFeed = [];
     this.screenFlash = null;
     // v2.8.7 PHASE F — 적 공간 인덱스(위치가 바뀔 때만 다시 만든다) + 후보 버퍼 풀(질의 중첩 대비)
     this._grid = null;
@@ -131,6 +145,12 @@ export class Game {
     this.passives = {};
     this.levelQueue = 0;
     this.pendingChest = false;
+    this.levelPickLog = [];
+    this.levelFeed = [];
+    this.bonusCount = 0;
+    this.chestAutoCount = 0;
+    this.lastWindowClosedAt = -999;
+    this.runScale = 1;
     this.time = 0;
     this.kills = 0;
     this.gold = 0;
@@ -233,6 +253,15 @@ export class Game {
     // v2.7 — 비활성 직업(저장값·구 API·직접 호출)이 들어오면 활성 직업으로 안전하게 대체한다
     this.hero = (isHeroEnabled(heroId) && heroById(heroId)) || heroById(DEFAULT_HERO_ID) || HEROES[0];
     this.stage = STAGES.find((s) => s.id === stageId) || STAGES[0];
+    // 판 길이 실험(3분 ↔ 5분) — 스테이지 객체는 공용 상수이므로 직접 건드리지 않고 얕은 복사본을 쓴다.
+    //  보스 시각·압박 곡선·이벤트는 모두 '스테이지 시간'(180초 기준)으로 설계돼 있으므로,
+    //  판 길이만 바꾸면 stageTime()이 같은 곡선을 늘려 쓴다(=같은 페이싱).
+    {
+      const baseDur = this.stage.duration || 180;
+      const dur = Number(this.runDuration) || 0;
+      if (dur > 0 && dur !== baseDur) this.stage = { ...this.stage, duration: dur };
+      this.runScale = (this.stage.duration || baseDur) / baseDur;
+    }
     this.barriers = this.buildBarriers(this.stage);
     const p = {
       x: WORLD.w / 2,
@@ -249,7 +278,7 @@ export class Game {
       pickupBase: this.hero.pickup,
       level: 1,
       xp: 0,
-      xpNext: xpNeeded(1),
+      xpNext: xpNeededFor(1, this.levelMode, GROWTH_CURVE_K),
       invuln: 0,
       hurtT: 0,
       healFlash: 0,
@@ -429,6 +458,13 @@ export class Game {
     }
 
     if (p.hp <= 0) this.endRun(false);
+    // 간편 성장 — 쌓인 레벨업을 최소 전투 간격 뒤에 띄운다(연속 팝업 억제). 자동 성장이면 여기서 즉시 소비된다.
+    if (this.phase === 'playing') this.pumpLevelQueue();
+  }
+
+  /** 스테이지 시간 — 180초 기준으로 설계된 곡선(보스·압박·이벤트)을 판 길이에 맞춰 늘려 쓴다 */
+  stageTime() {
+    return this.runScale && this.runScale !== 1 ? this.time / this.runScale : this.time;
   }
 
   updateInputMove(dt) {
@@ -767,7 +803,8 @@ export class Game {
 
   // ---------- 스폰 ----------
   updateWaves(dt) {
-    const t = this.time;
+    // 스테이지 곡선은 '스테이지 시간'으로 판단한다 — 5분 판 실험이면 같은 곡선이 늘어난다(runScale=1이면 time과 같다)
+    const t = this.stageTime();
     const stage = this.stage;
 
     // 보스 예고 / 등장 (한 번에 한 마리 — 살아 있는 보스가 있으면 대기열로)
@@ -2902,6 +2939,11 @@ export class Game {
   }
 
   openChest() {
+    // 간편 성장·자동 성장 — 보물상자는 선택창을 띄우지 않고 즉시 보상한다(#42780)
+    if (this.levelMode !== 'manual') {
+      this.chestAutoReward();
+      return;
+    }
     this.levelQueue++;
     this.pendingChest = true;
     this.hooks.onLevelUp?.(this.player.level, this.pendingChest);
@@ -2914,22 +2956,185 @@ export class Game {
     while (p.xp >= p.xpNext) {
       p.xp -= p.xpNext;
       p.level++;
-      p.xpNext = xpNeeded(p.level);
+      p.xpNext = xpNeededFor(p.level, this.levelMode, this.growthCurveK);
       this.levelQueue++;
       this.effects.push({ type: 'levelPulse', x: p.x, y: p.y, t: 0, life: 0.9, color: '#ffe28a' });
       // PHASE F — 레벨업은 9번째 이벤트: 금빛 지면 충격 + 솟는 파편 + 화면 금빛(히트스톱 없음).
       this.emitFeedback('levelUp', p.x, p.y, { playSound: false });
       Audio.play('levelup');
     }
-    if (this.levelQueue > 0 && this.phase === 'playing') {
-      this.pendingChest = false;
-      this.hooks.onLevelUp?.(p.level, false);
+    if (this.levelQueue > 0) this.queueLevelWindow(false);
+  }
+
+  // ---------- 레벨업 방식 3종 (#42780) ----------
+  /**
+   * 레벨업 방식을 바꾼다. 판 도중에도 즉시 적용된다.
+   *  · manual — 매 레벨업마다 카드 선택(지금까지의 동작)
+   *  · growth — 간편 성장. 레벨업은 적게, 카드 한 장은 2단계.
+   *  · auto   — 선택창 없이 우선순위대로 즉시 적용
+   *  현재 레벨의 경험치 요구량은 바꾸지 않는다(다음 레벨부터 새 곡선).
+   */
+  setLevelMode(mode) {
+    const next = normalizeLevelMode(mode);
+    if (next === this.levelMode) return this.levelMode;
+    this.levelMode = next;
+    if (this.player && this.phase === 'playing') {
+      if (this.levelQueue > 0) {
+        if (next === 'auto') this.drainQueueAuto();
+        else this.queueLevelWindow(true);
+      }
     }
+    return this.levelMode;
+  }
+
+  /**
+   * 쌓인 레벨업을 어떻게 처리할지 정한다.
+   *  · auto   — 창 없이 즉시 소비
+   *  · growth — 선택창 사이 최소 전투 시간을 보장(몰아서 띄우기)
+   *  · manual — 지금처럼 즉시
+   * force=true 면 최소 간격을 무시한다(방식 전환·초기 진입).
+   */
+  queueLevelWindow(force = false) {
+    if (this.levelQueue <= 0) return;
+    if (this.levelMode === 'auto') {
+      this.drainQueueAuto();
+      return;
+    }
+    if (this.phase !== 'playing') return;
+    const gap = this.levelMode === 'manual' ? 0 : this.minBattleGap;
+    if (!force && this.time - this.lastWindowClosedAt < gap) return; // 전투를 조금 더 보장하고 다음 프레임에 다시 시도
+    // 간편 성장 — 더 키울 것이 없으면(모든 장착 슬롯 최대) 창 대신 보상으로 바꾼다(#42780)
+    if (this.levelMode === 'growth') {
+      let guard = 0;
+      while (this.levelQueue > 0 && guard++ < 60 && !this.hasGrowthChoice(this.buildChoices(3, false))) {
+        this.levelQueue = Math.max(0, this.levelQueue - 1);
+        this.grantBonus();
+      }
+      if (this.levelQueue <= 0) {
+        this.pendingChest = false;
+        this.lastWindowClosedAt = this.time;
+        this.hooks.onCardsClosed?.();
+        return;
+      }
+    }
+    this.pendingChest = false;
+    this.hooks.onLevelUp?.(this.player.level, false);
+  }
+
+  /** 쌓인 레벨업을 잘 처리 — 매 프레임 호출해도 안전(처리할 것이 없으면 즉시 반환) */
+  pumpLevelQueue() {
+    if (this.levelQueue > 0 && this.phase === 'playing') this.queueLevelWindow(false);
+  }
+
+  /** 자동 성장 우선순위 — 초월 > 장착 무기 강화 > 짝 패시브 > 새 무기 > 패시브 > 회복 > 금화 */
+  autoChoice(choices) {
+    const p = this.player;
+    const paired = {};
+    for (const w of this.wpns) {
+      const def = WEAPONS[w.id];
+      if (def) paired[def.passive] = true;
+    }
+    const score = (c) => {
+      switch (c.kind) {
+        case 'evolve':
+          return 1000;
+        case 'weaponUp':
+          return 900 + (5 - (c.level || 5)) * 4;
+        case 'weaponNew':
+          return 700;
+        case 'passiveNew':
+          return paired[c.id] ? 850 : 640;
+        case 'passiveUp':
+          return 600 + (5 - (c.level || 5)) * 2;
+        case 'heal':
+          return p.hp / p.maxHp < 0.45 ? 400 : 60;
+        case 'gold':
+          return 10;
+        default:
+          return 1;
+      }
+    };
+    let best = null;
+    let bs = -1;
+    for (const c of choices) {
+      const s = score(c);
+      if (s > bs) {
+        bs = s;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /** 자동 성장 — 쌓인 레벨업을 우선순위대로 즉시 적용한다(선택창·일시정지 없음) */
+  drainQueueAuto() {
+    let guard = 0;
+    while (this.levelQueue > 0 && guard++ < 120) {
+      const choices = this.buildChoices(3, false);
+      if (!this.hasGrowthChoice(choices)) {
+        this.levelQueue = Math.max(0, this.levelQueue - 1);
+        this.grantBonus();
+        continue;
+      }
+      const card = this.autoChoice(choices);
+      this.applyCard(card, { auto: true, source: 'auto' });
+      // 선택창 대신 한 줄 안내 — 전투를 끊지 않는다
+      this.feed(card.kind === 'evolve' ? `${card.title} 초월` : `${card.title} Lv.${card.level || ''}`.trim(), card.kind === 'evolve' ? '#ffd166' : '#c9b6ff');
+    }
+    if (this.phase === 'playing' && this.levelQueue === 0) this.hooks.onCardsClosed?.();
+  }
+
+  /** 선택지에 성장 카드(무기·패시브·초월)가 하나라도 있는가 */
+  hasGrowthChoice(choices) {
+    return (choices || []).some((c) => c.kind !== 'heal' && c.kind !== 'gold');
+  }
+
+  /**
+   * 보물상자 자동 보상 — 초월 기회가 있으면 초월, 아니면 성장 강화 하나, 둘 다 없으면 금화·회복.
+   * 선택창 없이 적용하고 짧게 안내만 남긴다.
+   */
+  chestAutoReward() {
+    this.chestAutoCount = (this.chestAutoCount || 0) + 1;
+    const choices = this.buildChoices(3, true);
+    const bonusGold = () => Math.round(60 * (this.difficulty?.goldMul || 1));
+    if (this.hasGrowthChoice(choices)) {
+      const card = this.autoChoice(choices);
+      this.applyCard(card, { auto: true, source: 'chest' });
+      this.feed(card.kind === 'evolve' ? `보물상자 — ${card.title} 초월` : `보물상자 — ${card.title} 강화`, card.kind === 'evolve' ? '#ffd166' : '#c9b6ff');
+      return card;
+    }
+    const g = bonusGold();
+    this.gold += g;
+    if (this.player.hp < this.player.maxHp * 0.6) this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * 0.25);
+    this.feed(`보물상자 — 금화 ${g}`, '#ffd166');
+    return null;
+  }
+
+  /** 최대 성장 이후 레벨업 — 창 대신 보상(금화·회복)으로 바꾼다 */
+  grantBonus() {
+    this.bonusCount = (this.bonusCount || 0) + 1;
+    const g = Math.round(50 * (this.difficulty?.goldMul || 1));
+    this.gold += g;
+    const p = this.player;
+    if (p && p.hp < p.maxHp * 0.85) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.18);
+    this.feed(`모두 최대 성장 — 금화 ${g}`, '#ffd166');
+    return g;
+  }
+
+  /** 화면 토스트 피드(자동 성장·보물상자·최대 성장 안내) — 전투를 끊지 않는다 */
+  feed(text, color = '#ffe28a') {
+    const item = { text, color, t: 0 };
+    this.levelFeed.push(item);
+    if (this.levelFeed.length > 4) this.levelFeed.shift();
+    this.hooks.onFeed?.(item);
+    return item;
   }
 
   // ---------- 카드 ----------
   buildChoices(count = 3, preferEvolve = false) {
     const out = [];
+    // 간편 성장 — 카드 한 장이 2단계를 올리므로 표시(Lv.x → Lv.y)도 실제 결과와 맞춘다
+    const steps = this.growthSteps();
     // 현재 직업의 고유 스킬 4종만 등장한다(타 직업 스킬 절대 배제).
     const classIds = weaponsFor(this.hero.id);
     const push = (c) => {
@@ -2968,11 +3173,12 @@ export class Game {
           kind: 'weaponNew',
           id,
           title: def.name,
-          sub: '새 무기',
+          sub: steps > 1 ? `새 무기 · Lv.${steps}` : '새 무기',
           desc: def.flavor,
           icon: def.icon,
           color: def.color,
-          badge: 'Lv.1',
+          badge: `Lv.${steps}`,
+          level: steps,
         });
       }
     }
@@ -2980,16 +3186,17 @@ export class Game {
     for (const w of this.wpns) {
       if (w.evo || w.lv >= 5) continue;
       const def = WEAPONS[w.id];
+      const to = Math.min(5, w.lv + steps);
       push({
         kind: 'weaponUp',
         id: w.id,
         title: def.name,
-        sub: `Lv.${w.lv} → Lv.${w.lv + 1}`,
+        sub: `Lv.${w.lv} → Lv.${to}`,
         desc: def.flavor,
         icon: def.icon,
         color: def.color,
-        badge: `Lv.${w.lv + 1}`,
-        level: w.lv + 1,
+        badge: `Lv.${to}`,
+        level: to,
       });
     }
     // 패시브
@@ -2997,16 +3204,17 @@ export class Game {
       const def = PASSIVES[id];
       const lv = this.passiveLv(id);
       if (lv >= def.max) continue;
+      const to = Math.min(def.max, lv + steps);
       push({
         kind: lv === 0 ? 'passiveNew' : 'passiveUp',
         id,
         title: def.name,
-        sub: lv === 0 ? '새 능력' : `Lv.${lv} → Lv.${lv + 1}`,
-        desc: def.desc(lv + 1),
+        sub: lv === 0 ? (steps > 1 ? `새 능력 · Lv.${to}` : '새 능력') : `Lv.${lv} → Lv.${to}`,
+        desc: def.desc(to),
         icon: def.icon,
         color: def.color,
-        badge: `Lv.${lv + 1}`,
-        level: lv + 1,
+        badge: `Lv.${to}`,
+        level: to,
       });
     }
 
@@ -3071,8 +3279,33 @@ export class Game {
     return chosen.slice(0, count);
   }
 
-  applyCard(card) {
+  /** 간편 성장·자동 성장에서 이번 카드가 올려 주는 성장 단계(수동 모드는 항상 1) */
+  growthSteps() {
+    return this.levelMode === 'manual' ? 1 : this.growthStepCount || GROWTH_STEPS;
+  }
+
+  /** 성장 곡선 가중치 실험용 덮어쓰기(측정·검증 전용). 다음 레벨부터 적용된다 */
+  setGrowthCurve(k) {
+    this.growthCurveK = Math.max(0, Math.min(1, Number(k) || 0));
+    return this.growthCurveK;
+  }
+
+  /** 성장 단계 실험용 덮어쓰기(측정·검증 전용, 화면 설정에는 없다) */
+  setGrowthSteps(n) {
+    this.growthStepCount = Math.max(1, Math.min(5, Math.floor(Number(n) || GROWTH_STEPS)));
+    return this.growthStepCount;
+  }
+
+  /**
+   * 카드 적용.
+   *  opts.auto   — 자동 성장/보물상자 자동 적용. 선택창을 열지 않고(큐 소비만) 호출자가 이어서 처리한다.
+   *  opts.source — 기록 출처(manual·auto·chest)
+   *  간편 성장에서는 성장 카드가 growthSteps() 만큼 한 번에 오른다(선택 횟수는 절반, 총 성장량은 유지).
+   */
+  applyCard(card, opts = {}) {
     const p = this.player;
+    if (!card) return;
+    const steps = this.growthSteps();
     if (card.kind === 'evolve') {
       const w = this.wpns.find((x) => x.id === card.weaponId);
       if (w) {
@@ -3087,28 +3320,35 @@ export class Game {
         this.hooks.onEvolve?.({ weapon: WEAPONS[w.id], name: WEAPONS[w.id].evo.name });
       }
     } else if (card.kind === 'weaponNew') {
-      this.addWeapon(card.id, true);
+      if (this.addWeapon(card.id, true)) {
+        const w = this.wpns.find((x) => x.id === card.id);
+        if (w && steps > 1) w.lv = Math.min(5, w.lv + (steps - 1));
+      }
     } else if (card.kind === 'weaponUp') {
       const w = this.wpns.find((x) => x.id === card.id);
-      if (w) w.lv = Math.min(5, w.lv + 1);
+      if (w) w.lv = Math.min(5, w.lv + steps);
     } else if (card.kind === 'passiveNew' || card.kind === 'passiveUp') {
-      this.addPassive(card.id);
+      for (let i = 0; i < steps; i++) this.addPassive(card.id);
     } else if (card.kind === 'heal') {
-      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.35);
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (steps > 1 ? 0.5 : 0.35));
       p.healFlash = 1;
       Audio.play('heal');
     } else if (card.kind === 'gold') {
-      this.gold += Math.round(40 * (this.difficulty?.goldMul || 1));
+      this.gold += Math.round((steps > 1 ? 70 : 40) * (this.difficulty?.goldMul || 1));
       Audio.play('gem');
     }
     this.levelQueue = Math.max(0, this.levelQueue - 1);
     this.pendingChest = false;
+    const source = opts.source || (opts.auto ? 'auto' : this.levelMode === 'manual' ? 'manual' : 'growth');
+    this.levelPickLog.push({ t: +this.time.toFixed(2), kind: card.kind, id: card.id, source, steps, level: this.player.level });
+    if (opts.auto) return;
     Audio.play('click');
     if (this.levelQueue > 0) {
       this.phase = 'levelup';
       this.hooks.onLevelUp?.(this.player.level, false);
     } else {
       this.phase = 'playing';
+      this.lastWindowClosedAt = this.time;
       this.hooks.onCardsClosed?.();
     }
   }
@@ -3247,6 +3487,12 @@ export class Game {
     this.bossSpawnDelay = 0;
   }
 
+  /** 판 길이 실험(3분↔5분) — 다음 start()부터 적용. 0이면 스테이지 기본값 */
+  setRunLength(sec) {
+    this.runDuration = Math.max(0, Number(sec) || 0);
+    return this.runDuration;
+  }
+
   // ---------- 테스트/디버그 ----------
   /** 상태이상 인원수(검증·HUD 진단용) — 빙결/기절/둔화를 서로 다른 상태로 센다 */
   statusCounts() {
@@ -3287,6 +3533,9 @@ export class Game {
       level: p.level,
       xp: p.xp,
       xpNext: p.xpNext,
+      levelMode: this.levelMode,
+      runScale: this.runScale,
+      levelQueue: this.levelQueue,
       kills: this.kills,
       gold: this.gold,
       difficulty: (this.difficulty || DIFFICULTIES[0]).id,

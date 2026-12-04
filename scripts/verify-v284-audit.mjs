@@ -262,6 +262,10 @@ const installHelpers = () =>
     T.cardSim = (hero, policy = 'evo', picks = 24, seed = 1) => T.withSeed(seed * 7919 + picks, () => {
       T.setup([], { hero, keepXp: true });
       const g = ds.game;
+      // PROJECT 5 PHASE C(#42780) — 이 시뮬레이션은 '픽 1회 = 성장 1단계'인 기존 카드 경제를 재는 계약이다.
+      //  화면 기본값이 간편 성장(1픽 = 2단계)으로 바뀌었으므로, 여기서는 수동(기존) 곡선으로 고정한다.
+      //  새 기본값(간편 성장·자동 성장)은 scripts/verify-project5-levelup.mjs 가 검증한다.
+      g.setLevelMode('manual');
       g.wpns.length = 0;
       g.addWeapon(ds.heroSkills(hero)[0].id, true);
       g.passives = {};

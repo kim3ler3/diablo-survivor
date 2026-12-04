@@ -4,7 +4,7 @@ import './style.css';
 import './design-system.css';
 // PROJECT 4 PHASE C — 메인 로비(레이아웃·계정 바·출격 패널)
 import './lobby.css';
-import { HEROES, STAGES, WEAPONS, WEAPON_IDS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, allWeaponsFor, heroById, isHeroEnabled, isWeaponEnabled, activeHeroes, heroesWhereEnabled, resolveHeroId, contentModeOf, setContentMode, DEFAULT_HERO_ID, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, MAX_WEAPONS, MAX_PASSIVES } from './data.js';
+import { HEROES, STAGES, WEAPONS, WEAPON_IDS, PASSIVES, BOSSES, MOBS, WORLD, weaponsFor, allWeaponsFor, heroById, isHeroEnabled, isWeaponEnabled, activeHeroes, heroesWhereEnabled, resolveHeroId, contentModeOf, setContentMode, DEFAULT_HERO_ID, DIFFICULTIES, DEFAULT_DIFFICULTY, difficultyById, MAX_WEAPONS, MAX_PASSIVES, LEVEL_MODES, DEFAULT_LEVEL_MODE, normalizeLevelMode, GROWTH_STEPS } from './data.js';
 // PHASE G — 전장 바이옴 정의(검증 스크립트가 디버그 번들에서 직접 읽는다)
 import { BIOMES, BIOME_IDS, LAYER_ORDER, BACKGROUND_LAYERS, GAMEPLAY_LAYERS, biomeSummary, layerOrderValid } from './biomes.js';
 import { Renderer } from './render.js';
@@ -581,6 +581,24 @@ function setUiPrefs(patch) {
 }
 const guideSeen = () => !!uiPrefs().guideSeen;
 const hintsSeen = () => !!uiPrefs().hintsSeen;
+
+// ---------- PROJECT 5 PHASE C — 레벨업 방식 3종 (#42780) ----------
+//  사용자 설정은 기존 화면 설정 키(ui-prefs)에 함께 저장한다 — 계정 저장 스키마(v4)는 건드리지 않는다.
+const LEVEL_MODE_INFO = {
+  manual: { name: '수동', desc: '매 레벨업마다 카드 3장 중 직접 고른다', short: '카드 직접 선택' },
+  growth: { name: '간편 성장', desc: `레벨업은 적게, 한 장이 ${GROWTH_STEPS}단계 · 보물상자는 자동`, short: `한 장 ${GROWTH_STEPS}단계` },
+  auto: { name: '자동 성장', desc: '선택창 없이 우선순위대로 즉시 성장', short: '창 없이 자동' },
+};
+/** 저장된 레벨업 방식(없으면 간편 성장) */
+const levelModePref = () => normalizeLevelMode(uiPrefs().levelMode || DEFAULT_LEVEL_MODE);
+function setLevelModePref(mode) {
+  const next = normalizeLevelMode(mode);
+  setUiPrefs({ levelMode: next });
+  game.setLevelMode(next);
+  if (next === 'auto') hideModal('#modal-levelup');
+  syncLevelModeSetting();
+  return next;
+}
 
 // ---------- 확인 모달 (window.confirm 대체) ----------
 let confirmResolve = null;
@@ -1681,6 +1699,62 @@ function setQualityLevel(level) {
   return qualityLevel;
 }
 
+// ---------- 레벨업 방식 설정 (PROJECT 5 PHASE C · #42780) ----------
+//  로비 '설정'과 인게임 '일시정지'가 같은 카드를 쓰므로, 여기서 한 번만 만들어 두면 양쪽에 함께 보인다.
+//  판 도중에 바꿔도 즉시 적용된다(다음 레벨부터 새 곡선).
+let levelModeUi = null;
+function ensureLevelModeUi() {
+  if (levelModeUi) return levelModeUi;
+  const host = document.querySelector('#modal-pause .pause-card');
+  if (!host) return null;
+  const box = document.createElement('div');
+  box.className = 'dmg-setting level-mode-setting';
+  box.id = 'level-mode-setting';
+  const btns = LEVEL_MODES.map(
+    (id) => `<button type="button" class="dmg-mode-btn" data-level-mode="${id}" aria-pressed="false">${LEVEL_MODE_INFO[id].name}</button>`
+  ).join('');
+  box.innerHTML = `
+    <div class="dmg-setting-head">
+      <span>레벨업 방식</span>
+      <small id="level-mode-desc">${LEVEL_MODE_INFO[levelModePref()].desc}</small>
+    </div>
+    <div id="level-mode-btns" class="dmg-mode-btns level-mode-btns" role="group" aria-label="레벨업 방식">${btns}</div>
+    <p class="quality-note" id="level-mode-note">${LEVEL_MODE_INFO[levelModePref()].short} · 자동 저장</p>`;
+  const group = host.querySelector('.pause-settings');
+  const anchor = group ? group.querySelector('.dmg-setting') : null;
+  if (anchor) anchor.insertAdjacentElement('beforebegin', box);
+  else host.insertBefore(box, host.querySelector('.pause-buttons'));
+  box.querySelectorAll('.dmg-mode-btn').forEach((el) => {
+    el.addEventListener('click', () => {
+      const before = levelModePref();
+      const next = setLevelModePref(el.dataset.levelMode);
+      Audio.play('click');
+      if (game.phase === 'playing' || game.phase === 'paused') {
+        if (next !== before) hudHint(`레벨업 방식 — <b>${LEVEL_MODE_INFO[next].name}</b> · ${LEVEL_MODE_INFO[next].desc}`, 3600);
+      }
+    });
+  });
+  levelModeUi = box;
+  return box;
+}
+
+function syncLevelModeSetting() {
+  const box = ensureLevelModeUi();
+  const mode = levelModePref();
+  if (box) {
+    box.querySelectorAll('#level-mode-btns .dmg-mode-btn').forEach((el) => {
+      const on = el.dataset.levelMode === mode;
+      el.classList.toggle('sel', on);
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const desc = box.querySelector('#level-mode-desc');
+    if (desc) desc.textContent = LEVEL_MODE_INFO[mode].desc;
+    const note = box.querySelector('#level-mode-note');
+    if (note) note.textContent = `${LEVEL_MODE_INFO[mode].short} · 자동 저장`;
+  }
+  return mode;
+}
+
 // ---------- 사운드 설정 (PHASE H) ----------
 //  배경음·효과음 음량(0~100%)과 음소거를 각각 저장한다. 실제 음량은 Audio 가 버스 게인으로 적용한다.
 function audioPct(v) {
@@ -1773,6 +1847,7 @@ function startGame(stageId) {
   // PHASE F — 이 판을 시작한 계정을 기억한다(다른 탭에서 계정을 바꿔도 보상이 엉뚱한 계정에 가지 않게).
   runAccountId = Account.state().id || null;
   lastPhase = 'playing';
+  clearFeed();
   hideModal('#modal-levelup');
   hideModal('#modal-over');
   hideModal('#modal-pause');
@@ -2020,14 +2095,24 @@ function openCards(chest) {
   // PHASE F — 보물상자에서 열렸는데 제목이 '레벨 N'이면 맥락이 어긋난다. 제목은 무엇을 고르는지,
   //  레벨은 작은 칩으로 옮긴다(레벨업 때는 기존처럼 레벨이 제목).
   const lvl = game.player.level;
+  // 간편 성장 — 여러 레벨이 한꺼번에 쌓이면 창을 닫았다 열지 않고 한 창에서 연속 선택한다(팝업 억제)
+  const pending = Math.max(1, game.levelQueue);
   const titleEl = document.querySelector('#modal-levelup .levelup-title');
   if (titleEl) {
     titleEl.innerHTML = chest
       ? `보물상자<span class="lv-chip">레벨 <b id="levelup-level">${lvl}</b></span>`
-      : `레벨 <span id="levelup-level">${lvl}</span>`;
+      : `레벨 <span id="levelup-level">${lvl}</span>${pending > 1 ? `<span class="lv-chip lv-queue" id="levelup-pending">연속 <b>×${pending}</b></span>` : ''}`;
   }
-  $('#levelup-level').textContent = lvl;
-  $('#levelup-sub').textContent = chest ? '상자에서 나온 힘 — 초월의 기회를 잡아라' : '힘을 선택하라';
+  const subEl = $('#levelup-sub');
+  if (subEl) {
+    const modeNow = game.levelMode;
+    subEl.textContent = chest
+      ? '상자에서 나온 힘 — 초월의 기회를 잡아라'
+      : modeNow === 'growth'
+        ? `힘을 선택하라 — 한 장이 ${GROWTH_STEPS}단계 성장한다`
+        : '힘을 선택하라';
+  }
+  document.querySelector('#modal-levelup').dataset.mode = game.levelMode;
   document.querySelector('.levelup-kicker').textContent = chest ? 'TREASURE' : 'LEVEL UP';
   const box = $('#card-list');
   box.innerHTML = choices
@@ -2061,8 +2146,11 @@ function pips(c) {
 }
 
 function pick(card) {
-  hideModal('#modal-levelup');
+  // 간편 성장에서 큐가 남아 있으면 창을 그대로 둔 채 다음 선택을 이어 받는다(닫았다 열지 않는다)
+  const keepOpen = game.levelQueue > 1;
+  if (!keepOpen) hideModal('#modal-levelup');
   game.applyCard(card);
+  if (game.phase !== 'levelup') hideModal('#modal-levelup');
   syncLevelupTip();
   if (!evoHintShown && game.wpns.some((w) => w.lv >= 5 && !w.evo)) {
     evoHintShown = true;
@@ -2124,6 +2212,44 @@ function hideHudHint() {
   el.classList.add('hidden');
 }
 let evoHintShown = false;
+
+// ---------- 전투 피드 (PROJECT 5 PHASE C) ----------
+//  자동 성장·보물상자 자동 보상·최대 성장 보상을 전투를 끊지 않고 한 줄씩 알린다(선택창 대신).
+//  #hud 안에 넣으면 HUD 요소 겹침 감사에 걸리므로 화면(#app)에 띄우고, 판 밖에서는 비워 둔다.
+let feedHost = null;
+function ensureFeedHost() {
+  if (feedHost && document.body.contains(feedHost)) return feedHost;
+  feedHost = document.createElement('div');
+  feedHost.id = 'hud-feed';
+  feedHost.className = 'hud-feed hidden';
+  feedHost.setAttribute('aria-live', 'polite');
+  feedHost.setAttribute('aria-atomic', 'false');
+  app.appendChild(feedHost);
+  return feedHost;
+}
+function showFeed(text, color = '#ffe28a') {
+  const host = ensureFeedHost();
+  if (!host || !text) return;
+  host.classList.remove('hidden');
+  const line = document.createElement('div');
+  line.className = 'hud-feed-line';
+  line.style.setProperty('--c', color);
+  line.textContent = text;
+  host.appendChild(line);
+  while (host.children.length > 3) host.removeChild(host.firstChild);
+  setTimeout(() => {
+    line.classList.add('out');
+    setTimeout(() => {
+      line.remove();
+      if (!host.children.length) host.classList.add('hidden');
+    }, 380);
+  }, 2100);
+}
+function clearFeed() {
+  if (!feedHost) return;
+  feedHost.innerHTML = '';
+  feedHost.classList.add('hidden');
+}
 
 function syncLevelupTip() {
   const el = $('#levelup-tip');
@@ -2589,6 +2715,7 @@ function openSettings() {
   syncShakeSetting();
   syncAudioSettings();
   syncQualitySetting();
+  syncLevelModeSetting();
   $('#modal-pause').classList.remove('hidden');
   Audio.play('click');
 }
@@ -2611,6 +2738,7 @@ function doPause() {
   syncShakeSetting();
   syncAudioSettings();
   syncQualitySetting();
+  syncLevelModeSetting();
 }
 function doResume() {
   if (pauseMode === 'settings') {
@@ -2877,6 +3005,7 @@ function bindGameHooks() {
       $('#hud-boss-warn').classList.remove('hidden');
     },
     onToast: () => {},
+    onFeed: (item) => showFeed(item.text, item.color),
     onEvolve: () => {
       hudSign = '';
     },
@@ -2907,6 +3036,8 @@ function loop(ts) {
 // ---------- 부트 ----------
 async function boot() {
   bindGameHooks();
+  // PROJECT 5 PHASE C — 저장된 레벨업 방식(기본 간편 성장)을 첫 판 전에 적용한다
+  game.setLevelMode(levelModePref());
   game.setDamageMode(loadDmgMode());
   syncDmgMode();
   syncShakeSetting();
@@ -2920,6 +3051,8 @@ async function boot() {
   // PHASE F — 인게임 HUD · 일시정지 카드 틀(기존 노드는 그대로 두고 묶기만 한다)
   buildHudChrome();
   buildPauseChrome();
+  ensureLevelModeUi();
+  syncLevelModeSetting();
   renderHeroes();
   renderAccount();
   renderHomeLinks();
@@ -3055,6 +3188,21 @@ async function boot() {
       },
       setDamageMode: (m) => setDamageMode(m),
       damageMode: () => game.dmgMode,
+      // PROJECT 5 PHASE C — 레벨업 방식 3종(검증·측정용): 저장값과 엔진 값을 함께 바꾼다
+      setLevelMode: (m) => {
+        const next = setLevelModePref(m);
+        syncLevelModeSetting();
+        return next;
+      },
+      levelMode: () => ({ saved: levelModePref(), engine: game.levelMode, options: LEVEL_MODES.slice(), info: LEVEL_MODE_INFO }),
+      levelModeButtons: () =>
+        [...document.querySelectorAll('#level-mode-btns .dmg-mode-btn')].map((el) => ({
+          mode: el.dataset.levelMode,
+          sel: el.classList.contains('sel'),
+          pressed: el.getAttribute('aria-pressed'),
+          h: Math.round(el.getBoundingClientRect().height),
+        })),
+      feed: () => [...document.querySelectorAll('#hud-feed .hud-feed-line')].map((el) => el.textContent),
       // PHASE F — 화면 흔들림 설정(디버그 빌드 전용)
       setShakePct: (p) => setShakePct(p),
       shakePrefs: () => ({ ...game.fxPrefs }),

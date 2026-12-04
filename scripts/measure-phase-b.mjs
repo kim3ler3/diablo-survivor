@@ -73,6 +73,19 @@ const FRESH = Number(arg('fresh', 0));
 const CLEAN = !!argv.includes('--clean');
 // 이미 측정된 판을 건너뛴다(셸 호출 시간 제한 때문에 여러 번에 나눠 채울 때 사용)
 const SKIP = arg('skip', '').split(',').filter(Boolean);
+// PROJECT 5 PHASE C — 레벨업 방식(manual|growth|auto)과 판 길이(초). 기본은 기존과 같은 manual·스테이지 기본(180초).
+const LEVELMODE = arg('levelmode', 'manual');
+const RUNLEN = Number(arg('runlen', 0));
+// 간편 성장의 카드 1장당 성장 단계(기본 2). 밸런스 대안 측정용.
+const STEPS = Number(arg('steps', 0));
+// 간편 성장 곡선 가중치(기본 0.15). 클수록 레벨업이 적다.
+const CURVE = Number(arg('curve', 0));
+
+// 봇이 카드 창을 여는 규칙 — 실제 UI 와 같다.
+//  · manual : 큐가 생기면 바로 창이 뜬다(최소 간격 없음)
+//  · growth : 마지막 창이 닫힌 뒤 minBattleGap(게임 초)이 지나야 창이 뜬다 → 그동안 전투가 이어진다
+//  · auto   : 창이 없다(엔진이 addXp 안에서 소비)
+const canOpenWindow = (g, mode) => mode === 'manual' || g.time - (g.lastWindowClosedAt ?? -999) >= (g.minBattleGap ?? 0);
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const server = http.createServer((req, res) => {
@@ -235,6 +248,11 @@ async function initPage(page) {
           return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
       },
+      // 봇이 카드 창을 여는 규칙 — 실제 UI 와 같다(간편 성장은 마지막 창이 닫힌 뒤 최소 전투 간격이 지나야 뜬다)
+      canOpenWindow(g, mode) {
+        if (mode === 'manual') return true;
+        return g.time - (g.lastWindowClosedAt ?? -999) >= (g.minBattleGap ?? 0);
+      },
       standoff(weapon) {
         if (weapon === 'whirlwind') return 96;
         if (weapon === 'groundStomp') return 150;
@@ -381,6 +399,11 @@ async function initPage(page) {
           if (g.textIndex) g.textIndex.clear();
         }
         g.setPermanent({ atk: cfg.perm[0], def: cfg.perm[1], hp: cfg.perm[2] });
+        // PROJECT 5 PHASE C — 레벨업 방식·판 길이는 start() 전에 정한다(경험치 곡선·보스 시각이 여기서 정해진다)
+        g.setLevelMode(cfg.levelmode || 'manual');
+        g.setRunLength(cfg.runlen || 0);
+        if (cfg.steps) g.setGrowthSteps(cfg.steps);
+        if (cfg.curve) g.setGrowthCurve(cfg.curve);
         Math.random = window.__m.mulberry32(cfg.seed);
         const botRng = window.__m.mulberry32((cfg.seed ^ 0x9e3779b9) >>> 0);
         window.__curCombo = cfg.combo ? cfg.combo.split(',') : null;
@@ -414,11 +437,21 @@ async function initPage(page) {
         let step = 0;
         let levelPicks = 0;
         let noGrowth = 0;
+        let windowOpens = 0;
+        const windowLog = [];
+        let autoPicks = 0;
+        let bonusRewards = 0;
         const firstHurtAt = { t: null };
         const hurtStart = g.hurtEvents;
         while (g.phase === 'playing' || g.phase === 'levelup') {
           let guard = 0;
-          while (g.levelQueue > 0 && guard++ < 60) {
+          while (g.levelQueue > 0 && guard++ < 400) {
+            // 간편 성장 — 실제 UI 처럼 '최소 전투 간격'이 지나야 창이 뜬다. 아직이면 전투를 계속한다.
+            if (g.phase !== 'levelup' && !window.__m.canOpenWindow(g, cfg.levelmode)) break;
+            if (g.phase !== 'levelup') {
+              windowOpens++;
+              windowLog.push({ t: +g.time.toFixed(2), queue: g.levelQueue, level: g.player.level });
+            }
             const ch = g.buildChoices(3, false);
             const kinds = ch.map((c) => c.kind);
             // 성장 카드 = 무기 신규/강화/초월/패시브. 회복·금화만 뜨면 '더 키울 것이 없는' 창이다.
@@ -514,6 +547,15 @@ async function initPage(page) {
           bossTimes,
           bossCount: Object.keys(bossKills).length,
           finalBossDefeated: !!g.finalBossDefeated,
+          levelMode: cfg.levelmode,
+          runLength: g.stage ? g.stage.duration : null,
+          runScale: g.runScale,
+          windowOpens,
+          windowLog,
+          autoPicks: (g.levelPickLog || []).filter((x) => x.source === 'auto' || x.source === 'chest').length,
+          bonusRewards: g.bonusCount || 0,
+          chestAuto: g.chestAutoCount || 0,
+          pickSources: (g.levelPickLog || []).reduce((a, x) => ((a[x.source] = (a[x.source] || 0) + 1), a), {}),
           weapons: g.wpns.map((w) => ({ id: w.id, lv: w.lv, evo: !!w.evo })),
           evoCount: g.wpns.filter((w) => w.evo).length,
           evoLog,
@@ -563,7 +605,7 @@ async function initPage(page) {
 
 function save() {
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  const meta = { tag: TAG, errors: errors.length, runs: RUNS, from: FROM, to: TO, perm: PERM, mode: MODE, speed: SPEED, dmg: DMG, nofx: NOFX, maxTime: MAXTIME, root: ROOT, heroes: HEROES, diffs: DIFFS, stages: STAGES, combo: WEAPONS || null, policy: POLICY, elapsedSec: +((Date.now() - t0) / 1000).toFixed(1), generatedAt: new Date().toISOString() };
+  const meta = { tag: TAG, errors: errors.length, runs: RUNS, from: FROM, to: TO, perm: PERM, mode: MODE, speed: SPEED, dmg: DMG, nofx: NOFX, maxTime: MAXTIME, root: ROOT, heroes: HEROES, diffs: DIFFS, stages: STAGES, combo: WEAPONS || null, policy: POLICY, levelmode: LEVELMODE, runlen: RUNLEN, steps: STEPS, curve: CURVE, elapsedSec: +((Date.now() - t0) / 1000).toFixed(1), generatedAt: new Date().toISOString() };
   fs.writeFileSync(OUT, JSON.stringify({ meta, results }, null, 1));
 }
 
@@ -576,7 +618,7 @@ async function drain(page, wid) {
     const idx = next++;
     if (idx >= jobs.length) return;
     const job = jobs[idx];
-    const cfg = { ...job, clean: CLEAN, perm: PERM, maxTime: MAXTIME, mode: MODE, speed: SPEED, dmg: DMG, nofx: NOFX, policy: POLICY };
+    const cfg = { ...job, clean: CLEAN, perm: PERM, maxTime: MAXTIME, mode: MODE, speed: SPEED, dmg: DMG, nofx: NOFX, policy: POLICY, levelmode: LEVELMODE, runlen: RUNLEN, steps: STEPS, curve: CURVE };
     let r;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {

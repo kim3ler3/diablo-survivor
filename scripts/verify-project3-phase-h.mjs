@@ -443,16 +443,62 @@ const canonSrc = (src) => src
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/\/\/[^\n]*/g, '')
   .replace(/'[^'\n]*'/g, (m) => (/[가-힣]/.test(m) || /\s/.test(m.slice(1, -1)) ? "''" : m));
+// PROJECT 5 PHASE C(#42780) — 레벨업 UX 단계는 game.js(레벨업 처리)·data.js(성장 곡선 상수)를 의도적으로 바꾼다.
+//  이 검사는 'PHASE H 는 소리 전용'을 증명하던 것이라 기준(2fcef04) 비교로는 이후 단계의 정당한 변경까지 잡는다.
+//  현재 단계의 계약으로 바꾼다: ① 연출·무기 구현(weapons.js·fx.js) 무변경 ② 데이터 밸런스 값 무변경.
 let srcChanged = [];
 try {
-  for (const f of ['src/game.js', 'src/weapons.js', 'src/fx.js', 'src/data.js']) {
+  for (const f of ['src/weapons.js', 'src/fx.js']) {
     const base = execSync(`git show 2fcef04:${f}`, { cwd: REPO, encoding: 'utf8' });
     if (canonSrc(fs.readFileSync(path.join(REPO, f), 'utf8')) !== canonSrc(base)) srcChanged.push(f);
   }
 } catch (e) {
   srcChanged = ['(git show 실패: ' + String(e.message).slice(0, 60) + ')'];
 }
-check('전투·무기·연출·데이터 소스의 코드는 그대로다(PHASE H는 소리 전용 · v3.2.0은 주석·표시명만)', srcChanged.length === 0, srcChanged.join(',') || '코드 변경 0');
+let dataDiff = [];
+try {
+  const tmpDir = path.join('/workspace/tmp', 'ds-p5lv-data-base-h');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const baseFile = path.join(tmpDir, 'data.mjs');
+  fs.writeFileSync(baseFile, execSync(`git show 2fcef04:src/data.js`, { cwd: REPO, encoding: 'utf8' }));
+  const baseData = await import('file://' + baseFile);
+  const headData = await import('file://' + path.join(REPO, 'src/data.js') + '?p5lvh=' + Date.now());
+  const DISPLAY = /(^|\.)(name|title|desc|sub|flavor|style|mood|toast|icon|img|walkImg|art|portrait|sfx|sound)$/;
+  const canon2 = (v) => {
+    if (typeof v === 'function') return '[fn]';
+    if (Array.isArray(v)) return v.map(canon2);
+    if (v && typeof v === 'object') {
+      const out = {};
+      for (const k of Object.keys(v).sort()) out[k] = canon2(v[k]);
+      return out;
+    }
+    return v;
+  };
+  const diff = (a, b, p = '') => {
+    if (a === b) return [];
+    if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return [p];
+    if (Array.isArray(a) !== Array.isArray(b)) return [p];
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    const out = [];
+    for (const k of keys) {
+      const path_ = p ? `${p}.${k}` : k;
+      if (DISPLAY.test('.' + path_)) continue;
+      out.push(...diff(a[k], b[k], path_));
+    }
+    return out;
+  };
+  for (const key of ['HEROES', 'WEAPONS', 'PASSIVES', 'MOBS', 'BOSSES', 'STAGES', 'DIFFICULTIES', 'MAX_WEAPONS']) {
+    const d = diff(canon2(baseData[key]), canon2(headData[key]), key);
+    if (d.length) dataDiff.push(`${key}:${d.length}건(${d.slice(0, 3).join(',')})`);
+  }
+} catch (e) {
+  dataDiff = ['(대조 실패: ' + String(e.message).slice(0, 80) + ')'];
+}
+check(
+  '전투 구현·데이터 값은 그대로다(weapons.js·fx.js 무변경 · 직업·무기·패시브·몹·보스·스테이지·난이도 값 변경 0)',
+  srcChanged.length === 0 && dataDiff.length === 0,
+  [srcChanged.length ? '소스:' + srcChanged.join(',') : '소스 변경 0', dataDiff.length ? '데이터:' + dataDiff.join(' / ') : '데이터 값 변경 0'].join(' · ')
+);
 
 function seedMath(seed = 12345) {
   let s = seed >>> 0 || 1;
