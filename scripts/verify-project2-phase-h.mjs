@@ -677,6 +677,9 @@ check('L1 콘솔 오류·경고·페이지 예외 0건', logs.length === 0, logs
 fs.writeFileSync(`${OUT}/verify-project2-phase-h.log`, `# PROJECT2 PHASE H — ${pass}/${pass + fail}\n` + asserts.join('\n') + '\n' + (logs.length ? '\n## console\n' + logs.join('\n') + '\n' : ''));
 console.log('\n' + asserts.filter((a) => a.startsWith('FAIL')).join('\n'));
 console.log(`\nPROJECT2 PHASE H — ${pass}/${pass + fail}`);
-await browser.close();
+// PROJECT 5 PHASE A — 테스트 프로세스 종료: browser.close()가 매달리는 경우가 있어(288초 타임아웃 관측)
+// 3초 안에 닫히지 않으면 로그·판정은 이미 기록됐으므로 그대로 종료한다.
+try { await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 3000))]); } catch {}
+server.closeAllConnections?.();
 server.close();
 process.exit(fail ? 1 : 0);

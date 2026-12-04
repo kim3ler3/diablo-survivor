@@ -474,3 +474,5 @@ fs.writeFileSync(path.join(OUT, 'verify-project3-phase-c.log'), lines.join('\n')
 fs.writeFileSync(path.join(OUT, 'sheet-metrics.json'), JSON.stringify(metrics, null, 1));
 console.log('보고서:', path.join(OUT, 'verify-project3-phase-c.log'));
 if (fail) process.exitCode = 1;
+// PROJECT 5 PHASE A — 테스트 프로세스 종료: http keep-alive 소켓이 남아 스크립트가 매달리는 문제를 막는다.
+setTimeout(() => process.exit(fail ? 1 : 0), 80);

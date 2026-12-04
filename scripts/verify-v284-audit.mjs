@@ -778,5 +778,8 @@ const pass = lines.filter((l) => l.startsWith('PASS')).length;
 note(`\n결과(${STAGE}): ${fail ? 'FAIL 있음' : 'ALL PASS'} — PASS ${pass} / FAIL ${fail}`);
 fs.writeFileSync(`${OUT}/verify-report-${STAGE}.json`, JSON.stringify({ stage: STAGE, pass, fail, lines, res: RES }, null, 2));
 fs.writeFileSync(`${OUT}/verify-report-${STAGE}.txt`, lines.join('\n') + '\n');
-await browser.close();
+try { await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 3000))]); } catch {}  // PROJECT 5 PHASE A — 종료 지연 방지
 server.close();
+// PROJECT 5 PHASE A — 남은 keep-alive 소켓을 끊고 프로세스를 끝낸다.
+server.closeAllConnections?.();
+setTimeout(() => process.exit(fail ? 1 : 0), 80);

@@ -86,7 +86,7 @@ page.on('dialog', (d) => {
 
 console.log('\n===== P1. 빌드 산출물 =====');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_REPO, 'package.json'), 'utf8'));
-check('P1a package.json 버전 3.0.0 · 운영 번들에 옛 버전 문자열 없음', pkg.version === '3.0.0' && !/2\.12\.0/.test(bundle), `${pkg.version} · ${bundleFiles.join(',')} · ${(bundleBytes / 1024).toFixed(2)}kB`);
+check('P1a package.json 버전 3.3.0 · 운영 번들에 옛 버전 문자열 없음', pkg.version === '3.3.0' && !/2\.12\.0/.test(bundle), `${pkg.version} · ${bundleFiles.join(',')} · ${(bundleBytes / 1024).toFixed(2)}kB`);
 check('P1b 디버그 API(window.__ds) 문자열이 없다', !/__ds\b/.test(bundle), '');
 check('P1c 테스트 전용 모드 진입 문자열이 없다', !/testMode|VITE_DS_DEBUG/.test(bundle), '');
 check('P1d CSS 번들이 함께 빌드됐다', css.length > 10000, `${(css.length / 1024).toFixed(1)}kB`);

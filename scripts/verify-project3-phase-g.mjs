@@ -648,7 +648,7 @@ if (!fs.existsSync(htmlPath)) {
   for (const id of IDS) check(`${id}: PC 1280×800 프레임당 그리기 16.6ms 이하`, pc[id] <= 16.6, `${pc[id]}ms`);
   check('브라우저 콘솔 오류 0건', errors.length === 0, errors.slice(0, 1).join(' | ').slice(0, 400) || '0건');
 
-  await browser.close();
+  try { await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 3000))]); } catch {}  // PROJECT 5 PHASE A — 종료 지연 방지
   server.close();
 }
 
@@ -673,3 +673,5 @@ const fail = lines.filter((l) => l.startsWith('FAIL')).length;
 console.log(`결과: ${fail === 0 ? 'ALL PASS' : 'FAIL 있음'} — PASS ${pass} / FAIL ${fail}`);
 fs.writeFileSync(path.join(OUT, 'verify-project3-phase-g.log'), lines.join('\n'));
 console.log('보고서: ' + path.join(OUT, 'verify-project3-phase-g.log'));
+// PROJECT 5 PHASE A — 테스트 프로세스 종료: http keep-alive 소켓이 남아 스크립트가 매달리는 문제를 막는다.
+setTimeout(() => process.exit(fail ? 1 : 0), 80);

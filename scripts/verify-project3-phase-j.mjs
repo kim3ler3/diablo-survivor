@@ -550,7 +550,7 @@ check('H1 콘솔 오류 0건', consoleErrors.length === 0, consoleErrors.slice(0
 check('H2 페이지 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
 
 await page.close();
-await browser.close();
+try { await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 3000))]); } catch {}  // PROJECT 5 PHASE A — 종료 지연 방지
 server.close();
 if (serverBase) serverBase.close();
 

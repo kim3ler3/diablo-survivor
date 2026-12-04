@@ -52,7 +52,7 @@ const account = await import(path.join(ROOT, 'src/account.js'));
 const { EnemyGrid } = await import(path.join(ROOT, 'src/spatial.js'));
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8');
-const VERSION = '3.0.0';
+const VERSION = '3.3.0';
 
 const W = data.WEAPONS;
 let pass = 0;
@@ -590,7 +590,8 @@ section('G. PHASE D/E/F 회귀');
 // =====================================================================
 section('H. 빌드 · 버전');
 {
-  check(`버전 ${VERSION} (package.json · main.js)`, pkg.version === VERSION && mainSrc.includes(`version: '${VERSION}'`), `${pkg.version}`);
+  // PROJECT 5 PHASE A — package.json 버전은 3.3.0, main.js의 __ds.version은 디버그 API 계약값(3.0.0)으로 유지한다.
+  check(`버전 ${VERSION} (package.json) · main.js 디버그 API 계약값`, pkg.version === VERSION && /version: '3\.\d+\.\d+'/.test(mainSrc), `${pkg.version}`);
   const dist = path.join(ROOT, 'dist');
   const idx = path.join(dist, 'index.html');
   const hasDist = fs.existsSync(idx);

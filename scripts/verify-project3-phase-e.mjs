@@ -477,7 +477,7 @@ if (html) {
   check('순백(RGB 모두 230 초과) 면적이 1% 이하 — 아군/적 구분 유지', px.on.whitePct <= 1, `${px.on.whitePct}%`);
   check('프레임당 그리기 16.6ms 이하(60fps 예산)', px.drawMs <= 16.6, `${px.drawMs}ms`);
   check('전투 중 콘솔 오류 0건', errors.length === 0, errors.slice(0, 1).join(' | ').slice(0, 700) || '0건');
-  await browser.close();
+  try { await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 3000))]); } catch {}  // PROJECT 5 PHASE A — 종료 지연 방지
   server.close();
 }
 
@@ -486,3 +486,5 @@ const fail = lines.filter((l) => l.startsWith('FAIL')).length;
 note(`\n결과: ${fail === 0 ? 'ALL PASS' : 'FAIL 있음'} — PASS ${pass} / FAIL ${fail}`);
 fs.writeFileSync(path.join(OUT, 'verify-project3-phase-e.log'), lines.join('\n'));
 console.log('보고서:', path.join(OUT, 'verify-project3-phase-e.log'));
+// PROJECT 5 PHASE A — 테스트 프로세스 종료: http keep-alive 소켓이 남아 스크립트가 매달리는 문제를 막는다.
+setTimeout(() => process.exit(fail ? 1 : 0), 80);

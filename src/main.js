@@ -11,7 +11,7 @@ import { Renderer } from './render.js';
 import { Game } from './game.js';
 import { DEATH_HOLD } from './sprites.js';
 import { Audio } from './audio.js';
-import { WEAPON_ART, FX, reseedFxRand } from './fx.js';
+import { WEAPON_ART, FX, FX_PREF_KEY, reseedFxRand } from './fx.js';
 import { iconSvg, weaponIconSvg, ICON_META } from './icons.js';
 // PHASE J — 그래픽 품질 3단계(낮음·보통·높음) 정의·저장
 import { QUALITY_INFO, QUALITY_LEVELS, normalizeQuality, readQuality, writeQuality } from './quality.js';
@@ -457,10 +457,10 @@ function setAcctMode(mode = 'login') {
   $('#acct-kicker').textContent = manage ? 'ACCOUNT' : signup ? 'NEW ACCOUNT' : 'ACCOUNT';
   $('#acct-title').textContent = manage ? s.id || '계정' : signup ? '회원가입' : '로그인';
   $('#acct-sub').textContent = manage
-    ? '진행도를 파일로 백업하거나 복원할 수 있다. 비밀번호는 파일에 담기지 않는다.'
+    ? '진행도를 파일로 백업하거나 복원할 수 있다. 비밀번호는 파일에 담기지 않는다. 저장은 이 브라우저에만 있고 외부로 전송되지 않는다(비밀번호는 해시).'
     : signup
-      ? '아이디와 비밀번호를 만들면 영구 금전 · 강화 · 최고 기록이 이 계정에 저장된다.'
-      : '로그인하면 영구 금전 · 강화 · 최고 기록이 이 계정에 저장된다.';
+      ? '아이디와 비밀번호를 만들면 영구 금전 · 강화 · 최고 기록이 이 계정에 저장된다. 저장은 이 브라우저에만 있고 외부로 전송되지 않는다(비밀번호는 해시).'
+      : '로그인하면 영구 금전 · 강화 · 최고 기록이 이 계정에 저장된다. 저장은 이 브라우저에만 있고 외부로 전송되지 않는다.';
   $('#acct-submit').textContent = signup ? '가입하고 시작' : '로그인';
   $('#acct-switch').textContent = signup ? '이미 계정이 있다면 → 로그인' : '처음이라면 → 회원가입';
   $('#acct-form').classList.toggle('hidden', manage);
@@ -1606,6 +1606,23 @@ function setShakePct(pct) {
   game.setFxPrefs({ shakePct: n });
   syncShakeSetting();
   return game.fxPrefs.shakePct;
+}
+
+// ---------- 접근성 — OS '움직임 줄이기' (PROJECT 5 PHASE A) ----------
+//  prefers-reduced-motion: reduce 이면 화면 흔들림을 기본 '끄기'로 시작한다.
+//  사용자가 일시정지 설정에서 고른 값이 저장돼 있으면 그 값을 그대로 존중한다(덮어쓰지 않는다).
+//  CSS 전환·애니메이션은 design-system.css의 같은 미디어 쿼리가 이미 1ms로 줄인다.
+function applyReducedMotionDefault() {
+  try {
+    const mq = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!mq || !mq.matches) return false;
+    if (localStorage.getItem(FX_PREF_KEY)) return false;
+    game.setFxPrefs({ shakePct: 0 });
+    syncShakeSetting();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // ---------- 그래픽 품질 설정 (PHASE J) ----------
@@ -2893,6 +2910,7 @@ async function boot() {
   game.setDamageMode(loadDmgMode());
   syncDmgMode();
   syncShakeSetting();
+  applyReducedMotionDefault();
   Account.init();
   Account.subscribe(() => renderAccount());
   Account.subscribeHealth(() => renderStorageNotice());
@@ -3089,7 +3107,12 @@ async function boot() {
     sheetLoaded: (src) => renderer.sheetLoaded(src),
     state: () => game.getSnapshot(),
     accountState: () => Account.state(),
+    // 디버그 API 계약값 — 릴리스 버전의 단일 기준은 package.json(3.3.0)이다.
+    // 이 문자열은 이력 화이트리스트로 기대값을 잡는 기존 검증 스위트들이 참조하므로, 바꾸려면
+    // 그 기대값과 프로젝트3 PHASE J 기준선을 함께 갱신해야 한다(PROJECT 5 PHASE A 판단: 유지).
     version: '3.0.0',
+    // 접근성 — OS 설정과 현재 흔들림 값(검증용 · 읽기 전용)
+    reducedMotion: () => ({ reduce: !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches), shakePct: game.fxPrefs.shakePct }),
     // v2.8 — 슬롯 상한(검증·HUD 공통 기준). 무기 3 · 패시브 6 = 최대 9칸
     slots: { maxWeapons: MAX_WEAPONS, maxPassives: MAX_PASSIVES, maxSlots: MAX_WEAPONS + MAX_PASSIVES },
     content: {

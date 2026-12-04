@@ -695,7 +695,7 @@ check('E11 전투·데이터·계정·HTML 구조 무변경(주석·표시명 �
 // ============================================================
 // 요약
 // ============================================================
-await browser.close();
+try { await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 3000))]); } catch {}  // PROJECT 5 PHASE A — 종료 지연 방지
 server.close();
 console.log('\n============================================');
 console.log(`PHASE I 검증: ${pass} / ${pass + fail} PASS${fail ? ` — 실패 ${fail}` : ' — ALL PASS'}`);
@@ -705,3 +705,5 @@ if (fail) {
   process.exitCode = 1;
 }
 fs.writeFileSync(path.join(OUT, 'verify-project3-phase-i.log'), `PHASE I ${pass}/${pass + fail} PASS${fail ? ` / FAIL ${fail}` : ' / ALL PASS'}\n` + failures.map((f) => '✗ ' + f).join('\n') + '\n' + notes.map((n) => '· ' + n).join('\n') + '\n');
+// PROJECT 5 PHASE A — 테스트 프로세스 종료: http keep-alive 소켓이 남아 스크립트가 매달리는 문제를 막는다.
+setTimeout(() => process.exit(fail ? 1 : 0), 80);

@@ -627,7 +627,8 @@ console.log('\n===== I. 화면 · 번들 계약 =====');
   check('I10 저장 계층도 체크섬의 한계를 명시한다', storageSrc.includes('서명이나 위조 방지가 아니다'));
   check('I11 README에 PHASE F 변경점', fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8').includes('PROJECT 2 PHASE F'));
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  check('I12 버전 3.0.0 · 검증 스크립트 등록', pkg.version === '3.0.0' && pkg.scripts['verify:project2:f'] && pkg.scripts['verify:project2:f:prod'], pkg.version);
+  // PROJECT 5 PHASE A — package.json 버전을 3.3.0으로 통일(이전 기대값 3.0.0). 검증 항목의 성격(스크립트 등록)은 그대로다.
+  check('I12 버전 3.3.0 · 검증 스크립트 등록', pkg.version === '3.3.0' && pkg.scripts['verify:project2:f'] && pkg.scripts['verify:project2:f:prod'], pkg.version);
 }
 
 // =====================================================================
