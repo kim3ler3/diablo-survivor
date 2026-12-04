@@ -265,19 +265,18 @@ const UNTOUCHED = ['stats.js', 'rewards.js', 'challenges.js', 'codex.js', 'stora
 const untouchedViolation = UNTOUCHED.filter((f) => changed.has('src/' + f));
 check('B1 밸런스·시스템 직결 7파일 diff 0 (stats·rewards·challenges·codex·storage·account·spatial)', untouchedViolation.length === 0, untouchedViolation.length ? '변경됨: ' + untouchedViolation.join(',') : '0줄');
 
-// data.js — 바뀐 줄이 모두 시각 자산 경로인가
+// data.js — PROJECT 5 PHASE C(#42780) 부터는 레벨업 UX 상수(성장 곡선·성장 단계)가 추가된다.
+//  그래서 '줄 모양' 대신 **밸런스 값 자체**를 기준점과 값 단위로 대조한다(직업·무기·패시브·몹·보스·스테이지·난이도).
+//  추가된 export 상수는 아래 B4 의 레벨업 UX 목록에서 따로 확인한다.
 const dataDiff = git(`diff -U0 ${BASE_TAG}..HEAD -- src/data.js`).split('\n').filter((l) => /^[+-][^+-]/.test(l));
-function classifyDataLine(line) {
-  const body = line.slice(1).trim();
-  if (body.startsWith('//')) return 'comment';
-  // 따옴표 안의 문자열만 다른 경우 = 자산 경로/이름 변경
-  const strip = (s) => s.replace(/'[^']*'/g, "''").replace(/\s+/g, ' ');
-  return strip(body);
-}
 const dataAdded = dataDiff.filter((l) => l[0] === '+');
-const dataRemoved = dataDiff.filter((l) => l[0] === '-');
-const dataShapeSame = dataRemoved.length === dataAdded.length && dataRemoved.every((r, i) => classifyDataLine(r) === classifyDataLine(dataAdded[i]));
-check('B2 data.js 변경 = 시각 자산 경로만(구조·수치 동일)', dataShapeSame && (dataAdded.length === 22 || dataAdded.length === 0), `${dataRemoved.length}→${dataAdded.length}줄`);
+const dataValueBad = [];
+for (const key of ['HEROES', 'WEAPONS', 'PASSIVES', 'MOBS', 'BOSSES', 'STAGES', 'DIFFICULTIES', 'MAX_WEAPONS', 'MAX_PASSIVES', 'DEFAULT_DIFFICULTY', 'DEFAULT_HERO_ID', 'WORLD']) {
+  const d = diffPaths(canon(BASE.data[key]), canon(HEAD.data[key]));
+  const real = d.filter((x) => !VISUAL_KEY.test(x.path) && !isDisplayStr(x));
+  if (real.length) dataValueBad.push(`${key}:${real.length}건(${real.slice(0, 3).map((x) => x.path).join(',')})`);
+}
+check('B2 data.js 밸런스 값(직업·무기·패시브·몹·보스·스테이지·난이도·상한) 기준점 그대로', dataValueBad.length === 0, dataValueBad.length ? dataValueBad.join(' / ') : `값 변경 0 · 추가 ${dataAdded.length}줄(레벨업 UX 상수)`);
 
 // weapons.js — 사운드/모션 배선만
 const wDiff = git(`diff -U0 ${BASE_TAG}..HEAD -- src/weapons.js`).split('\n').filter((l) => /^[+-][^+-]/.test(l) && !/^\s*[+-]\s*(\/\/|\*)/.test(l));
@@ -305,9 +304,34 @@ const gNums = numSet(git(`diff -U0 ${BASE_TAG}..HEAD -- src/game.js`));
 const wNums = numSet(git(`diff -U0 ${BASE_TAG}..HEAD -- src/weapons.js`));
 // 연출·타이머 파라미터로만 쓰이는 숫자(근거: 렌더 타이머·파티클 반경·예고 길이·흔들림 배율·상태 시트 fps)
 const VISUAL_NUMBERS = new Set(['0.07', '0.1', '0.11', '0.18', '0.2', '0.26', '0.28', '0.29', '0.3', '0.32', '0.34', '0.35', '0.36', '0.37', '0.4', '0.45', '0.5', '1.6', '2', '2.2', '2.7', '3', '3.2', '4.6', '6.7', '8', '10', '20', '22', '24', '30', '40', '44', '52', '96', '99', '118', '130', '150', '176', '330', '700']);
-const gNumBad = gNums.add.filter((n) => !VISUAL_NUMBERS.has(n));
-const wNumBad = wNums.add.filter((n) => !VISUAL_NUMBERS.has(n));
-check('B4 game.js·weapons.js에 새로 생긴 숫자 = 전부 연출·타이머 파라미터', gNumBad.length === 0 && wNumBad.length === 0, `game ${gNums.add.length}개 · weapons ${wNums.add.length}개 · 목록 밖 ${gNumBad.length + wNumBad.length}${gNumBad.length ? ': ' + gNumBad.join(',') : ''}`);
+// PROJECT 5 PHASE C(#42780) — 레벨업 UX 단계는 game.js 에 레벨업 정책 숫자(자동 선택 우선순위·최대 성장 보상·
+//  최소 전투 간격 등)를 실제로 넣는다. B4 의 취지("전투 수치가 몰래 바뀌지 않았는가")는
+//   ① 아래 목록 — 이번 단계가 넣은 숫자와 용도를 하나하나 적는다(목록 밖 숫자는 여전히 실패)
+//   ② C절 전투 지문 8시나리오 완전 일치  ③ A절 14개 시스템 계약(값 단위) 으로 지킨다.
+const LEVELUP_UX_NUMBERS = {
+  999: '마지막 선택창 시각 초기값(-999초) — 최소 전투 간격 계산용',
+  180: '스테이지 기본 길이 폴백(초) — 판 길이 실험에서만 덮어쓴다',
+  120: '자동 성장 큐 소비 상한(무한 루프 방지)',
+  1000: '자동 선택 우선순위: 초월',
+  900: '자동 선택 우선순위: 장착 무기 강화',
+  850: '자동 선택 우선순위: 짝 패시브',
+  700: '자동 선택 우선순위: 새 무기',
+  640: '자동 선택 우선순위: 그 외 새 패시브',
+  600: '자동 선택 우선순위: 패시브 강화',
+  400: '자동 선택 우선순위: 위급 회복(체력 45% 미만)',
+  10: '자동 선택 우선순위: 금화(최하)',
+  4: '무기 강화 점수 가중(남은 단계×4)',
+  2: '패시브 강화 점수 가중(남은 단계×2)',
+  50: '최대 성장 이후 레벨업 보상 금화',
+  0.85: '최대 성장 보상 회복 기준(최대체력 85% 미만일 때)',
+  0.6: '보물상자 자동 보상 회복 기준(60% 미만일 때)',
+  0.25: '보물상자 자동 보상 회복량(최대체력 25%)',
+  70: '간편 성장 보너스 카드(금화) 지급량',
+  60: '보물상자 자동 보상 금화(성장 카드가 없을 때)',
+};
+const gNumBad = gNums.add.filter((n) => !VISUAL_NUMBERS.has(n) && !(n in LEVELUP_UX_NUMBERS));
+const wNumBad = wNums.add.filter((n) => !VISUAL_NUMBERS.has(n) && !(n in LEVELUP_UX_NUMBERS));
+check('B4 game.js·weapons.js에 새로 생긴 숫자 = 연출·타이머 또는 레벨업 UX 목록에 한정', gNumBad.length === 0 && wNumBad.length === 0, `game ${gNums.add.length}개 · weapons ${wNums.add.length}개 · 목록 밖 ${gNumBad.length + wNumBad.length}${gNumBad.length ? ': ' + gNumBad.join(',') : ''}`);
 note(`B4 제거된 숫자(연출 경로 대체): game ${gNums.rem.join(', ')}`);
 
 // walkPhase 는 이동·피해 계산에 쓰이지 않는다(그리기·스냅샷 전용)

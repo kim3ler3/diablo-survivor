@@ -2978,10 +2978,15 @@ export class Game {
     const next = normalizeLevelMode(mode);
     if (next === this.levelMode) return this.levelMode;
     this.levelMode = next;
-    if (this.player && this.phase === 'playing') {
+    if (this.player) {
+      // 선택창이 떠 있는 상태에서 방식을 바꾸면(디버그 API·화면 전환) 그 창의 처리 주인을 새 방식으로 넘긴다.
+      const wasLevelup = this.phase === 'levelup';
+      if (wasLevelup) this.phase = 'playing';
       if (this.levelQueue > 0) {
         if (next === 'auto') this.drainQueueAuto();
-        else this.queueLevelWindow(true);
+        else if (this.phase === 'playing') this.queueLevelWindow(true);
+      } else if (wasLevelup) {
+        this.hooks.onCardsClosed?.();
       }
     }
     return this.levelMode;

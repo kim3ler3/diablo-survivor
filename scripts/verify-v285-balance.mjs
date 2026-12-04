@@ -65,7 +65,8 @@ Math.random = gameRng;
 // ---------- A. 데이터 계약 ----------
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8');
-check('버전 2.8.5 이상(package.json · main.js)', ['2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0', '2.11.0', '2.12.0', '3.0.0', '3.1.0', '3.2.0', '3.3.0'].includes(pkg.version) && /version: '(2\.(8\.(5|6|7)|9\.0|10\.0|1[02]\.0)|3\.0\.0)'/.test(mainSrc), `${pkg.version}`);
+// PROJECT 5 PHASE C — 릴리스 버전이 3.4.0으로 올라갔다(검증 항목의 성격은 그대로: "이후 버전에서도 데이터 계약 유지")
+check('버전 2.8.5 이상(package.json · main.js)', ['2.8.5', '2.8.6', '2.8.7', '2.9.0', '2.10.0', '2.11.0', '2.12.0', '3.0.0', '3.1.0', '3.2.0', '3.3.0', '3.4.0'].includes(pkg.version) && /version: '(2\.(8\.(5|6|7)|9\.0|10\.0|1[02]\.0)|3\.0\.0)'/.test(mainSrc), `${pkg.version}`);
 
 const PHASE_D = {
   meteor: { evoDmg: 160, burn: 3.1, lv5: 112 },
