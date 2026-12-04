@@ -1502,6 +1502,8 @@ body[data-lowhp='1'] .fx-lowhp {
   font-family: var(--sans);
   font-size: 14px;
   padding: 9px 10px;
+  /* PHASE H — 텍스트 입력도 터치 타겟 44px 바닥(중앙값 40px → 44px) */
+  min-height: var(--ds-tap);
   border-radius: 8px;
   border: 1px solid rgba(214, 176, 110, 0.28);
   background: rgba(8, 6, 5, 0.9);
