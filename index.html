@@ -9,8 +9,8 @@
     <meta name="theme-color" content="#0a0706" />
     <meta name="description" content="다크 서바이버스 — 다크 판타지 로그라이크 서바이버" />
     <title>다크 서바이버스</title>
-    <script type="module" crossorigin src="/diablo-survivor/assets/index-eSZpWciW.js"></script>
-    <link rel="stylesheet" crossorigin href="/diablo-survivor/assets/index-Bq4AEigq.css">
+    <script type="module" crossorigin src="/diablo-survivor/assets/index-fqAYxBZu.js"></script>
+    <link rel="stylesheet" crossorigin href="/diablo-survivor/assets/index-Bdf6i_RC.css">
   </head>
   <body>
     <div id="app">
@@ -74,31 +74,64 @@
 
       <section id="screen-home" class="screen">
         <div class="home-wrap">
+          <!-- PHASE C — 상단 바: 계정(아이디·강화) · 지갑(금전) · 주요 메뉴 -->
           <div id="account-bar" class="account-bar">
             <div class="acct-left">
               <span id="acct-badge" class="acct-badge">GUEST</span>
-              <span id="acct-name" class="acct-name">로그인하면 금전·강화·기록이 저장된다</span>
+              <span id="acct-name" class="acct-name">게스트 — 로그인하면 기록이 저장됩니다</span>
             </div>
-            <div class="acct-right">
-              <span id="acct-gold" class="acct-gold hidden"><i>금전</i><b>0</b></span>
-              <button id="btn-shop" class="acct-btn strong hidden">영구 강화소</button>
-              <button id="btn-challenges" class="acct-btn hidden">도전과제<b id="ch-badge" class="acct-badge-count hidden">0</b></button>
-              <button id="btn-codex" class="acct-btn hidden">무기 도감</button>
-              <button id="btn-login" class="acct-btn">로그인</button>
-              <button id="btn-account" class="acct-btn hidden">계정</button>
-              <button id="btn-logout" class="acct-btn hidden">로그아웃</button>
-            </div>
+            <span id="acct-gold" class="acct-gold hidden"><i>금전</i><b>0</b></span>
+            <nav class="acct-nav" aria-label="주요 메뉴">
+              <button type="button" id="btn-shop" class="acct-btn strong hidden" title="영구 강화소 — 금전으로 공격·방어·체력 강화" aria-label="영구 강화소"><span class="acct-label">강화</span></button>
+              <button type="button" id="btn-challenges" class="acct-btn hidden" title="도전과제 — 달성 보상 받기" aria-label="도전과제"><span class="acct-label">도전과제</span><b id="ch-badge" class="acct-badge-count hidden">0</b></button>
+              <button type="button" id="btn-codex" class="acct-btn hidden" title="무기 도감 — 수집 기록" aria-label="무기 도감"><span class="acct-label">도감</span></button>
+              <button type="button" id="btn-settings" class="acct-btn" title="설정 — 피해 표시·화면 흔들림·사운드·그래픽 품질" aria-label="설정"><span class="acct-label">설정</span></button>
+              <button type="button" id="btn-login" class="acct-btn strong" title="로그인 · 회원가입" aria-label="로그인"><span class="acct-label">로그인</span></button>
+              <button type="button" id="btn-account" class="acct-btn hidden" title="계정 · 데이터 백업" aria-label="계정"><span class="acct-label">계정</span></button>
+              <button type="button" id="btn-logout" class="acct-btn hidden" title="로그아웃" aria-label="로그아웃"><span class="acct-label">로그아웃</span></button>
+            </nav>
           </div>
           <!-- PHASE F — 저장 복구·실패 안내(문제가 있을 때만 보인다) -->
           <div id="storage-notice" class="storage-notice hidden" role="status"></div>
+
+          <!-- PHASE C — 로고: 지옥의 문 문장 + 영문 워드마크 + 한글 타이틀 -->
           <header class="home-head">
-            <div class="home-kicker">DARK SURVIVORS</div>
-            <h1 class="home-title">다크<span>서바이버스</span></h1>
-            <p class="home-sub">지옥의 문이 열렸다. 홀로 서서 끝까지 살아남아라.</p>
+            <div class="home-brand">
+              <svg class="home-crest" viewBox="0 0 120 96" aria-hidden="true" focusable="false">
+                <defs>
+                  <linearGradient id="crestGold" x1="0" y1="0" x2="0.25" y2="1">
+                    <stop offset="0" stop-color="#fff4d6"/>
+                    <stop offset="0.42" stop-color="#e3ba7c"/>
+                    <stop offset="1" stop-color="#7a3f1b"/>
+                  </linearGradient>
+                </defs>
+                <g fill="none" stroke="url(#crestGold)" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M13 91 V45 A47 47 0 0 1 107 45 V91" stroke-width="4.2"/>
+                  <path d="M23 91 V47 A37 37 0 0 1 97 47 V91" stroke-width="1.4" opacity="0.65"/>
+                  <path d="M6 91 H114" stroke-width="1.8" opacity="0.6"/>
+                  <path d="M13 84 H23 M97 84 H107" stroke-width="1.4" opacity="0.5"/>
+                </g>
+                <g fill="url(#crestGold)">
+                  <path d="M60 6 L65.5 20 V61 H54.5 V20 Z"/>
+                  <path d="M43 61 H77 L72 67.5 H48 Z"/>
+                  <path d="M56.4 67.5 H63.6 V78 H56.4 Z"/>
+                  <circle cx="60" cy="82.5" r="3.2"/>
+                  <path d="M31 40 L21 27 L32.5 26.5 Z" opacity="0.45"/>
+                  <path d="M89 40 L99 27 L87.5 26.5 Z" opacity="0.45"/>
+                </g>
+                <path d="M60 22 V57" stroke="#4a2410" stroke-width="1.2" opacity="0.55"/>
+              </svg>
+              <div class="home-wordmark">
+                <span class="home-kicker">DARK SURVIVORS</span>
+                <h1 class="home-title">다크<span>서바이버스</span></h1>
+                <p class="home-sub">지옥의 문이 열렸다 — 3분을 버텨라</p>
+              </div>
+            </div>
           </header>
+
           <div class="home-main">
             <div class="home-heroes">
-              <div class="home-select-label">영웅을 선택하라</div>
+              <div class="home-select-label">영웅 선택</div>
               <div id="hero-list" class="hero-list"></div>
             </div>
             <div class="home-detail-col">
@@ -106,28 +139,37 @@
               <div id="home-arsenal" class="home-arsenal"></div>
             </div>
           </div>
+
           <div class="home-bottom">
             <div id="diff-select" class="diff-select">
               <div class="diff-label">난이도</div>
               <div id="diff-btns" class="diff-btns"></div>
             </div>
-            <!-- PHASE G — 3단계 안내 카드를 누르면 전체 안내가 열린다 -->
-            <div id="home-steps" class="home-steps" role="button" tabindex="0" aria-label="조작·성장 안내 열기" title="눌러서 전체 안내 보기">
-              <div class="step"><b>01</b><span>화면을 드래그해 <br/>자유롭게 이동</span></div>
-              <div class="step"><b>02</b><span>두 손가락·마우스 휠로 <br/>시야를 넓히고 좁힌다</span></div>
-              <div class="step"><b>03</b><span>레벨업마다 <br/>3지선다 강화</span></div>
-            </div>
-            <div class="home-foot">
-              <div class="home-rec-row">
-                <p id="home-record" class="home-record"></p>
-                <div class="home-links" role="group" aria-label="기록·저장·안내">
-                  <button type="button" id="btn-records" class="home-link" title="스테이지·난이도별 기록과 최초 클리어">전적</button>
-                  <button type="button" id="btn-storage" class="home-link" title="저장 상태 · 백업 · 복구">저장</button>
-                  <button type="button" id="btn-guide" class="home-link" title="조작·성장 안내">안내</button>
+            <div class="home-side">
+              <!-- PHASE G — 조작 안내 줄을 누르면 전체 안내가 열린다 -->
+              <div id="home-steps" class="home-steps" role="button" tabindex="0" aria-label="조작·성장 안내 열기" title="눌러서 전체 안내 보기">
+                <div class="step"><b>01</b><span>드래그·WASD 이동</span></div>
+                <div class="step"><b>02</b><span>휠·핀치 시야</span></div>
+                <div class="step"><b>03</b><span>레벨업 3지선다</span></div>
+                <span class="steps-more" aria-hidden="true">전체 안내</span>
+              </div>
+              <div class="home-foot">
+                <div class="home-rec-row">
+                  <p id="home-record" class="home-record"></p>
+                  <div class="home-links" role="group" aria-label="기록·저장·안내">
+                    <button type="button" id="btn-records" class="home-link" title="스테이지·난이도별 기록과 최초 클리어">전적</button>
+                    <button type="button" id="btn-storage" class="home-link" title="저장 상태 · 백업 · 복구">저장</button>
+                    <button type="button" id="btn-guide" class="home-link" title="조작·성장 안내">안내</button>
+                  </div>
                 </div>
               </div>
-              <p class="home-hint">화면을 드래그해 이동 · PC는 <b>WASD</b>/방향키 · 두 손가락·휠로 줌 · 공격은 자동</p>
-              <button id="btn-start" class="btn-primary">지옥으로 향하다</button>
+            </div>
+            <div class="launch">
+              <div id="launch-state" class="launch-state" aria-live="polite"></div>
+              <button id="btn-start" class="btn-primary btn-start">
+                <span class="bs-main">지옥으로 향하다</span>
+                <span class="bs-sub">3분 생존 · 공격은 자동</span>
+              </button>
             </div>
           </div>
         </div>
