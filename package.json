@@ -1,9 +1,9 @@
 {
   "name": "diablo-survivor",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.3.0",
   "type": "module",
-  "description": "다크 서바이버스 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v3.2.0 IP 표시명 오리지널 교체 · 저장 호환 100% · PROJECT 3 라이브 배포)",
+  "description": "다크 서바이버스 — 탕탕특공대 스타일 다크 판타지 로그라이크 서바이버 (v3.3.0 PROJECT 4 UI/UX 리뉴얼 · 6해상도 전 화면 감사 · 저장 호환 100%)",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5241",
     "build": "vite build",
